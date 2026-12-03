@@ -35,7 +35,7 @@ mock-first external integrations; **IDR-only** money as `int64` whole rupiah (cu
   /pkg/apperr               error codes/types (foundation-owned)
   /pkg/httpx                response envelope, pagination helpers (foundation-owned)
   /migrations               golang-migrate SQL files (forward-only)
-/frontend                   SvelteKit 2 + Svelte 5 (runes) + TS + Tailwind v4, adapter-node
+/frontend                   SvelteKit 3 + Svelte 5 (runes) + TS + Tailwind v4, adapter-node
 /mockserver                 separate Go module "github.com/tsdlamongan/whcms/mockserver": mock Duitku/WHM/DA/RDash/mail-capture
 /deploy                     docker-compose.yml, docker-compose.prod.yml, Dockerfiles, env-examples
 /docs                       CONTRACTS.md (this), STACK.md, MODULES.md, WIRING.md, FRONTEND.md, E2E.md,
@@ -59,7 +59,7 @@ signatures, applied migrations, domain enums) are extended, never rewritten, and
 - PDF: `github.com/go-pdf/fpdf` (fallback `jung-kurt/gofpdf`)
 - SMTP: `github.com/wneessen/go-mail`
 - Logging: stdlib `log/slog` JSON, with `request_id` attr
-- Frontend: SvelteKit 2, Svelte 5 runes, TypeScript strict, Tailwind CSS v4, `@sveltejs/adapter-node`, Playwright
+- Frontend: SvelteKit 3, Svelte 5 runes, TypeScript strict, Tailwind CSS v4, `@sveltejs/adapter-node`, Playwright
 
 ## 3. Conventions
 

@@ -3,7 +3,7 @@
 [![CI](https://github.com/tsdlamongan/whcms/actions/workflows/ci.yml/badge.svg)](https://github.com/tsdlamongan/whcms/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](backend/go.mod)
-[![SvelteKit 2](https://img.shields.io/badge/SvelteKit-2-FF3E00?logo=svelte)](frontend/package.json)
+[![SvelteKit 3](https://img.shields.io/badge/SvelteKit-3-FF3E00?logo=svelte)](frontend/package.json)
 
 **WHCMS** (Web Hosting Central Management System) is an **open-source,
 WHMCS-style billing & automation platform** for hosting providers:
@@ -56,7 +56,7 @@ flowchart LR
 | Database | PostgreSQL 18, golang-migrate (auto-run on API startup) |
 | Cache / queue / tokens | Redis 7 (key prefix `whmcs:`) |
 | Object storage | RustFS (S3-compatible) via minio-go — invoice PDFs, ticket attachments |
-| Frontend | SvelteKit 2 + Svelte 5 (runes), TypeScript, Tailwind CSS v4, adapter-node SSR |
+| Frontend | SvelteKit 3 + Svelte 5 (runes), TypeScript, Tailwind CSS v4, adapter-node SSR |
 | Auth | JWT (HS256) access 15m + rotating opaque refresh tokens in Redis, Argon2id, TOTP 2FA |
 | Payments | Duitku (mock-first; real MD5 signature verification) |
 | Provisioning | cPanel/WHM + DirectAdmin modules |
@@ -74,7 +74,7 @@ Money is **IDR-only**, stored as `int64` whole rupiah.
   /cmd/seed       dev/E2E seeder
   /internal/...   domain, ports, services, repositories, integrations, transport, platform
   /migrations     golang-migrate SQL files
-/frontend       SvelteKit 2 app (client area + admin area, BFF pattern)
+/frontend       SvelteKit 3 app (client area + admin area, BFF pattern)
 /mockserver     Go module "github.com/tsdlamongan/whcms/mockserver" — mock Duitku/WHM/DirectAdmin/RDash + mail capture (:9090)
 /deploy         Dockerfiles, docker-compose.yml (dev), docker-compose.prod.yml, env-examples/
 /docs           CONTRACTS.md (binding architecture contract), STACK.md, MODULES.md,

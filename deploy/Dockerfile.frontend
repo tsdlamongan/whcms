@@ -1,6 +1,6 @@
 # syntax=docker/dockerfile:1
 #
-# WHCMS frontend image — SvelteKit 2 (adapter-node) SSR server.
+# WHCMS frontend image — SvelteKit 3 (adapter-node) SSR server.
 #
 # Build context MUST be the repository root:
 #   docker build -f deploy/Dockerfile.frontend -t whcms/frontend .
