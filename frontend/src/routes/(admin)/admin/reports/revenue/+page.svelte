@@ -33,9 +33,9 @@
 <h1 class="hp-h1">Revenue Report</h1>
 
 <div class="report-nav">
-	<a class="hp-btn hp-btn-primary" href="/admin/reports/revenue"
-		><i class="fas fa-chart-line"></i>Revenue</a
-	>
+	<a class="hp-btn hp-btn-primary" href="/admin/reports/revenue">
+		<i class="fas fa-chart-line"></i>Revenue
+	</a>
 	<a class="hp-btn" href="/admin/reports/orders"><i class="fas fa-shopping-cart"></i>Orders</a>
 	<a class="hp-btn" href="/admin/reports/services"><i class="fas fa-server"></i>Services</a>
 </div>
@@ -121,9 +121,9 @@
 				<tbody>
 					{#if data.series.length === 0}
 						<tr>
-							<td colspan="3" style="text-align:center;padding:24px;color:#999"
-								>No data available</td
-							>
+							<td colspan="3" style="text-align:center;padding:24px;color:#999">
+								No data available
+							</td>
 						</tr>
 					{:else}
 						{#each data.series as point (point.period)}
@@ -161,9 +161,9 @@
 				<tbody>
 					{#if data.byGateway.length === 0}
 						<tr>
-							<td colspan="3" style="text-align:center;padding:24px;color:#999"
-								>No data available</td
-							>
+							<td colspan="3" style="text-align:center;padding:24px;color:#999">
+								No data available
+							</td>
 						</tr>
 					{:else}
 						{#each data.byGateway as g (g.gateway)}

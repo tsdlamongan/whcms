@@ -5,7 +5,7 @@
 	import LoadingButton from '$lib/components/LoadingButton.svelte';
 	import { t } from '$lib/i18n';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { RegistrantContact } from '../shared';
 
 	interface Props {
@@ -43,7 +43,7 @@
 			if (result.type === 'success') {
 				toast.success(t('clientDomains.contact.saved'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>

@@ -81,7 +81,7 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
   /internal/composition   build.go — the composition root wiring everything
   /pkg/{apperr,httpx}     error codes + response envelope/pagination
   /migrations             golang-migrate SQL (forward-only; never rewrite applied files)
-/frontend                 SvelteKit 2 + Svelte 5 runes + TS + Tailwind v4 (adapter-node, BFF)
+/frontend                 SvelteKit 3 + Svelte 5 runes + TS + Tailwind v4 (adapter-node, BFF)
 /mockserver               "whcms-mock": mock Duitku/WHM/DA/RDash + mail capture (:9090)
 /deploy                   Dockerfiles, docker-compose{,.prod}.yml, env-examples
 ```
@@ -112,7 +112,7 @@ Key conventions (full list: CONTRACTS §3): `int64` IDs/money; `TIMESTAMPTZ`/UTC
 
 - **BFF only.** The browser never calls the Go API directly. SvelteKit `load`/actions call the API server-side via `$lib/server/api.ts` (`apiFetch`), which attaches the Bearer token from httpOnly cookies and unwraps the envelope into `{data, meta, error}`. `locals.user` comes from `/auth/me`.
 - **Route groups** (`frontend/src/routes`): `(public)` (login/register/order/payments), `(client)` (guarded), `(admin)` (guarded, role admin/staff). Each page = `+page.server.ts` (load + form `actions`) + `+page.svelte`. Guards live in the group `+layout.server.ts`.
-- **Svelte 5 runes**: `$props`, `$state`, `$derived`, `$effect`. TypeScript strict. Prefer server-side `load` over client fetches; use `use:enhance` for form actions.
+- **Svelte 5 runes**: `$props`, `$state`, `$derived`, `$effect`. TypeScript strict. Prefer server-side `load` over client fetches; use `use:enhance` for form actions. **Always finish an enhance callback with `await update({ navigate: false, … })`:** SvelteKit 3's bare `update()` navigates to the action's landing URL (`?/name` stripped, so `?tab=…`/filters are dropped), while `navigate: false` applies the result to the current page like SvelteKit 2 did. Import `SubmitFunction`/`ActionResult` from `$app/forms`, `Handle` from `@sveltejs/kit/hooks`, and read env via `$app/env/private|public` (declared in `src/env.ts`).
 - **Money**: `Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0})` (or `MoneyText`). **Dates**: Asia/Jakarta.
 - **i18n**: `$lib/i18n`, `t('key')`, dictionaries `id`/`en` (default `id`). New client/public strings go through `t()`.
 - **Preserve `data-testid`s, form `action`s, and field `name`s** — the Playwright suite keys on them. If you must change one, update the spec in the same change and re-run `make e2e`.

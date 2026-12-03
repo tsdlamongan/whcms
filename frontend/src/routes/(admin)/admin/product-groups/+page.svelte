@@ -135,17 +135,18 @@
 							{row.name}
 						</button>
 					</td>
-					<td
-						><code
+					<td>
+						<code
 							style="background:#f5f5f5;border-radius:3px;padding:1px 6px;font-size:12px;color:#555"
-							>{row.slug}</code
-						></td
-					>
+						>
+							{row.slug}
+						</code>
+					</td>
 					<td class="c" style="color:#666">{row.sort}</td>
 					<td class="c">
-						<span class={`hp-badge ${row.hidden ? 'inactive' : 'active'}`}
-							>{row.hidden ? 'Hidden' : 'Visible'}</span
-						>
+						<span class={`hp-badge ${row.hidden ? 'inactive' : 'active'}`}>
+							{row.hidden ? 'Hidden' : 'Visible'}
+						</span>
 					</td>
 					<td style="color:#666">{fmtDate(row.created_at)}</td>
 					<td style="white-space:nowrap">
@@ -170,11 +171,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999"
-						>No product groups yet</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">
+						No product groups yet
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -194,7 +195,7 @@
 					modalOpen = false;
 					toast.success('Product group saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -246,7 +247,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success('Product group deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

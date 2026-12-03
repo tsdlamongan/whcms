@@ -255,7 +255,7 @@
 										)
 									);
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -328,7 +328,7 @@
 							)
 						);
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		></form>

@@ -88,15 +88,15 @@
 		<tbody>
 			{#each data.logs as row (row.id)}
 				<tr class="hp-row">
-					<td data-testid={`row-email-log-${row.id}`}
-						><DateText value={row.created_at} mode="datetime" /></td
-					>
+					<td data-testid={`row-email-log-${row.id}`}>
+						<DateText value={row.created_at} mode="datetime" />
+					</td>
 					<td>{row.to_email}</td>
-					<td
-						><code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px"
-							>{row.template_key || '—'}</code
-						></td
-					>
+					<td>
+						<code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px">
+							{row.template_key || '—'}
+						</code>
+					</td>
 					<td>{row.subject}</td>
 					<td>
 						<span class={`hp-stext ${statusClass(row.status)}`}>{row.status}</span>
@@ -124,7 +124,7 @@
 											toast.success('Email retried');
 											await invalidateAll();
 										}
-										await update({ reset: false });
+										await update({ reset: false, navigate: false });
 									};
 								}}
 							>
@@ -145,11 +145,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999"
-						>No email log entries found</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">
+						No email log entries found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

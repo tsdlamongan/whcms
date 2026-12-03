@@ -85,9 +85,9 @@
 				{/each}
 			</select>
 		</div>
-		<button class="hp-btn hp-btn-primary" type="submit" data-testid="domain-filter-submit"
-			><i class="fas fa-search"></i>Filter</button
-		>
+		<button class="hp-btn hp-btn-primary" type="submit" data-testid="domain-filter-submit">
+			<i class="fas fa-search"></i>Filter
+		</button>
 	</form>
 {/if}
 
@@ -111,18 +111,20 @@
 			{#each data.domains as dm (dm.id)}
 				<tr class="hp-row">
 					<td>{dm.id}</td>
-					<td
-						><a
+					<td>
+						<a
 							class="cell-link"
 							href={`/admin/domains/${dm.id}`}
-							data-testid={`row-domain-${dm.id}`}>{dm.name}</a
-						></td
-					>
-					<td
-						><a class="cell-link" href={`/admin/clients/${dm.client_id}`}
-							>{dm.client_name ?? `#${dm.client_id}`}</a
-						></td
-					>
+							data-testid={`row-domain-${dm.id}`}
+						>
+							{dm.name}
+						</a>
+					</td>
+					<td>
+						<a class="cell-link" href={`/admin/clients/${dm.client_id}`}>
+							{dm.client_name ?? `#${dm.client_id}`}
+						</a>
+					</td>
 					<td class="c"><span class={`hp-badge ${statusClass(dm.status)}`}>{dm.status}</span></td>
 					<td class="c" style="color:#666">{fmtDate(dm.expiry_date)}</td>
 					<td class="c" style="color:#666">{fmtDate(dm.next_due_date)}</td>
@@ -130,10 +132,9 @@
 					<td class="c" style="color:#555">{dm.auto_renew ? 'Yes' : 'No'}</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999">No domains found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">No domains found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

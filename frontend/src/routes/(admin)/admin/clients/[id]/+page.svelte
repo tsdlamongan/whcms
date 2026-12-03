@@ -10,7 +10,7 @@
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
 	import { untrack } from 'svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import type { GenerateSelectedInvoicesResult } from './+page.server';
 
@@ -133,7 +133,7 @@
 					toast.success('Changes saved successfully.');
 					onSuccess?.();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -266,7 +266,7 @@
 					);
 					onSuccess();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -293,9 +293,9 @@
 			<h1 class="hp-h1" style="margin-bottom:4px;display:flex;align-items:center;gap:10px">
 				<span data-testid="client-name">{clientName}</span>
 				<span data-testid="client-status">
-					<span class={`hp-badge ${clientBadgeClass(client.status)}`}
-						>{titleCase(client.status)}</span
-					>
+					<span class={`hp-badge ${clientBadgeClass(client.status)}`}>
+						{titleCase(client.status)}
+					</span>
 				</span>
 			</h1>
 			<p style="color:#666;font-size:13px;margin:0">
@@ -330,8 +330,10 @@
 			>
 				{tab.label}{#if tab.count !== null}<span
 						class="tab-count"
-						data-testid={`client-tab-count-${tab.id}`}>{tab.count}</span
-					>{/if}
+						data-testid={`client-tab-count-${tab.id}`}
+					>
+						{tab.count}
+					</span>{/if}
 			</a>
 		{/each}
 	</div>
@@ -724,9 +726,9 @@
 									<td class="r"><MoneyText amount={row.recurring_amount ?? 0} /></td>
 									<td class="c"><DateText value={row.next_due_date} /></td>
 									<td class="c">
-										<span class={`hp-badge ${serviceBadgeClass(row.status)}`}
-											>{titleCase(row.status)}</span
-										>
+										<span class={`hp-badge ${serviceBadgeClass(row.status)}`}>
+											{titleCase(row.status)}
+										</span>
 									</td>
 								</tr>
 							{:else}
@@ -811,9 +813,9 @@
 										</a>
 									</td>
 									<td class="c">
-										<span class={`hp-badge ${domainBadgeClass(row.status)}`}
-											>{titleCase(row.status)}</span
-										>
+										<span class={`hp-badge ${domainBadgeClass(row.status)}`}>
+											{titleCase(row.status)}
+										</span>
 									</td>
 									<td class="c"><DateText value={row.expiry_date} /></td>
 									<td class="c">{row.auto_renew ? 'Yes' : 'No'}</td>
@@ -873,9 +875,9 @@
 								<td class="c"><DateText value={row.due_date} /></td>
 								<td class="r"><MoneyText amount={row.total ?? 0} /></td>
 								<td class="c">
-									<span class={`hp-stext ${invoiceStextClass(row.status)}`}
-										>{titleCase(row.status)}</span
-									>
+									<span class={`hp-stext ${invoiceStextClass(row.status)}`}>
+										{titleCase(row.status)}
+									</span>
 								</td>
 							</tr>
 						{:else}
@@ -921,13 +923,13 @@
 								<td>{row.subject}</td>
 								<td class="c">{titleCase(row.priority)}</td>
 								<td class="c">
-									<span class={`hp-stext ${ticketStextClass(row.status)}`}
-										>{titleCase(row.status)}</span
-									>
+									<span class={`hp-stext ${ticketStextClass(row.status)}`}>
+										{titleCase(row.status)}
+									</span>
 								</td>
-								<td class="c"
-									><DateText value={row.last_reply_at ?? row.created_at} mode="datetime" /></td
-								>
+								<td class="c">
+									<DateText value={row.last_reply_at ?? row.created_at} mode="datetime" />
+								</td>
 							</tr>
 						{:else}
 							<tr>

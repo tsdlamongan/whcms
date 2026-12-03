@@ -122,11 +122,11 @@
 					</td>
 					<td style="color:#555">{dept.email}</td>
 					<td class="c" style="color:#666">{dept.sort}</td>
-					<td class="c"
-						><span class={`hp-badge ${dept.active ? 'active' : 'inactive'}`}
-							>{dept.active ? 'Active' : 'Inactive'}</span
-						></td
-					>
+					<td class="c">
+						<span class={`hp-badge ${dept.active ? 'active' : 'inactive'}`}>
+							{dept.active ? 'Active' : 'Inactive'}
+						</span>
+					</td>
 					<td class="c" style="white-space:nowrap">
 						<button
 							type="button"
@@ -149,11 +149,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="6" style="text-align:center;padding:28px;color:#999"
-						>No departments configured</td
-					></tr
-				>
+				<tr>
+					<td colspan="6" style="text-align:center;padding:28px;color:#999">
+						No departments configured
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -175,7 +175,7 @@
 					modalOpen = false;
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>
@@ -235,7 +235,7 @@
 				toast.success('Deleted successfully.');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

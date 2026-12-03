@@ -119,8 +119,9 @@
 		<div class="hp-field-label">State</div>
 		<select class="hp-select" name="state" data-testid="module-queue-state-filter">
 			<option value="" selected={data.filters.state === ''}>All</option>
-			<option value="archived" selected={data.filters.state === 'archived'}>Archived (stuck)</option
-			>
+			<option value="archived" selected={data.filters.state === 'archived'}>
+				Archived (stuck)
+			</option>
 			<option value="retry" selected={data.filters.state === 'retry'}>Still retrying</option>
 		</select>
 	</div>
@@ -168,9 +169,9 @@
 					<td>{row.queue}</td>
 					<td class="c" style="font-variant-numeric:tabular-nums">{row.retried}/{row.max_retry}</td>
 					<td>
-						<span class={`hp-stext ${row.state === 'archived' ? 'red' : 'orange'}`}
-							>{row.state === 'archived' ? 'Archived' : 'Retrying'}</span
-						>
+						<span class={`hp-stext ${row.state === 'archived' ? 'red' : 'orange'}`}>
+							{row.state === 'archived' ? 'Archived' : 'Retrying'}
+						</span>
 					</td>
 					<td>
 						<button
@@ -196,7 +197,7 @@
 										toast.success('Module action re-queued');
 										await invalidateAll();
 									}
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -225,11 +226,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999"
-						>No pending module actions — everything is up to date.</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">
+						No pending module actions — everything is up to date.
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -252,7 +253,7 @@
 				toast.success('Module action dismissed');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >
@@ -288,7 +289,7 @@
 				toast.success(`${count} module action${count === 1 ? '' : 's'} dismissed`);
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >
@@ -315,9 +316,9 @@
 			<code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px">
 				{viewerRow.queue}/{viewerRow.id}
 			</code>
-			<span style="font-variant-numeric:tabular-nums"
-				>{viewerRow.retried}/{viewerRow.max_retry} attempts</span
-			>
+			<span style="font-variant-numeric:tabular-nums">
+				{viewerRow.retried}/{viewerRow.max_retry} attempts
+			</span>
 		</div>
 		{#if viewerRow.last_err}
 			<div style="margin-bottom:10px">

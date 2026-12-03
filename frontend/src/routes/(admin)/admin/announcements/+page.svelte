@@ -119,12 +119,13 @@
 							{row.title}
 						</a>
 					</td>
-					<td
-						><code
+					<td>
+						<code
 							style="background:#f5f5f5;border-radius:3px;padding:1px 6px;font-size:12px;color:#555"
-							>{row.slug}</code
-						></td
-					>
+						>
+							{row.slug}
+						</code>
+					</td>
 					<td class="c">
 						<span class={`hp-badge ${row.published ? 'active' : 'inactive'}`}>
 							{row.published ? 'Published' : 'Draft'}
@@ -158,11 +159,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="6" style="text-align:center;padding:28px;color:#999"
-						>No announcements found</td
-					></tr
-				>
+				<tr>
+					<td colspan="6" style="text-align:center;padding:28px;color:#999">
+						No announcements found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -182,7 +183,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.announcements.deleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

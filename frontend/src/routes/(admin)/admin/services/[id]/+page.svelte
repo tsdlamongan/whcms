@@ -4,7 +4,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -112,7 +112,7 @@
 				// bound overview fields in the DOM even though their $state values
 				// (only synced from `data` once at mount) still hold the just-saved
 				// values - the fields would visibly go empty until a manual reload.
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -146,8 +146,10 @@
 			<span
 				data-testid="service-status"
 				class={`hp-badge ${service.status}`}
-				style="margin-left:8px;vertical-align:middle">{service.status}</span
+				style="margin-left:8px;vertical-align:middle"
 			>
+				{service.status}
+			</span>
 		</h1>
 		<p style="color:#888;font-size:12px;margin:0">{service.domain || `#${service.id}`}</p>
 	</div>
@@ -173,8 +175,10 @@
 		A package change is pending, awaiting payment of invoice #{service.pending_upgrade.invoice_id}.
 		<a
 			href={`/admin/invoices/${service.pending_upgrade.invoice_id}`}
-			style="font-weight:600;text-decoration:underline;margin-left:4px">View Invoice</a
+			style="font-weight:600;text-decoration:underline;margin-left:4px"
 		>
+			View Invoice
+		</a>
 	</div>
 {/if}
 
@@ -190,8 +194,10 @@
 		{/if}
 		<a
 			href="/admin/services/cancellation-requests"
-			style="font-weight:600;text-decoration:underline;margin-left:4px">Review Requests</a
+			style="font-weight:600;text-decoration:underline;margin-left:4px"
 		>
+			Review Requests
+		</a>
 	</div>
 {/if}
 
@@ -619,9 +625,9 @@
 			</div>
 		</div>
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-			<button type="button" class="hp-btn" onclick={() => (changePackageOpen = false)}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (changePackageOpen = false)}>
+				Cancel
+			</button>
 			<span data-testid="service-change-package-submit">
 				<button
 					type="submit"
@@ -732,9 +738,9 @@
 			</div>
 		</div>
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-			<button type="button" class="hp-btn" onclick={() => (changePasswordOpen = false)}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (changePasswordOpen = false)}>
+				Cancel
+			</button>
 			<span data-testid="service-change-password-submit">
 				<button
 					type="submit"

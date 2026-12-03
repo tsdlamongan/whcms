@@ -67,7 +67,7 @@
 				if (result.type === 'redirect') {
 					toast.success(t('feauth.reset.success'));
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>

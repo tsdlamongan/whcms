@@ -442,16 +442,16 @@
 							{#if checkState === 'checking'}
 								<span class="ca-muted">{t('orderfe.product.checking')}</span>
 							{:else if checkState === 'error'}
-								<span style="color:var(--ca-danger,#c43c35);"
-									>{t('orderfe.product.checkFailed')}</span
-								>
+								<span style="color:var(--ca-danger,#c43c35);">
+									{t('orderfe.product.checkFailed')}
+								</span>
 							{:else if checkState === 'done' && checkResult}
 								{#if checkResult.sellable === false}
-									<span style="font-weight:600;color:#c43c35;" data-testid="domain-not-offered"
-										>{t('orderfe.product.notOffered', {
+									<span style="font-weight:600;color:#c43c35;" data-testid="domain-not-offered">
+										{t('orderfe.product.notOffered', {
 											ext: extensionOf(checkResult.name)
-										})}</span
-									>
+										})}
+									</span>
 								{:else if checkResult.available}
 									<span style="color:var(--ca-success);font-weight:600;">
 										{t('orderfe.product.available', { domain: checkResult.name })}
@@ -493,8 +493,9 @@
 							</label>
 
 							{#if (data.addons ?? []).length > 0}
-								<span style="font-size:0.85rem;color:#555;">{t('orderfe.domain.addonsLabel')}:</span
-								>
+								<span style="font-size:0.85rem;color:#555;">
+									{t('orderfe.domain.addonsLabel')}:
+								</span>
 								{#each data.addons as addon (addon.key)}
 									<label
 										style="font-size:0.85rem;color:#555;display:flex;align-items:center;gap:4px;"

@@ -5,7 +5,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -51,7 +51,7 @@
 			if (result.type === 'success') {
 				toast.success('Action completed successfully');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -107,8 +107,10 @@
 				<span
 					data-testid="order-status"
 					class={`hp-badge ${order.status}`}
-					style="margin-left:8px;vertical-align:middle">{order.status}</span
+					style="margin-left:8px;vertical-align:middle"
 				>
+					{order.status}
+				</span>
 			</h1>
 			<p style="color:#888;font-size:12px;margin:0">
 				<DateText value={order.created_at} mode="datetime" />
@@ -269,8 +271,10 @@
 								<a
 									class="cell-link"
 									href={`/admin/clients/${order.client_id}`}
-									data-testid="order-client-link">{clientLabel}</a
+									data-testid="order-client-link"
 								>
+									{clientLabel}
+								</a>
 							</td>
 						</tr>
 						<tr class="hp-row">
@@ -304,9 +308,9 @@
 								{data.invoice?.invoice_number ?? `Invoice #${data.invoiceId}`}
 							</a>
 							{#if data.invoice?.status}
-								<span class={`hp-badge ${invoiceBadgeClass(data.invoice.status)}`}
-									>{data.invoice.status}</span
-								>
+								<span class={`hp-badge ${invoiceBadgeClass(data.invoice.status)}`}>
+									{data.invoice.status}
+								</span>
 							{/if}
 						</div>
 						{#if data.invoice?.total !== undefined}

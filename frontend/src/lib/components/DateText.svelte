@@ -27,5 +27,7 @@
 
 <span
 	class={className}
-	title={date && !Number.isNaN(date.getTime()) ? date.toISOString() : undefined}>{formatted}</span
+	title={date && !Number.isNaN(date.getTime()) ? date.toISOString() : undefined}
 >
+	{formatted}
+</span>

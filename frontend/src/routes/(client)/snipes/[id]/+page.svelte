@@ -10,7 +10,7 @@
 	import { t } from '$lib/i18n';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { isTerminal, snipeVariant } from '../shared';
 
@@ -31,7 +31,7 @@
 			} else {
 				toast.error(t('portal.snipe.toast.cancelFailed'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>
@@ -152,9 +152,9 @@
 			{#if sn.invoice_id}
 				<dt>{t('portal.snipe.detail.invoice')}</dt>
 				<dd>
-					<a class="text-primary hover:underline" href={`/billing/invoices/${sn.invoice_id}`}
-						>#{sn.invoice_id}</a
-					>
+					<a class="text-primary hover:underline" href={`/billing/invoices/${sn.invoice_id}`}>
+						#{sn.invoice_id}
+					</a>
 				</dd>
 			{/if}
 			<dt>{t('portal.snipe.detail.fee')}</dt>

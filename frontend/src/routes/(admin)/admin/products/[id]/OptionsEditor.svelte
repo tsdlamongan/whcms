@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
@@ -27,7 +27,7 @@
 					close();
 					toast.success(successMessage);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}
@@ -207,8 +207,10 @@
 										<button
 											type="button"
 											class="hp-btn hp-btn-xs"
-											onclick={() => openGroupEdit(group)}>Edit</button
+											onclick={() => openGroupEdit(group)}
 										>
+											Edit
+										</button>
 									</span>
 									<span data-testid={`option-group-delete-${group.id}`}>
 										<button
@@ -246,9 +248,9 @@
 													{value.name}
 													{#each Object.entries(value.price_deltas ?? {}) as [cycle, delta] (cycle)}
 														{#if delta !== 0}
-															<span title={cycleLabels[cycle] ?? cycle}
-																>+<MoneyText amount={delta} /></span
-															>
+															<span title={cycleLabels[cycle] ?? cycle}>
+																+<MoneyText amount={delta} />
+															</span>
 														{/if}
 													{/each}
 													<button
@@ -355,13 +357,13 @@
 			</div>
 		</div>
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-			<button type="button" class="hp-btn" onclick={() => (groupModalOpen = false)} disabled={busy}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (groupModalOpen = false)} disabled={busy}>
+				Cancel
+			</button>
 			<span data-testid="option-group-form-submit">
-				<button type="submit" class="hp-btn hp-btn-primary" disabled={busy}
-					>{busy ? 'Saving…' : 'Save'}</button
-				>
+				<button type="submit" class="hp-btn hp-btn-primary" disabled={busy}>
+					{busy ? 'Saving…' : 'Save'}
+				</button>
 			</span>
 		</div>
 	</form>
@@ -406,13 +408,18 @@
 			</div>
 		</div>
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-			<button type="button" class="hp-btn" onclick={() => (optionModalOpen = false)} disabled={busy}
-				>Cancel</button
+			<button
+				type="button"
+				class="hp-btn"
+				onclick={() => (optionModalOpen = false)}
+				disabled={busy}
 			>
+				Cancel
+			</button>
 			<span data-testid="option-form-submit">
-				<button type="submit" class="hp-btn hp-btn-primary" disabled={busy}
-					>{busy ? 'Saving…' : 'Save'}</button
-				>
+				<button type="submit" class="hp-btn hp-btn-primary" disabled={busy}>
+					{busy ? 'Saving…' : 'Save'}
+				</button>
 			</span>
 		</div>
 	</form>
@@ -481,13 +488,13 @@
 		</div>
 
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:14px">
-			<button type="button" class="hp-btn" onclick={() => (valueModalOpen = false)} disabled={busy}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (valueModalOpen = false)} disabled={busy}>
+				Cancel
+			</button>
 			<span data-testid="option-value-form-submit">
-				<button type="submit" class="hp-btn hp-btn-primary" disabled={busy}
-					>{busy ? 'Saving…' : 'Save'}</button
-				>
+				<button type="submit" class="hp-btn hp-btn-primary" disabled={busy}>
+					{busy ? 'Saving…' : 'Save'}
+				</button>
 			</span>
 		</div>
 	</form>
@@ -507,9 +514,9 @@
 <HpModal open={confirmOpen} title="Delete" onClose={() => (confirmOpen = false)}>
 	<p style="color:#555;margin-bottom:16px">{deleteMessage}</p>
 	<div style="display:flex;justify-content:flex-end;gap:8px">
-		<button type="button" class="hp-btn" onclick={() => (confirmOpen = false)} disabled={busy}
-			>Cancel</button
-		>
+		<button type="button" class="hp-btn" onclick={() => (confirmOpen = false)} disabled={busy}>
+			Cancel
+		</button>
 		<button
 			type="button"
 			class="hp-btn hp-btn-danger"

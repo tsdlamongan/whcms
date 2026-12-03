@@ -133,19 +133,18 @@
 					<td>{MODE_LABEL[row.mode] ?? row.mode}</td>
 					<td
 						style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-						title={row.reason}>{row.reason || '—'}</td
+						title={row.reason}
 					>
-					<td>
-						<span class={`hp-badge ${STATUS_BADGE[row.status] ?? 'inactive'}`}
-							>{STATUS_LABEL[row.status] ?? row.status}</span
-						>
+						{row.reason || '—'}
 					</td>
-					<td
-						>{#if row.decided_at}<DateText
-								value={row.decided_at}
-								mode="datetime"
-							/>{:else}—{/if}</td
-					>
+					<td>
+						<span class={`hp-badge ${STATUS_BADGE[row.status] ?? 'inactive'}`}>
+							{STATUS_LABEL[row.status] ?? row.status}
+						</span>
+					</td>
+					<td>
+						{#if row.decided_at}<DateText value={row.decided_at} mode="datetime" />{:else}—{/if}
+					</td>
 					<td class="r">
 						{#if row.status === 'pending' && row.mode === 'end_of_term'}
 							<button
@@ -174,11 +173,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999"
-						>No cancellation requests found.</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">
+						No cancellation requests found.
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -201,7 +200,7 @@
 				toast.success('Cancellation request accepted');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >
@@ -233,7 +232,7 @@
 				toast.success('Cancellation request rejected');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

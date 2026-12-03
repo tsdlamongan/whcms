@@ -55,9 +55,9 @@
 		<div class="mb-4">
 			<Alert type="success">
 				{t('clientBilling.deposit.created')}
-				<a href="/billing" class="font-semibold underline"
-					>{t('clientBilling.return.backToBilling')}</a
-				>
+				<a href="/billing" class="font-semibold underline">
+					{t('clientBilling.return.backToBilling')}
+				</a>
 			</Alert>
 		</div>
 	{/if}
@@ -70,7 +70,7 @@
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>

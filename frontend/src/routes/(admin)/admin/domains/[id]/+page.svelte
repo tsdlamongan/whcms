@@ -5,7 +5,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -109,7 +109,7 @@
 							(d?.errorKey ? (ERROR_FALLBACKS[d.errorKey] ?? d.errorKey) : 'Something went wrong')
 					);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}
@@ -126,7 +126,7 @@
 				const d = result.data as { errorMessage?: string } | undefined;
 				toast.error(d?.errorMessage ?? 'Something went wrong');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>
@@ -144,8 +144,10 @@
 			<span
 				data-testid="domain-status"
 				class={`hp-badge ${statusClass(domain.status)}`}
-				style="margin-left:8px;vertical-align:middle">{domain.status}</span
+				style="margin-left:8px;vertical-align:middle"
 			>
+				{domain.status}
+			</span>
 		</h1>
 		<p style="color:#888;font-size:12px;margin:0">Domain registration details and management</p>
 	</div>
@@ -172,9 +174,9 @@
 {#if form?.success && form.action === 'renew' && form.invoiceId}
 	<div class="hp-alert-yellow" data-testid="domain-renew-invoice-link">
 		<i class="fas fa-check-circle" style="margin-right:8px"></i>Domain renewed successfully.
-		<a href={`/admin/invoices/${form.invoiceId}`} style="font-weight:600;text-decoration:underline"
-			>View Invoice #{form.invoiceId}</a
-		>
+		<a href={`/admin/invoices/${form.invoiceId}`} style="font-weight:600;text-decoration:underline">
+			View Invoice #{form.invoiceId}
+		</a>
 	</div>
 {/if}
 
@@ -188,8 +190,10 @@
 					<a
 						class="cell-link"
 						href={`/admin/clients/${domain.client_id}`}
-						data-testid="domain-client-link">{domain.client_name ?? `#${domain.client_id}`}</a
+						data-testid="domain-client-link"
 					>
+						{domain.client_name ?? `#${domain.client_id}`}
+					</a>
 				</div>
 			</div>
 			<div>
@@ -401,9 +405,9 @@
 						<div class="lbl">Refunded to Client Credit</div>
 						<div class="val">
 							<MoneyText amount={domain.refund_amount} />
-							<span style="color:#999;font-size:12px"
-								>on <DateText value={domain.refunded_at} mode="datetime" /></span
-							>
+							<span style="color:#999;font-size:12px">
+								on <DateText value={domain.refunded_at} mode="datetime" />
+							</span>
 						</div>
 					</div>
 				{/if}

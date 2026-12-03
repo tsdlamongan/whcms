@@ -295,7 +295,7 @@
 										cart.setCoupon(applied);
 										toast.success(t('orderfe.cart.couponApplied', { code: applied.code }));
 									}
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -420,7 +420,7 @@
 									return async ({ result, update }) => {
 										loggingIn = false;
 										if (result.type === 'failure') captchaReset++;
-										await update({ reset: false });
+										await update({ reset: false, navigate: false });
 									};
 								}}
 							>
@@ -488,7 +488,7 @@
 										registering = false;
 										if (result.type === 'success') authTab = 'login';
 										if (result.type === 'failure') captchaReset++;
-										await update({ reset: false });
+										await update({ reset: false, navigate: false });
 									};
 								}}
 							>
@@ -645,7 +645,7 @@
 								resending = true;
 								return async ({ update }) => {
 									resending = false;
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -677,7 +677,7 @@
 									checkingOut = false;
 									if (result.type === 'redirect') cart.clear();
 									if (result.type === 'failure') captchaReset++;
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>

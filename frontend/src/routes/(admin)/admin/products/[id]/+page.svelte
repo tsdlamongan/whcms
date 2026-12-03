@@ -43,9 +43,9 @@
 		<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>
 		{data.notFound ? 'Product not found.' : (data.loadError ?? 'Something went wrong.')}
 	</div>
-	<a href="/admin/products" class="hp-help" data-testid="product-back-link"
-		>← Back to product list</a
-	>
+	<a href="/admin/products" class="hp-help" data-testid="product-back-link">
+		← Back to product list
+	</a>
 {:else}
 	<div
 		style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"
@@ -56,8 +56,9 @@
 			</h1>
 			<p style="margin:0;color:#888;font-size:13px">
 				Edit product ·
-				<code style="background:#f2f2f2;border-radius:3px;padding:1px 5px">{data.product.slug}</code
-				>
+				<code style="background:#f2f2f2;border-radius:3px;padding:1px 5px">
+					{data.product.slug}
+				</code>
 			</p>
 		</div>
 		<div style="display:flex;gap:8px">
@@ -68,7 +69,7 @@
 					duplicating = true;
 					return async ({ update }) => {
 						duplicating = false;
-						await update();
+						await update({ navigate: false });
 					};
 				}}
 			>
@@ -176,7 +177,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success('Product deleted successfully.');
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>

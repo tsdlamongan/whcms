@@ -30,16 +30,16 @@
 	]);
 
 	function onPageChange(p: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('page', String(p));
-		goto(`${url.pathname}${url.search}`, { keepFocus: true });
+		goto(`${url.pathname}${url.search}`, { reset: false });
 	}
 
 	function onPerPageChange(perPage: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('per_page', String(perPage));
 		url.searchParams.set('page', '1');
-		goto(`${url.pathname}${url.search}`, { keepFocus: true });
+		goto(`${url.pathname}${url.search}`, { reset: false });
 	}
 </script>
 
@@ -109,8 +109,9 @@
 					>
 						<option value="">{t('common.all')}</option>
 						{#each SNIPE_STATUSES as s (s)}
-							<option value={s} selected={data.status === s}>{t(`portal.snipe.status.${s}`)}</option
-							>
+							<option value={s} selected={data.status === s}>
+								{t(`portal.snipe.status.${s}`)}
+							</option>
 						{/each}
 					</select>
 				</div>

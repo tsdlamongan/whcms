@@ -180,15 +180,16 @@
 							{row.code}
 						</button>
 					</td>
-					<td style="color:#555"
-						>{row.type === 'percentage' ? 'Percentage (%)' : 'Fixed amount (Rp)'}</td
-					>
+					<td style="color:#555">
+						{row.type === 'percentage' ? 'Percentage (%)' : 'Fixed amount (Rp)'}
+					</td>
 					<td class="r">
 						{#if row.type === 'percentage'}
 							<span style="font-variant-numeric:tabular-nums">{row.value}%</span>
 						{:else}
-							<span style="font-variant-numeric:tabular-nums"><MoneyText amount={row.value} /></span
-							>
+							<span style="font-variant-numeric:tabular-nums">
+								<MoneyText amount={row.value} />
+							</span>
 						{/if}
 					</td>
 					<td style="color:#555">{appliesToLabel(row)}</td>
@@ -203,11 +204,11 @@
 							<span style="color:#999">Never</span>
 						{/if}
 					</td>
-					<td class="c"
-						><span class={`hp-badge ${row.active ? 'active' : 'inactive'}`}
-							>{row.active ? 'Active' : 'Inactive'}</span
-						></td
-					>
+					<td class="c">
+						<span class={`hp-badge ${row.active ? 'active' : 'inactive'}`}>
+							{row.active ? 'Active' : 'Inactive'}
+						</span>
+					</td>
 					<td style="white-space:nowrap">
 						<button
 							type="button"
@@ -230,10 +231,9 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="9" style="text-align:center;padding:28px;color:#999">No coupons found</td
-					></tr
-				>
+				<tr>
+					<td colspan="9" style="text-align:center;padding:28px;color:#999">No coupons found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -255,7 +255,7 @@
 					modalOpen = false;
 					toast.success('Coupon saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -375,7 +375,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success('Coupon deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

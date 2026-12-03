@@ -45,7 +45,7 @@ export const GET: RequestHandler = async (event) => {
 		const data = payload?.data;
 		const presigned = typeof data === 'string' ? data : (data?.url ?? data?.pdf_url ?? null);
 		if (upstream.ok && presigned) {
-			redirect(302, presigned);
+			redirect(302, presigned, { external: true });
 		}
 		error(upstream.ok ? 502 : upstream.status, payload?.error?.message ?? 'PDF unavailable');
 	}

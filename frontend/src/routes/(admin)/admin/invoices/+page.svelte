@@ -213,66 +213,66 @@
 	<table class="hp-table">
 		<thead>
 			<tr>
-				<th class="c" style="width:34px"
-					><input
+				<th class="c" style="width:34px">
+					<input
 						type="checkbox"
 						checked={allChecked}
 						onchange={toggleAll}
 						aria-label="Select all"
-					/></th
-				>
-				<th
-					><button class="hp-sort" onclick={() => sortBy('invoice_number')}
-						>Invoice # {arrow('invoice_number')}</button
-					></th
-				>
-				<th
-					><button class="hp-sort" onclick={() => sortBy('client')}
-						>Client Name {arrow('client')}</button
-					></th
-				>
-				<th class="c"
-					><button class="hp-sort" onclick={() => sortBy('created_at')}
-						>Invoice Date {arrow('created_at')}</button
-					></th
-				>
-				<th class="c"
-					><button class="hp-sort" onclick={() => sortBy('due_date')}
-						>Due Date {arrow('due_date')}</button
-					></th
-				>
-				<th class="r"
-					><button class="hp-sort" onclick={() => sortBy('total')}>Total {arrow('total')}</button
-					></th
-				>
-				<th class="c" style="width:90px"
-					><button class="hp-sort" onclick={() => sortBy('status')}>Status {arrow('status')}</button
-					></th
-				>
+					/>
+				</th>
+				<th>
+					<button class="hp-sort" onclick={() => sortBy('invoice_number')}>
+						Invoice # {arrow('invoice_number')}
+					</button>
+				</th>
+				<th>
+					<button class="hp-sort" onclick={() => sortBy('client')}>
+						Client Name {arrow('client')}
+					</button>
+				</th>
+				<th class="c">
+					<button class="hp-sort" onclick={() => sortBy('created_at')}>
+						Invoice Date {arrow('created_at')}
+					</button>
+				</th>
+				<th class="c">
+					<button class="hp-sort" onclick={() => sortBy('due_date')}>
+						Due Date {arrow('due_date')}
+					</button>
+				</th>
+				<th class="r">
+					<button class="hp-sort" onclick={() => sortBy('total')}>Total {arrow('total')}</button>
+				</th>
+				<th class="c" style="width:90px">
+					<button class="hp-sort" onclick={() => sortBy('status')}>Status {arrow('status')}</button>
+				</th>
 				<th style="width:140px"></th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each rows as v (v.id)}
 				<tr class="hp-row">
-					<td class="c"
-						><input
+					<td class="c">
+						<input
 							type="checkbox"
 							checked={checked.has(v.id)}
 							onchange={() => toggle(v.id)}
 							aria-label={`Select ${v.invoice_number}`}
-						/></td
-					>
-					<td
-						><a
+						/>
+					</td>
+					<td>
+						<a
 							class="cell-link"
 							href={`/admin/invoices/${v.id}`}
-							data-testid={`row-invoice-${v.id}`}>{v.invoice_number}</a
-						></td
-					>
-					<td class="c"
-						><a class="cell-link" href={`/admin/clients/${v.client_id}`}>{clientLabel(v)}</a></td
-					>
+							data-testid={`row-invoice-${v.id}`}
+						>
+							{v.invoice_number}
+						</a>
+					</td>
+					<td class="c">
+						<a class="cell-link" href={`/admin/clients/${v.client_id}`}>{clientLabel(v)}</a>
+					</td>
 					<td class="c" style="color:#666">{fmtDate(v.created_at)}</td>
 					<td class="c" style="color:#666">{fmtDate(v.due_date)}</td>
 					<td class="r" style="color:#333">{idr(v.total)}</td>
@@ -288,10 +288,9 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999">No invoices found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">No invoices found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -303,14 +302,18 @@
 		type="button"
 		class="hp-btn hp-btn-blue"
 		data-testid="invoice-bulk-mark-paid"
-		onclick={() => askBulk('markPaid')}>Mark Paid</button
+		onclick={() => askBulk('markPaid')}
 	>
+		Mark Paid
+	</button>
 	<button
 		type="button"
 		class="hp-btn hp-btn-danger"
 		data-testid="invoice-bulk-cancel"
-		onclick={() => askBulk('cancel')}>Mark Cancelled</button
+		onclick={() => askBulk('cancel')}
 	>
+		Mark Cancelled
+	</button>
 </div>
 
 <form
@@ -331,7 +334,7 @@
 				}
 				checked = new Set();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

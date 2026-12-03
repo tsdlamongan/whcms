@@ -4,7 +4,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import type { SnipePlan } from './+page.server';
 
@@ -59,7 +59,7 @@
 				formError =
 					(result.data as { errorMessage?: string })?.errorMessage ?? 'Could not save the plan';
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 
@@ -70,7 +70,7 @@
 					(result.data as { errorMessage?: string })?.errorMessage ?? 'Could not update the plan'
 				);
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 </script>
@@ -125,11 +125,11 @@
 					<td class="r">{p.fee > 0 ? formatIDR(p.fee) : 'Free'}</td>
 					<td class="r">{p.success_fee > 0 ? formatIDR(p.success_fee) : '—'}</td>
 					<td class="c">{p.sort}</td>
-					<td class="c"
-						><span class={`hp-badge ${p.active ? 'active' : 'cancelled'}`}
-							>{p.active ? 'Active' : 'Inactive'}</span
-						></td
-					>
+					<td class="c">
+						<span class={`hp-badge ${p.active ? 'active' : 'cancelled'}`}>
+							{p.active ? 'Active' : 'Inactive'}
+						</span>
+					</td>
 					<td class="c" style="white-space:nowrap">
 						<button
 							class="hp-btn"
@@ -158,11 +158,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999"
-						>No plans yet. Clients cannot buy a snipe until you add one.</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">
+						No plans yet. Clients cannot buy a snipe until you add one.
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -276,9 +276,9 @@
 		</div>
 
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:10px">
-			<button type="button" class="hp-btn" disabled={saving} onclick={() => (open = false)}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" disabled={saving} onclick={() => (open = false)}>
+				Cancel
+			</button>
 			<button
 				type="submit"
 				class="hp-btn hp-btn-primary"

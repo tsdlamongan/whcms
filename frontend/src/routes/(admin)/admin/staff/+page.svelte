@@ -196,8 +196,9 @@
 						</td>
 					</tr>
 				{:else}
-					<tr><td colspan="7" style="text-align:center;padding:22px;color:#999">{emptyText}</td></tr
-					>
+					<tr>
+						<td colspan="7" style="text-align:center;padding:22px;color:#999">{emptyText}</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -219,7 +220,7 @@
 				gateBusy = true;
 				return async ({ update }) => {
 					gateBusy = false;
-					await update({ reset: true });
+					await update({ reset: true, navigate: false });
 				};
 			}}
 		>
@@ -314,7 +315,7 @@
 						modalOpen = false;
 						await invalidateAll();
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -433,7 +434,7 @@
 					toast.success('Administrator deactivated.');
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>

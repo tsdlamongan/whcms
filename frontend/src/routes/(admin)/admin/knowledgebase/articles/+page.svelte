@@ -60,9 +60,9 @@
 {/if}
 
 <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-	<a class="hp-btn" href="/admin/knowledgebase"
-		><i class="fas fa-folder" style="color:#5b9bd5"></i>Manage Categories</a
-	>
+	<a class="hp-btn" href="/admin/knowledgebase">
+		<i class="fas fa-folder" style="color:#5b9bd5"></i>Manage Categories
+	</a>
 </div>
 
 <form method="get" class="hp-filter" data-testid="kb-article-filter-form">
@@ -163,10 +163,9 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="6" style="text-align:center;padding:28px;color:#999">No articles found</td
-					></tr
-				>
+				<tr>
+					<td colspan="6" style="text-align:center;padding:28px;color:#999">No articles found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -186,7 +185,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.kb.articleDeleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

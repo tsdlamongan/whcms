@@ -12,6 +12,9 @@ export default defineConfig({
 				runes: ({ filename }) =>
 					filename.split(/[/\\]/).includes('node_modules') ? undefined : true
 			},
+			// SvelteKit 3 no longer generates `$lib`; keep it as an explicit alias
+			// instead of rewriting ~250 imports to the `#lib` subpath-import form.
+			alias: { $lib: 'src/lib' },
 			adapter: adapter()
 		})
 	],

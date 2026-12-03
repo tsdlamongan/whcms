@@ -267,9 +267,9 @@
 						<div style="font-size:11px;color:#999">
 							{cap(tx.gateway)}{#if tx.merchant_order_id || tx.gateway_reference}
 								·
-								<span style="font-family:monospace"
-									>{tx.merchant_order_id || tx.gateway_reference}</span
-								>
+								<span style="font-family:monospace">
+									{tx.merchant_order_id || tx.gateway_reference}
+								</span>
 							{/if}
 						</div>
 					</td>
@@ -313,11 +313,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="9" style="text-align:center;padding:28px;color:#999"
-						>No transactions found</td
-					></tr
-				>
+				<tr>
+					<td colspan="9" style="text-align:center;padding:28px;color:#999">
+						No transactions found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -337,7 +337,7 @@
 				confirmId = null;
 				toast.success('Payment confirmed.');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 	class="hidden"

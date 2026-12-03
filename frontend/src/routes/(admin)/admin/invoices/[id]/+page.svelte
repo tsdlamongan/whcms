@@ -5,7 +5,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import HpPanel from '$lib/components/hp/HpPanel.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { clientDisplayName } from '../types';
 
@@ -96,7 +96,7 @@
 					if (opts.toSummary) active = 'summary';
 					toast.success(successMsg);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}
@@ -221,9 +221,9 @@
 				<HpPanel title="Billed To">
 					{#if data.client}
 						<p style="font-weight:600">
-							<a class="cell-link" href={`/admin/clients/${data.client.id}`}
-								>{clientDisplayName(data.client)}</a
-							>
+							<a class="cell-link" href={`/admin/clients/${data.client.id}`}>
+								{clientDisplayName(data.client)}
+							</a>
 						</p>
 						{#if data.client.company}<p>{data.client.company}</p>{/if}
 						<p style="color:#666">
@@ -357,9 +357,9 @@
 										<td>{tx.gateway}</td>
 										<td>{tx.method_code || '—'}</td>
 										<td class="r"><MoneyText amount={tx.amount} /></td>
-										<td class="c"
-											><span class={`hp-stext ${txStatusClass(tx.status)}`}>{tx.status}</span></td
-										>
+										<td class="c">
+											<span class={`hp-stext ${txStatusClass(tx.status)}`}>{tx.status}</span>
+										</td>
 									</tr>
 								{/each}
 							</tbody>

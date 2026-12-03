@@ -125,9 +125,9 @@
 					<td class="c" style="color:#555">{typeLabels[row.type] ?? row.type}</td>
 					<td class="c" style="color:#555">{severityLabels[row.severity] ?? row.severity}</td>
 					<td class="c">
-						<span class={`hp-badge ${statusBadge(row.status)}`}
-							>{statusLabels[row.status] ?? row.status}</span
-						>
+						<span class={`hp-badge ${statusBadge(row.status)}`}>
+							{statusLabels[row.status] ?? row.status}
+						</span>
 					</td>
 					<td style="color:#666"><DateText value={row.starts_at} mode="datetime" /></td>
 					<td style="white-space:nowrap">
@@ -151,11 +151,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999"
-						>No network status entries found</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">
+						No network status entries found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -175,7 +175,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.network.deleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

@@ -36,9 +36,9 @@
 		<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>
 		{data.notFound ? 'Announcement not found.' : (data.loadError ?? 'Something went wrong.')}
 	</div>
-	<a href="/admin/announcements" class="hp-help" data-testid="announcement-back-link"
-		>← Back to announcements</a
-	>
+	<a href="/admin/announcements" class="hp-help" data-testid="announcement-back-link">
+		← Back to announcements
+	</a>
 {:else}
 	<div
 		style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"
@@ -49,9 +49,9 @@
 			</h1>
 			<p style="margin:0;color:#888;font-size:13px">
 				Edit announcement ·
-				<code style="background:#f2f2f2;border-radius:3px;padding:1px 5px"
-					>{data.announcement.slug}</code
-				>
+				<code style="background:#f2f2f2;border-radius:3px;padding:1px 5px">
+					{data.announcement.slug}
+				</code>
 			</p>
 		</div>
 		<span data-testid="announcement-delete-button">
@@ -93,7 +93,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success(t('adminPortal.announcements.deleted'));
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>

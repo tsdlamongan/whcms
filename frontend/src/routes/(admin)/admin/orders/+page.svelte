@@ -100,10 +100,9 @@
 					<td class="c"><span class={`hp-badge ${statusClass(o.status)}`}>{o.status}</span></td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="5" style="text-align:center;padding:28px;color:#999">No orders found</td
-					></tr
-				>
+				<tr>
+					<td colspan="5" style="text-align:center;padding:28px;color:#999">No orders found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

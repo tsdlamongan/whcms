@@ -73,7 +73,7 @@
 				if (result.type === 'redirect') {
 					toast.success(t('supportfe.form.created'));
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>

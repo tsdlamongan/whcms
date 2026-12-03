@@ -432,11 +432,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="9" style="text-align:center;padding:28px;color:#999"
-							>No TLD pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="9" style="text-align:center;padding:28px;color:#999">
+							No TLD pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -514,11 +514,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="5" style="text-align:center;padding:28px;color:#999"
-							>No premium domain pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="5" style="text-align:center;padding:28px;color:#999">
+							No premium domain pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -600,11 +600,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="4" style="text-align:center;padding:28px;color:#999"
-							>No premium length-tier pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="4" style="text-align:center;padding:28px;color:#999">
+							No premium length-tier pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -627,7 +627,7 @@
 					const skippedCount = (result.data?.skipped as string[] | undefined)?.length ?? 0;
 					toast.success(`Imported ${importedCount} TLD(s), skipped ${skippedCount}.`);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -710,11 +710,11 @@
 				</thead>
 				<tbody>
 					{#if importLoading}
-						<tr
-							><td colspan="5" style="text-align:center;padding:28px;color:#999"
-								>Loading registrar catalog…</td
-							></tr
-						>
+						<tr>
+							<td colspan="5" style="text-align:center;padding:28px;color:#999">
+								Loading registrar catalog…
+							</td>
+						</tr>
 					{:else}
 						{#each importFilteredCatalog as row (row.tld)}
 							<tr class="hp-row">
@@ -737,10 +737,9 @@
 								</td>
 							</tr>
 						{:else}
-							<tr
-								><td colspan="5" style="text-align:center;padding:28px;color:#999">No TLDs found</td
-								></tr
-							>
+							<tr>
+								<td colspan="5" style="text-align:center;padding:28px;color:#999">No TLDs found</td>
+							</tr>
 						{/each}
 					{/if}
 				</tbody>
@@ -786,7 +785,7 @@
 					tldModalOpen = false;
 					toast.success('TLD pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -911,7 +910,7 @@
 			tldDeleting = false;
 			tldConfirmOpen = false;
 			if (result.type === 'success') toast.success('TLD pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >
@@ -946,7 +945,7 @@
 					premiumModalOpen = false;
 					toast.success('Premium domain pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -1015,7 +1014,7 @@
 			premiumDeleting = false;
 			premiumConfirmOpen = false;
 			if (result.type === 'success') toast.success('Premium domain pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >
@@ -1050,7 +1049,7 @@
 					lengthModalOpen = false;
 					toast.success('Premium length pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -1103,7 +1102,7 @@
 			lengthDeleting = false;
 			lengthConfirmOpen = false;
 			if (result.type === 'success') toast.success('Premium length pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

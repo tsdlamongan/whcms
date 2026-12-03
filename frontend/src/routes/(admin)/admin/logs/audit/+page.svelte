@@ -120,9 +120,9 @@
 		<tbody>
 			{#each data.logs as row (row.id)}
 				<tr class="hp-row">
-					<td data-testid={`row-audit-${row.id}`}
-						><DateText value={row.created_at} mode="datetime" /></td
-					>
+					<td data-testid={`row-audit-${row.id}`}>
+						<DateText value={row.created_at} mode="datetime" />
+					</td>
 					<td>
 						{#if row.user_id}
 							{row.user_email ?? `#${row.user_id}`}
@@ -130,11 +130,11 @@
 							<span style="color:#aaa;font-style:italic">System</span>
 						{/if}
 					</td>
-					<td
-						><code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px"
-							>{row.action}</code
-						></td
-					>
+					<td>
+						<code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px">
+							{row.action}
+						</code>
+					</td>
 					<td>{row.entity}{row.entity_id ? ` #${row.entity_id}` : ''}</td>
 					<td style="color:#666">{row.ip}</td>
 					<td class="r">
@@ -149,11 +149,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="6" style="text-align:center;padding:28px;color:#999"
-						>No audit log entries found</td
-					></tr
-				>
+				<tr>
+					<td colspan="6" style="text-align:center;padding:28px;color:#999">
+						No audit log entries found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -164,9 +164,9 @@
 <HpModal open={viewerOpen} title="Audit Entry Detail" onClose={() => (viewerOpen = false)}>
 	{#if viewerRow}
 		<div style="margin-bottom:10px;font-size:13px;color:#666">
-			<code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px"
-				>{viewerRow.action}</code
-			>
+			<code style="background:#f5f5f5;border-radius:3px;padding:1px 5px;font-size:12px">
+				{viewerRow.action}
+			</code>
 			<span style="margin-left:8px">{viewerRow.entity} #{viewerRow.entity_id}</span>
 		</div>
 		<div style="display:grid;grid-template-columns:1fr 1fr;gap:12px">

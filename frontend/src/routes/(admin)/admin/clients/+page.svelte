@@ -122,51 +122,48 @@
 	<table class="hp-table">
 		<thead>
 			<tr>
-				<th style="width:70px"
-					><button class="hp-sort" onclick={() => sortBy('id')}>ID {arrow('id')}</button></th
-				>
-				<th
-					><button class="hp-sort" onclick={() => sortBy('first')}
-						>First Name {arrow('first')}</button
-					></th
-				>
-				<th
-					><button class="hp-sort" onclick={() => sortBy('last')}>Last Name {arrow('last')}</button
-					></th
-				>
-				<th
-					><button class="hp-sort" onclick={() => sortBy('company')}
-						>Company Name {arrow('company')}</button
-					></th
-				>
-				<th
-					><button class="hp-sort" onclick={() => sortBy('email')}
-						>Email Address {arrow('email')}</button
-					></th
-				>
-				<th class="r"
-					><button class="hp-sort" onclick={() => sortBy('credit')}>Credit {arrow('credit')}</button
-					></th
-				>
-				<th class="c" style="width:110px"
-					><button class="hp-sort" onclick={() => sortBy('created')}
-						>Created {arrow('created')}</button
-					></th
-				>
-				<th class="c" style="width:90px"
-					><button class="hp-sort" onclick={() => sortBy('status')}>Status {arrow('status')}</button
-					></th
-				>
+				<th style="width:70px">
+					<button class="hp-sort" onclick={() => sortBy('id')}>ID {arrow('id')}</button>
+				</th>
+				<th>
+					<button class="hp-sort" onclick={() => sortBy('first')}>
+						First Name {arrow('first')}
+					</button>
+				</th>
+				<th>
+					<button class="hp-sort" onclick={() => sortBy('last')}>Last Name {arrow('last')}</button>
+				</th>
+				<th>
+					<button class="hp-sort" onclick={() => sortBy('company')}>
+						Company Name {arrow('company')}
+					</button>
+				</th>
+				<th>
+					<button class="hp-sort" onclick={() => sortBy('email')}>
+						Email Address {arrow('email')}
+					</button>
+				</th>
+				<th class="r">
+					<button class="hp-sort" onclick={() => sortBy('credit')}>Credit {arrow('credit')}</button>
+				</th>
+				<th class="c" style="width:110px">
+					<button class="hp-sort" onclick={() => sortBy('created')}>
+						Created {arrow('created')}
+					</button>
+				</th>
+				<th class="c" style="width:90px">
+					<button class="hp-sort" onclick={() => sortBy('status')}>Status {arrow('status')}</button>
+				</th>
 			</tr>
 		</thead>
 		<tbody>
 			{#each rows as c (c.id)}
 				<tr class="hp-row">
-					<td
-						><a class="cell-link" href={`/admin/clients/${c.id}`} data-testid={`row-client-${c.id}`}
-							>{c.id}</a
-						></td
-					>
+					<td>
+						<a class="cell-link" href={`/admin/clients/${c.id}`} data-testid={`row-client-${c.id}`}>
+							{c.id}
+						</a>
+					</td>
 					<td><a class="cell-link" href={`/admin/clients/${c.id}`}>{c.first_name || '—'}</a></td>
 					<td><a class="cell-link" href={`/admin/clients/${c.id}`}>{c.last_name || '—'}</a></td>
 					<td>{c.company || '—'}</td>
@@ -176,10 +173,9 @@
 					<td class="c"><span class={`hp-badge ${statusClass(c.status)}`}>{c.status}</span></td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999">No clients found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">No clients found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

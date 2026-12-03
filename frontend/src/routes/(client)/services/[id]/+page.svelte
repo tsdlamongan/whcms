@@ -14,7 +14,7 @@
 	import { t } from '$lib/i18n';
 	import { specAmount, type SpecChoice } from '$lib/stores/cart.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { ActionResult } from '@sveltejs/kit';
+	import type { ActionResult } from '$app/forms';
 	import type { PageProps } from './$types';
 	import {
 		BILLING_CYCLES,
@@ -375,9 +375,9 @@
 				</dt>
 				<dd class="mt-0.5 text-gray-800" data-testid="service-recurring-amount">
 					<MoneyText amount={service.recurring_amount} />
-					<span class="text-xs text-gray-400"
-						>/ {t(`clientsvc.cycle.${service.billing_cycle}`)}</span
-					>
+					<span class="text-xs text-gray-400">
+						/ {t(`clientsvc.cycle.${service.billing_cycle}`)}
+					</span>
 				</dd>
 			</div>
 			{#if service.setup_fee > 0}
@@ -422,7 +422,7 @@
 							} else if (result.type === 'failure') {
 								toast.error(failureMessage(result));
 							}
-							await update({ reset: false });
+							await update({ reset: false, navigate: false });
 						};
 					}}
 				>
@@ -493,7 +493,7 @@
 						confirmPassword = '';
 						toast.success(t('clientsvc.actions.passwordChanged'));
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -557,7 +557,7 @@
 						upgradeOpen = false;
 						toast.success(t('clientsvc.actions.upgradeRequested'));
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -667,7 +667,7 @@
 						cancelOpen = false;
 						toast.success(t('clientsvc.actions.cancelSuccess'));
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -694,8 +694,9 @@
 						<span>
 							<span class="font-medium">{t('clientsvc.actions.cancelEndOfTerm')}</span>
 							<br />
-							<span class="text-xs text-gray-500">{t('clientsvc.actions.cancelEndOfTermHint')}</span
-							>
+							<span class="text-xs text-gray-500">
+								{t('clientsvc.actions.cancelEndOfTermHint')}
+							</span>
 						</span>
 					</label>
 					<label class="flex cursor-pointer items-start gap-2 text-sm text-gray-700">
@@ -710,8 +711,9 @@
 						<span>
 							<span class="font-medium">{t('clientsvc.actions.cancelImmediate')}</span>
 							<br />
-							<span class="text-xs text-gray-500">{t('clientsvc.actions.cancelImmediateHint')}</span
-							>
+							<span class="text-xs text-gray-500">
+								{t('clientsvc.actions.cancelImmediateHint')}
+							</span>
 						</span>
 					</label>
 				</div>

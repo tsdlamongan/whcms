@@ -38,9 +38,9 @@
 			? 'Network status entry not found.'
 			: (data.loadError ?? 'Something went wrong.')}
 	</div>
-	<a href="/admin/network-status" class="hp-help" data-testid="network-back-link"
-		>← Back to network status</a
-	>
+	<a href="/admin/network-status" class="hp-help" data-testid="network-back-link">
+		← Back to network status
+	</a>
 {:else}
 	<div
 		style="display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:14px"
@@ -91,7 +91,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success(t('adminPortal.network.deleted'));
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>

@@ -24,6 +24,7 @@
 	{#if description}
 		<p class="ca-browse-desc">{description}</p>
 	{/if}
-	<a class="ca-btn ca-btn-outline-primary ca-btn-block ca-browse-cta" href={orderHref}>{ctaLabel}</a
-	>
+	<a class="ca-btn ca-btn-outline-primary ca-btn-block ca-browse-cta" href={orderHref}>
+		{ctaLabel}
+	</a>
 </div>

@@ -11,7 +11,7 @@
 	let { data }: PageProps = $props();
 
 	function changePerPage(e: Event) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('per_page', (e.currentTarget as HTMLSelectElement).value);
 		url.searchParams.set('page', '1');
 		goto(`${url.pathname}${url.search}`);

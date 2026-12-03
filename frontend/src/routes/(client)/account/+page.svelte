@@ -186,14 +186,14 @@
 	]);
 
 	function gotoLedgerPage(p: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('tab', 'credit');
 		url.searchParams.set('page', String(p));
 		goto(`${url.pathname}${url.search}`);
 	}
 
 	function changeLedgerPerPage(perPage: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('tab', 'credit');
 		url.searchParams.set('per_page', String(perPage));
 		url.searchParams.set('page', '1');
@@ -248,7 +248,7 @@
 							if (result.type === 'success') {
 								toast.success(t('clientcore.account.profileSaved'));
 							}
-							await update({ reset: false });
+							await update({ reset: false, navigate: false });
 						};
 					}}
 				>
@@ -372,7 +372,7 @@
 									confirmPassword = '';
 									toast.success(t('clientcore.account.passwordSaved'));
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -452,7 +452,7 @@
 										disablePassword = '';
 										toast.success(t('clientcore.account.twofaDisabledToast'));
 									}
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -557,7 +557,7 @@
 										enableCode = '';
 										toast.success(t('clientcore.account.twofaEnabledToast'));
 									}
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -588,7 +588,7 @@
 								setupSubmitting = true;
 								return async ({ update }) => {
 									setupSubmitting = false;
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -680,7 +680,7 @@
 								contactModalOpen = false;
 								toast.success(t('clientcore.account.contactSaved'));
 							}
-							await update({ reset: false });
+							await update({ reset: false, navigate: false });
 						};
 					}}
 				>
@@ -780,7 +780,7 @@
 						} else if (result.type === 'failure') {
 							toast.error(t('toast.error'));
 						}
-						await update({ reset: false });
+						await update({ reset: false, navigate: false });
 					};
 				}}
 			>

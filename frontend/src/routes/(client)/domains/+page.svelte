@@ -13,7 +13,7 @@
 	import type { BreadcrumbItem, Column } from '$lib/components/types';
 	import { t } from '$lib/i18n';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import {
 		DOMAIN_STATUSES,
@@ -41,16 +41,16 @@
 	]);
 
 	function onPageChange(p: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('page', String(p));
-		goto(`${url.pathname}${url.search}`, { keepFocus: true });
+		goto(`${url.pathname}${url.search}`, { reset: false });
 	}
 
 	function onPerPageChange(perPage: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('per_page', String(perPage));
 		url.searchParams.set('page', '1');
-		goto(`${url.pathname}${url.search}`, { keepFocus: true });
+		goto(`${url.pathname}${url.search}`, { reset: false });
 	}
 
 	const toggleEnhance =
@@ -67,7 +67,7 @@
 				} else if (result.type === 'failure' || result.type === 'error') {
 					toast.error(t('clientDomains.errors.actionFailed'));
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 
@@ -157,14 +157,18 @@
 					<span
 						class="ca-badge ca-badge--warning"
 						style="margin-left:4px"
-						data-testid={`domain-docs-badge-${row.id}`}>{t('clientDomains.docs.badge')}</span
+						data-testid={`domain-docs-badge-${row.id}`}
 					>
+						{t('clientDomains.docs.badge')}
+					</span>
 				{:else if needsEmailVerification(row)}
 					<span
 						class="ca-badge ca-badge--warning"
 						style="margin-left:4px"
-						data-testid={`domain-verify-badge-${row.id}`}>{t('clientDomains.docs.badgeEmail')}</span
+						data-testid={`domain-verify-badge-${row.id}`}
 					>
+						{t('clientDomains.docs.badgeEmail')}
+					</span>
 				{/if}
 			{:else if column.key === 'expiry_date'}
 				<DateText value={row.expiry_date} />
