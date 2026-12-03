@@ -310,9 +310,9 @@
 						{/if}
 						{#if invoice.credit_applied > 0}
 							<tr>
-								<td class="px-5 py-2 text-right text-gray-500"
-									>{t('clientBilling.detail.creditApplied')}</td
-								>
+								<td class="px-5 py-2 text-right text-gray-500">
+									{t('clientBilling.detail.creditApplied')}
+								</td>
 								<td class="px-5 py-2 text-right text-gray-700">
 									&minus;<MoneyText
 										amount={invoice.credit_applied}
@@ -322,9 +322,9 @@
 							</tr>
 						{/if}
 						<tr class="border-t border-gray-200">
-							<td class="px-5 py-2.5 text-right text-sm font-bold text-gray-800"
-								>{t('billing.total')}</td
-							>
+							<td class="px-5 py-2.5 text-right text-sm font-bold text-gray-800">
+								{t('billing.total')}
+							</td>
 							<td
 								class="px-5 py-2.5 text-right text-sm font-bold text-gray-800"
 								data-testid="invoice-total"
@@ -377,14 +377,15 @@
 							<tbody class="divide-y divide-gray-100">
 								{#each data.transactions as trx (trx.id)}
 									<tr data-testid={`row-invoice-transaction-${trx.id}`}>
-										<td class="px-5 py-2 text-gray-700"
-											><DateText value={trx.created_at} mode="datetime" /></td
-										>
-										<td class="px-5 py-2 text-gray-700">{trx.gateway} / {trx.method_code || '—'}</td
-										>
-										<td class="px-5 py-2 text-right text-gray-700"
-											><MoneyText amount={trx.amount} /></td
-										>
+										<td class="px-5 py-2 text-gray-700">
+											<DateText value={trx.created_at} mode="datetime" />
+										</td>
+										<td class="px-5 py-2 text-gray-700">
+											{trx.gateway} / {trx.method_code || '—'}
+										</td>
+										<td class="px-5 py-2 text-right text-gray-700">
+											<MoneyText amount={trx.amount} />
+										</td>
 										<td class="px-5 py-2 text-center"><StatusBadge status={trx.status} /></td>
 									</tr>
 								{/each}

@@ -167,15 +167,15 @@
 {/if}
 
 <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-	<a class="hp-btn" href="/admin/product-groups"
-		><i class="fas fa-plus" style="color:#5cb85c"></i>Create a New Group</a
-	>
-	<a class="hp-btn" href="/admin/products/new" data-testid="product-create-link"
-		><i class="fas fa-plus-circle" style="color:#5cb85c"></i>Create a New Product</a
-	>
-	<button class="hp-btn" onclick={() => (filterOpen = !filterOpen)}
-		><i class="fas fa-search" style="color:#5b9bd5"></i>Search/Filter</button
-	>
+	<a class="hp-btn" href="/admin/product-groups">
+		<i class="fas fa-plus" style="color:#5cb85c"></i>Create a New Group
+	</a>
+	<a class="hp-btn" href="/admin/products/new" data-testid="product-create-link">
+		<i class="fas fa-plus-circle" style="color:#5cb85c"></i>Create a New Product
+	</a>
+	<button class="hp-btn" onclick={() => (filterOpen = !filterOpen)}>
+		<i class="fas fa-search" style="color:#5b9bd5"></i>Search/Filter
+	</button>
 </div>
 
 {#if filterOpen}
@@ -208,9 +208,9 @@
 				{/each}
 			</select>
 		</div>
-		<button class="hp-btn hp-btn-primary" type="submit" data-testid="product-filter-submit"
-			><i class="fas fa-search"></i>Filter</button
-		>
+		<button class="hp-btn hp-btn-primary" type="submit" data-testid="product-filter-submit">
+			<i class="fas fa-search"></i>Filter
+		</button>
 	</form>
 {/if}
 
@@ -267,26 +267,28 @@
 				</tr>
 				{#each g.items as p (p.id)}
 					<tr class="hp-row">
-						<td
-							><a
+						<td>
+							<a
 								class="cell-link"
 								href={`/admin/products/${p.id}`}
-								data-testid={`row-product-${p.id}`}>{p.name}</a
-							></td
-						>
+								data-testid={`row-product-${p.id}`}
+							>
+								{p.name}
+							</a>
+						</td>
 						<td class="c" style="color:#555">{typeLabels[p.type] ?? p.type}</td>
 						<td class="c" style="color:#555">{p.module && p.module !== 'none' ? p.module : '—'}</td>
 						<td class="c" style="color:#555">{setupLabels[p.auto_setup] ?? p.auto_setup}</td>
 						<td class="c" style="color:#999">{p.stock_enabled ? p.stock_qty : 'Unlimited'}</td>
-						<td class="c"
-							><span class={`hp-badge ${p.hidden ? 'inactive' : 'active'}`}
-								>{p.hidden ? 'Hidden' : 'Visible'}</span
-							></td
-						>
+						<td class="c">
+							<span class={`hp-badge ${p.hidden ? 'inactive' : 'active'}`}>
+								{p.hidden ? 'Hidden' : 'Visible'}
+							</span>
+						</td>
 						<td class="c" style="white-space:nowrap">
-							<a class="cell-link" href={`/admin/products/${p.id}`} title="Edit"
-								><i class="far fa-edit" style="color:#5b9bd5"></i></a
-							>
+							<a class="cell-link" href={`/admin/products/${p.id}`} title="Edit">
+								<i class="far fa-edit" style="color:#5b9bd5"></i>
+							</a>
 							<form method="POST" action="?/duplicate" use:enhance style="display:inline">
 								<input type="hidden" name="id" value={p.id} />
 								<button
@@ -303,10 +305,9 @@
 					</tr>
 				{/each}
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999">No products found</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">No products found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

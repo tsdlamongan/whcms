@@ -79,12 +79,12 @@
 
 	<div class="hp-nav-spacer"></div>
 
-	<a class="hp-navlink hp-navdesk" href="/admin/clients" title="Search"
-		><i class="fas fa-search" aria-hidden="true"></i></a
-	>
-	<a class="hp-navlink" href="/admin/settings/overview" title="Configuration"
-		><i class="fas fa-cogs" aria-hidden="true"></i></a
-	>
+	<a class="hp-navlink hp-navdesk" href="/admin/clients" title="Search">
+		<i class="fas fa-search" aria-hidden="true"></i>
+	</a>
+	<a class="hp-navlink" href="/admin/settings/overview" title="Configuration">
+		<i class="fas fa-cogs" aria-hidden="true"></i>
+	</a>
 
 	<!-- Account -->
 	<div class="hp-nav-menu" class:open={openMenu === 'account'}>

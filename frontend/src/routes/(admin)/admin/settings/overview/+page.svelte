@@ -267,9 +267,9 @@
 			</div>
 			<span class="ov-progress-pct">{data.setupPercent}%</span>
 		</div>
-		<span class="ov-progress-sub" data-testid="setup-progress-sub"
-			>{data.doneCount} of {data.knownCount} setup tasks done</span
-		>
+		<span class="ov-progress-sub" data-testid="setup-progress-sub">
+			{data.doneCount} of {data.knownCount} setup tasks done
+		</span>
 	</div>
 </div>
 
@@ -361,9 +361,9 @@
 						<div class="ov-card-title-row">
 							<span class="ov-card-title">{card.title}</span>
 							{#if isDone(card)}
-								<span class="ov-badge ov-badge-updated" data-testid={`setup-done-${card.taskKey}`}
-									>DONE</span
-								>
+								<span class="ov-badge ov-badge-updated" data-testid={`setup-done-${card.taskKey}`}>
+									DONE
+								</span>
 							{/if}
 						</div>
 						<p class="ov-card-desc">{card.desc}</p>

@@ -64,13 +64,13 @@
 <h1 class="hp-h1">Payment Gateways</h1>
 
 <div class="hp-info" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-	<span
-		>Looking to activate a new payment gateway? Visit <b>Apps &amp; Integrations</b> for a full list of
-		gateway integrations.</span
-	>
-	<a class="hp-btn" href="/admin/settings/overview"
-		><i class="fas fa-arrow-right"></i>Visit Apps &amp; Integrations</a
-	>
+	<span>
+		Looking to activate a new payment gateway? Visit <b>Apps &amp; Integrations</b> for a full list of
+		gateway integrations.
+	</span>
+	<a class="hp-btn" href="/admin/settings/overview">
+		<i class="fas fa-arrow-right"></i>Visit Apps &amp; Integrations
+	</a>
 </div>
 
 {#if data.errorMessage}
@@ -88,19 +88,19 @@
 	<div class="hp-panel-hd">
 		<span class="title" style="display:flex;align-items:center;gap:10px">
 			<i class="fas fa-arrows-alt" style="color:#bbb"></i>Duitku
-			<span class={`hp-badge ${configured ? 'active' : 'inactive'}`}
-				>{configured ? 'Configured' : 'Not Configured'}</span
-			>
+			<span class={`hp-badge ${configured ? 'active' : 'inactive'}`}>
+				{configured ? 'Configured' : 'Not Configured'}
+			</span>
 		</span>
 		<span data-testid="gateway-apikey-indicator">
 			{#if data.duitku.apiKeySet}
-				<span class="hp-stext green" style="font-size:12px"
-					><i class="fas fa-check" style="margin-right:4px"></i>API Key Set</span
-				>
+				<span class="hp-stext green" style="font-size:12px">
+					<i class="fas fa-check" style="margin-right:4px"></i>API Key Set
+				</span>
 			{:else}
-				<span class="hp-stext orange" style="font-size:12px"
-					><i class="fas fa-exclamation-triangle" style="margin-right:4px"></i>API Key Missing</span
-				>
+				<span class="hp-stext orange" style="font-size:12px">
+					<i class="fas fa-exclamation-triangle" style="margin-right:4px"></i>API Key Missing
+				</span>
 			{/if}
 		</span>
 	</div>
@@ -209,9 +209,9 @@
 	<div class="hp-panel-hd">
 		<span class="title" style="display:flex;align-items:center;gap:10px">
 			<i class="fas fa-university" style="color:#bbb"></i>Manual / Bank Transfer
-			<span class={`hp-badge ${manualEnabled ? 'active' : 'inactive'}`}
-				>{manualEnabled ? 'Enabled' : 'Disabled'}</span
-			>
+			<span class={`hp-badge ${manualEnabled ? 'active' : 'inactive'}`}>
+				{manualEnabled ? 'Enabled' : 'Disabled'}
+			</span>
 		</span>
 	</div>
 

@@ -296,8 +296,10 @@
 							style="padding:6px 10px"
 							aria-label="Remove row"
 							title="Remove row"
-							onclick={() => removeRow(i)}>&times;</button
+							onclick={() => removeRow(i)}
 						>
+							&times;
+						</button>
 					</div>
 				{/each}
 			</div>

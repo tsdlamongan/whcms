@@ -353,9 +353,9 @@
 				<h2 class="ca-card-header">{t('clientDomains.addons.dnsRequiredTitle')}</h2>
 				<div class="ca-card-body">
 					<p class="ca-muted mb-4">{t('clientDomains.addons.dnsRequiredDesc')}</p>
-					<a href="?tab=addons" class="ca-btn ca-btn-primary"
-						>{t('clientDomains.addons.goToAddons')}</a
-					>
+					<a href="?tab=addons" class="ca-btn ca-btn-primary">
+						{t('clientDomains.addons.goToAddons')}
+					</a>
 				</div>
 			</div>
 		{:else if data.dnsError}

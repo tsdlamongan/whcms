@@ -432,11 +432,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="9" style="text-align:center;padding:28px;color:#999"
-							>No TLD pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="9" style="text-align:center;padding:28px;color:#999">
+							No TLD pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -514,11 +514,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="5" style="text-align:center;padding:28px;color:#999"
-							>No premium domain pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="5" style="text-align:center;padding:28px;color:#999">
+							No premium domain pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -600,11 +600,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="4" style="text-align:center;padding:28px;color:#999"
-							>No premium length-tier pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="4" style="text-align:center;padding:28px;color:#999">
+							No premium length-tier pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -710,11 +710,11 @@
 				</thead>
 				<tbody>
 					{#if importLoading}
-						<tr
-							><td colspan="5" style="text-align:center;padding:28px;color:#999"
-								>Loading registrar catalog…</td
-							></tr
-						>
+						<tr>
+							<td colspan="5" style="text-align:center;padding:28px;color:#999">
+								Loading registrar catalog…
+							</td>
+						</tr>
 					{:else}
 						{#each importFilteredCatalog as row (row.tld)}
 							<tr class="hp-row">
@@ -737,10 +737,9 @@
 								</td>
 							</tr>
 						{:else}
-							<tr
-								><td colspan="5" style="text-align:center;padding:28px;color:#999">No TLDs found</td
-								></tr
-							>
+							<tr>
+								<td colspan="5" style="text-align:center;padding:28px;color:#999">No TLDs found</td>
+							</tr>
 						{/each}
 					{/if}
 				</tbody>

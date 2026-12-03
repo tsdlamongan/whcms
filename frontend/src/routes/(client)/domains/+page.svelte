@@ -157,14 +157,18 @@
 					<span
 						class="ca-badge ca-badge--warning"
 						style="margin-left:4px"
-						data-testid={`domain-docs-badge-${row.id}`}>{t('clientDomains.docs.badge')}</span
+						data-testid={`domain-docs-badge-${row.id}`}
 					>
+						{t('clientDomains.docs.badge')}
+					</span>
 				{:else if needsEmailVerification(row)}
 					<span
 						class="ca-badge ca-badge--warning"
 						style="margin-left:4px"
-						data-testid={`domain-verify-badge-${row.id}`}>{t('clientDomains.docs.badgeEmail')}</span
+						data-testid={`domain-verify-badge-${row.id}`}
 					>
+						{t('clientDomains.docs.badgeEmail')}
+					</span>
 				{/if}
 			{:else if column.key === 'expiry_date'}
 				<DateText value={row.expiry_date} />

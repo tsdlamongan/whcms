@@ -242,9 +242,9 @@
 					>
 						{#each [0, 1, 2, 3] as i (i)}
 							<div>
-								<label class="ca-label" for={`snipe-ns${i + 1}`}
-									>{t('portal.snipe.new.nsLabel', { n: i + 1 })}</label
-								>
+								<label class="ca-label" for={`snipe-ns${i + 1}`}>
+									{t('portal.snipe.new.nsLabel', { n: i + 1 })}
+								</label>
 								<input
 									id={`snipe-ns${i + 1}`}
 									name={`ns${i + 1}`}
@@ -302,9 +302,9 @@
 							{/if}
 							<tr style="font-weight:700;border-top:1px solid #ddd">
 								<td>{t('portal.snipe.new.quoteTotal')}</td>
-								<td style="text-align:right" data-testid="snipe-quote-total"
-									><MoneyText amount={quote.total} /></td
-								>
+								<td style="text-align:right" data-testid="snipe-quote-total">
+									<MoneyText amount={quote.total} />
+								</td>
 							</tr>
 							<tr style="color:#218739">
 								<td>{t('portal.snipe.new.quoteRefundable')}</td>

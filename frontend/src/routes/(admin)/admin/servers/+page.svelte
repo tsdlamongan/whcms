@@ -146,13 +146,13 @@
 {/if}
 
 <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-	<a class="hp-btn" href="/admin/servers/new" data-testid="server-create-link"
-		><i class="fas fa-plus" style="color:#5cb85c"></i>Add New Server</a
-	>
+	<a class="hp-btn" href="/admin/servers/new" data-testid="server-create-link">
+		<i class="fas fa-plus" style="color:#5cb85c"></i>Add New Server
+	</a>
 	<span data-testid="server-group-create">
-		<button type="button" class="hp-btn" onclick={openCreateGroup}
-			><i class="fas fa-layer-group" style="color:#5b9bd5"></i>Create New Group</button
-		>
+		<button type="button" class="hp-btn" onclick={openCreateGroup}>
+			<i class="fas fa-layer-group" style="color:#5b9bd5"></i>Create New Group
+		</button>
 	</span>
 </div>
 
@@ -176,20 +176,19 @@
 			{#each data.servers as s (s.id)}
 				<tr class="hp-row">
 					<td>{s.id}</td>
-					<td
-						><a class="cell-link" href={`/admin/servers/${s.id}`} data-testid={`row-server-${s.id}`}
-							>{s.name}</a
-						></td
-					>
-					<td class="c"
-						><span class="hp-stext" style="color:#5b9bd5">{moduleLabels[s.module] ?? s.module}</span
-						></td
-					>
+					<td>
+						<a class="cell-link" href={`/admin/servers/${s.id}`} data-testid={`row-server-${s.id}`}>
+							{s.name}
+						</a>
+					</td>
+					<td class="c">
+						<span class="hp-stext" style="color:#5b9bd5">{moduleLabels[s.module] ?? s.module}</span>
+					</td>
 					<td style="font-family:monospace;font-size:12px">{s.hostname}:{s.port}</td>
 					<td>{groupNameOf(s.group_id)}</td>
-					<td class="c" style="font-variant-numeric:tabular-nums"
-						>{s.accounts_count ?? '—'} / {s.max_accounts > 0 ? s.max_accounts : '∞'}</td
-					>
+					<td class="c" style="font-variant-numeric:tabular-nums">
+						{s.accounts_count ?? '—'} / {s.max_accounts > 0 ? s.max_accounts : '∞'}
+					</td>
 					<td class="c">
 						{#if s.active}
 							<i class="fas fa-check-circle" style="color:#5cb85c;font-size:16px" title="Active"
@@ -214,11 +213,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999"
-						>No servers configured</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">
+						No servers configured
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -252,11 +251,11 @@
 		<tbody>
 			{#each pagedGroups as g (g.id)}
 				<tr class="hp-row">
-					<td
-						><span style="font-weight:600;color:#333" data-testid={`row-server-group-${g.id}`}
-							>{g.name}</span
-						></td
-					>
+					<td>
+						<span style="font-weight:600;color:#333" data-testid={`row-server-group-${g.id}`}>
+							{g.name}
+						</span>
+					</td>
 					<td style="color:#555">{g.strategy === 'least_used' ? 'Least Used' : 'Round Robin'}</td>
 					<td style="color:#666;font-size:12px">{membersOf(g.id)}</td>
 					<td class="c" style="white-space:nowrap">
@@ -265,22 +264,25 @@
 							class="hp-btn"
 							style="padding:5px 10px"
 							onclick={() => openEditGroup(g)}
-							data-testid={`server-group-edit-${g.id}`}>Edit</button
+							data-testid={`server-group-edit-${g.id}`}
 						>
+							Edit
+						</button>
 						<button
 							type="button"
 							class="hp-btn hp-btn-danger"
 							style="padding:5px 10px"
 							onclick={() => askDeleteGroup(g.id)}
-							data-testid={`server-group-delete-${g.id}`}>Delete</button
+							data-testid={`server-group-delete-${g.id}`}
 						>
+							Delete
+						</button>
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="4" style="text-align:center;padding:28px;color:#999">No server groups</td
-					></tr
-				>
+				<tr>
+					<td colspan="4" style="text-align:center;padding:28px;color:#999">No server groups</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -321,9 +323,9 @@
 			required
 		/>
 		<div class="flex justify-end gap-2">
-			<LoadingButton variant="secondary" onclick={() => (groupModalOpen = false)}
-				>Cancel</LoadingButton
-			>
+			<LoadingButton variant="secondary" onclick={() => (groupModalOpen = false)}>
+				Cancel
+			</LoadingButton>
 			<span class="contents" data-testid="server-group-save">
 				<LoadingButton type="submit" loading={groupSaving}>Save</LoadingButton>
 			</span>

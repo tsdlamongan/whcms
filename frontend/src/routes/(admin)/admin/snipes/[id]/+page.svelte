@@ -54,14 +54,16 @@
 			<span
 				data-testid="snipe-status"
 				class={`hp-badge ${snipeStatusClass(sn.status)}`}
-				style="margin-left:8px;vertical-align:middle">{sn.status}</span
+				style="margin-left:8px;vertical-align:middle"
 			>
+				{sn.status}
+			</span>
 		</h1>
 		<p style="color:#888;font-size:12px;margin:0">
 			Snipe #{sn.id} · {sn.source} hunt for
-			<a class="cell-link" href={`/admin/clients/${sn.client_id}`}
-				>{sn.client_name ?? `client #${sn.client_id}`}</a
-			>
+			<a class="cell-link" href={`/admin/clients/${sn.client_id}`}>
+				{sn.client_name ?? `client #${sn.client_id}`}
+			</a>
 		</p>
 	</div>
 	<div style="display:flex;gap:8px">
@@ -136,9 +138,9 @@
 			<dl class="kv">
 				<dt>Invoice</dt>
 				<dd>
-					{#if sn.invoice_id}<a class="cell-link" href={`/admin/invoices/${sn.invoice_id}`}
-							>#{sn.invoice_id}</a
-						>{:else}—{/if}
+					{#if sn.invoice_id}<a class="cell-link" href={`/admin/invoices/${sn.invoice_id}`}>
+							#{sn.invoice_id}
+						</a>{:else}—{/if}
 				</dd>
 				<dt>Service fee</dt>
 				<dd>{formatIDR(sn.fee_amount)}</dd>

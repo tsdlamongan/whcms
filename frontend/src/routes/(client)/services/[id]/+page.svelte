@@ -375,9 +375,9 @@
 				</dt>
 				<dd class="mt-0.5 text-gray-800" data-testid="service-recurring-amount">
 					<MoneyText amount={service.recurring_amount} />
-					<span class="text-xs text-gray-400"
-						>/ {t(`clientsvc.cycle.${service.billing_cycle}`)}</span
-					>
+					<span class="text-xs text-gray-400">
+						/ {t(`clientsvc.cycle.${service.billing_cycle}`)}
+					</span>
 				</dd>
 			</div>
 			{#if service.setup_fee > 0}
@@ -694,8 +694,9 @@
 						<span>
 							<span class="font-medium">{t('clientsvc.actions.cancelEndOfTerm')}</span>
 							<br />
-							<span class="text-xs text-gray-500">{t('clientsvc.actions.cancelEndOfTermHint')}</span
-							>
+							<span class="text-xs text-gray-500">
+								{t('clientsvc.actions.cancelEndOfTermHint')}
+							</span>
 						</span>
 					</label>
 					<label class="flex cursor-pointer items-start gap-2 text-sm text-gray-700">
@@ -710,8 +711,9 @@
 						<span>
 							<span class="font-medium">{t('clientsvc.actions.cancelImmediate')}</span>
 							<br />
-							<span class="text-xs text-gray-500">{t('clientsvc.actions.cancelImmediateHint')}</span
-							>
+							<span class="text-xs text-gray-500">
+								{t('clientsvc.actions.cancelImmediateHint')}
+							</span>
 						</span>
 					</label>
 				</div>

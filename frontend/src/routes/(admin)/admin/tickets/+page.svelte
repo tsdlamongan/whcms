@@ -189,8 +189,10 @@
 		type="button"
 		class="hp-btn hp-btn-danger"
 		data-testid="ticket-bulk-close"
-		onclick={askClose}>Close</button
+		onclick={askClose}
 	>
+		Close
+	</button>
 </div>
 
 <form
@@ -231,14 +233,14 @@
 	<table class="hp-table">
 		<thead>
 			<tr>
-				<th class="c" style="width:34px"
-					><input
+				<th class="c" style="width:34px">
+					<input
 						type="checkbox"
 						aria-label="Select all"
 						checked={allChecked}
 						onchange={toggleAll}
-					/></th
-				>
+					/>
+				</th>
 				<th>Department</th>
 				<th>Subject</th>
 				<th>Requestor</th>
@@ -250,19 +252,19 @@
 		<tbody>
 			{#each data.tickets as tk (tk.id)}
 				<tr class="hp-row">
-					<td class="c"
-						><input
+					<td class="c">
+						<input
 							type="checkbox"
 							aria-label={`Select ${tk.ticket_number}`}
 							checked={checked.has(tk.id)}
 							onchange={() => toggle(tk.id)}
 							data-testid={`ticket-select-${tk.id}`}
-						/></td
-					>
-					<td
-						><i class="fas fa-flag" style="color:#e6a23c;margin-right:6px"
-						></i>{tk.department_name ?? departmentName(tk.department_id)}</td
-					>
+						/>
+					</td>
+					<td>
+						<i class="fas fa-flag" style="color:#e6a23c;margin-right:6px"></i>{tk.department_name ??
+							departmentName(tk.department_id)}
+					</td>
 					<td>
 						<a
 							class="cell-link"
@@ -273,19 +275,18 @@
 						</a>
 					</td>
 					<td><span style="color:#337ab7">{requestor(tk)}</span></td>
-					<td class="c"
-						><span class={`hp-stext ${priorityClass(tk.priority)}`}
-							>{priorityLabels[tk.priority] ?? tk.priority}</span
-						></td
-					>
+					<td class="c">
+						<span class={`hp-stext ${priorityClass(tk.priority)}`}>
+							{priorityLabels[tk.priority] ?? tk.priority}
+						</span>
+					</td>
 					<td class="c"><span class={`hp-stext ${statusClass(tk.status)}`}>{tk.status}</span></td>
 					<td class="c" style="color:#666">{fmtDateTime(tk.last_reply_at ?? tk.created_at)}</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999">No tickets found</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">No tickets found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

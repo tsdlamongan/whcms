@@ -247,12 +247,12 @@
 	<div class="hp-col">
 		<HpPanel title="System Overview" onRefresh={hardRefresh}>
 			<div class="chart-legend">
-				<span
-					><span class="swatch" style="background:#7ea6d8"></span>Orders — {totalOrders} total</span
-				>
-				<span
-					><span class="swatch" style="background:#8bc34a"></span>Income — {idr(totalIncome)} total</span
-				>
+				<span>
+					<span class="swatch" style="background:#7ea6d8"></span>Orders — {totalOrders} total
+				</span>
+				<span>
+					<span class="swatch" style="background:#8bc34a"></span>Income — {idr(totalIncome)} total
+				</span>
 			</div>
 			<div class="chart-subtitle">
 				Last {data.chartWindowDays ?? 14} days · hover or tap to see a day's numbers
@@ -385,15 +385,14 @@
 						<tbody>
 							{#each recentOrders as order (order.id)}
 								<tr class="hp-row">
-									<td
-										><a class="cell-link" href={`/admin/orders/${order.id}`}>{order.order_number}</a
-										></td
-									>
+									<td>
+										<a class="cell-link" href={`/admin/orders/${order.id}`}>{order.order_number}</a>
+									</td>
 									<td>{order.client_name ?? `#${order.client_id}`}</td>
 									<td class="r">{idr(order.total)}</td>
-									<td class="c"
-										><span class={`hp-stext ${statusClass(order.status)}`}>{order.status}</span></td
-									>
+									<td class="c">
+										<span class={`hp-stext ${statusClass(order.status)}`}>{order.status}</span>
+									</td>
 									<td class="c" style="color:#999">{fmtDate(order.created_at)}</td>
 								</tr>
 							{/each}
@@ -416,22 +415,22 @@
 						<tbody>
 							{#each recentTickets as ticket (ticket.id)}
 								<tr class="hp-row">
-									<td
-										><a class="cell-link" href={`/admin/tickets/${ticket.id}`}
-											>{ticket.ticket_number}</a
-										></td
-									>
+									<td>
+										<a class="cell-link" href={`/admin/tickets/${ticket.id}`}>
+											{ticket.ticket_number}
+										</a>
+									</td>
 									<td
 										style="max-width:220px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-										>{ticket.subject}</td
 									>
-									<td class="c"
-										><span class={`hp-stext ${statusClass(ticket.status)}`}>{ticket.status}</span
-										></td
-									>
-									<td class="c" style="color:#999"
-										>{fmtDate(ticket.last_reply_at ?? ticket.created_at)}</td
-									>
+										{ticket.subject}
+									</td>
+									<td class="c">
+										<span class={`hp-stext ${statusClass(ticket.status)}`}>{ticket.status}</span>
+									</td>
+									<td class="c" style="color:#999">
+										{fmtDate(ticket.last_reply_at ?? ticket.created_at)}
+									</td>
 								</tr>
 							{/each}
 						</tbody>
@@ -522,26 +521,27 @@
 							</div>
 						</div>
 					</div>
-					<a class="hp-btn" href="/admin/logs/queue"
-						><i class="fas fa-arrow-right"></i>View Issues</a
-					>
+					<a class="hp-btn" href="/admin/logs/queue">
+						<i class="fas fa-arrow-right"></i>View Issues
+					</a>
 				</div>
 				<div
 					style="height:14px;background:{healthRating.color};border-radius:3px;margin:16px 0 10px"
 				></div>
 				<div style="display:flex;flex-direction:column;gap:4px;font-size:12px">
 					{#if healthIssues.length === 0}
-						<span style="color:#46A546"
-							><i class="fas fa-check-circle" style="margin-right:5px"></i>All systems operational</span
-						>
+						<span style="color:#46A546">
+							<i class="fas fa-check-circle" style="margin-right:5px"></i>All systems operational
+						</span>
 					{:else}
 						{#each healthIssues as issue (issue.key)}
 							<a
 								href={issue.href}
 								data-testid="system-health-issue"
 								style="color:{issue.level === 'critical' ? '#C43C35' : '#F89406'}"
-								><i class="fas fa-exclamation-triangle" style="margin-right:5px"></i>{issue.text}</a
 							>
+								<i class="fas fa-exclamation-triangle" style="margin-right:5px"></i>{issue.text}
+							</a>
 						{/each}
 					{/if}
 				</div>

@@ -69,9 +69,9 @@
 
 {#if data.overview?.pause_reason}
 	<div class="hp-alert-red" data-testid="snipe-paused">
-		<i class="fas fa-pause-circle" style="margin-right:8px"></i><strong
-			>All hunts are paused:</strong
-		>
+		<i class="fas fa-pause-circle" style="margin-right:8px"></i><strong>
+			All hunts are paused:
+		</strong>
 		{data.overview.pause_reason}. They resume automatically once the registrar account is healthy
 		again.
 	</div>
@@ -135,9 +135,9 @@
 	{/if}
 	<span style="margin-left:auto;color:#666">
 		Supervisor:
-		<span class={`hp-badge ${supervisor.cls}`} data-testid="snipe-supervisor-state"
-			>{supervisor.label}</span
-		>
+		<span class={`hp-badge ${supervisor.cls}`} data-testid="snipe-supervisor-state">
+			{supervisor.label}
+		</span>
 	</span>
 </div>
 
@@ -171,9 +171,9 @@
 							<strong>{def.label}</strong>
 						</label>
 					{:else}
-						<label for={`s-${def.key}`}
-							><strong>{def.label}</strong>{def.unit ? ` (${def.unit})` : ''}</label
-						>
+						<label for={`s-${def.key}`}>
+							<strong>{def.label}</strong>{def.unit ? ` (${def.unit})` : ''}
+						</label>
 						<input
 							id={`s-${def.key}`}
 							class="hp-input"
@@ -222,9 +222,9 @@
 				{/each}
 			</select>
 		</div>
-		<button class="hp-btn hp-btn-primary" type="submit" data-testid="snipe-filter-submit"
-			><i class="fas fa-search"></i>Filter</button
-		>
+		<button class="hp-btn hp-btn-primary" type="submit" data-testid="snipe-filter-submit">
+			<i class="fas fa-search"></i>Filter
+		</button>
 	</form>
 {/if}
 
@@ -248,32 +248,33 @@
 			{#each data.snipes as sn (sn.id)}
 				<tr class="hp-row">
 					<td>{sn.id}</td>
-					<td
-						><a class="cell-link" href={`/admin/snipes/${sn.id}`} data-testid={`row-snipe-${sn.id}`}
-							>{sn.domain_name}</a
-						></td
-					>
-					<td
-						><a class="cell-link" href={`/admin/clients/${sn.client_id}`}
-							>{sn.client_name ?? `#${sn.client_id}`}</a
-						></td
-					>
+					<td>
+						<a class="cell-link" href={`/admin/snipes/${sn.id}`} data-testid={`row-snipe-${sn.id}`}>
+							{sn.domain_name}
+						</a>
+					</td>
+					<td>
+						<a class="cell-link" href={`/admin/clients/${sn.client_id}`}>
+							{sn.client_name ?? `#${sn.client_id}`}
+						</a>
+					</td>
 					<td class="c" style="color:#555">{sn.source}</td>
-					<td class="c"
-						><span
+					<td class="c">
+						<span
 							class={`hp-badge ${snipeStatusClass(sn.status)}`}
-							data-testid={`snipe-row-status-${sn.id}`}>{sn.status}</span
-						></td
-					>
+							data-testid={`snipe-row-status-${sn.id}`}
+						>
+							{sn.status}
+						</span>
+					</td>
 					<td class="c" style="color:#555">{sn.status === 'active' ? sn.phase : '—'}</td>
 					<td class="r">{sn.attempts}</td>
 					<td class="c" style="color:#666">{fmtDateTime(sn.deadline_at)}</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999">No snipes found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">No snipes found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

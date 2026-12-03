@@ -100,9 +100,9 @@
 		<tbody>
 			{#each data.logs as row (row.id)}
 				<tr class="hp-row">
-					<td data-testid={`row-integration-log-${row.id}`}
-						><DateText value={row.created_at} mode="datetime" /></td
-					>
+					<td data-testid={`row-integration-log-${row.id}`}>
+						<DateText value={row.created_at} mode="datetime" />
+					</td>
 					<td style="font-weight:600;color:#444">{row.provider}</td>
 					<td>
 						<code
@@ -122,11 +122,11 @@
 							{row.status_code || '—'}
 						</span>
 					</td>
-					<td
-						><span class={`hp-stext ${row.success ? 'green' : 'red'}`}
-							>{row.success ? 'Success' : 'Failed'}</span
-						></td
-					>
+					<td>
+						<span class={`hp-stext ${row.success ? 'green' : 'red'}`}>
+							{row.success ? 'Success' : 'Failed'}
+						</span>
+					</td>
 					<td class="r" style="font-variant-numeric:tabular-nums">{row.latency_ms} ms</td>
 					<td class="r">
 						<button
@@ -140,11 +140,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999"
-						>No integration log entries found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">
+						No integration log entries found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -162,9 +162,9 @@
 				{viewerRow.method}
 				{viewerRow.endpoint}
 			</code>
-			<span style="font-variant-numeric:tabular-nums"
-				>HTTP {viewerRow.status_code} · {viewerRow.latency_ms} ms</span
-			>
+			<span style="font-variant-numeric:tabular-nums">
+				HTTP {viewerRow.status_code} · {viewerRow.latency_ms} ms
+			</span>
 		</div>
 		{#if viewerRow.error}
 			<div style="margin-bottom:10px">

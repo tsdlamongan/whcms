@@ -24,9 +24,9 @@
 
 {#snippet field(label: string, key: string, type = 'text', required = false)}
 	<div class="hp-formrow">
-		<label for={`field-${key}`}
-			>{label}{#if required}<span style="color:#d9534f"> *</span>{/if}</label
-		>
+		<label for={`field-${key}`}>
+			{label}{#if required}<span style="color:#d9534f"> *</span>{/if}
+		</label>
 		<div class="hp-field">
 			<input
 				id={`field-${key}`}

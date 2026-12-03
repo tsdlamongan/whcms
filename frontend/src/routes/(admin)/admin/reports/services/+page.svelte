@@ -27,9 +27,9 @@
 <div class="report-nav">
 	<a class="hp-btn" href="/admin/reports/revenue"><i class="fas fa-chart-line"></i>Revenue</a>
 	<a class="hp-btn" href="/admin/reports/orders"><i class="fas fa-shopping-cart"></i>Orders</a>
-	<a class="hp-btn hp-btn-primary" href="/admin/reports/services"
-		><i class="fas fa-server"></i>Services</a
-	>
+	<a class="hp-btn hp-btn-primary" href="/admin/reports/services">
+		<i class="fas fa-server"></i>Services
+	</a>
 </div>
 
 {#if data.errorMessage}
@@ -73,9 +73,9 @@
 				<tbody>
 					{#if data.byStatus.length === 0}
 						<tr>
-							<td colspan="3" style="text-align:center;padding:24px;color:#999"
-								>No data available</td
-							>
+							<td colspan="3" style="text-align:center;padding:24px;color:#999">
+								No data available
+							</td>
 						</tr>
 					{:else}
 						{#each data.byStatus as row (row.status)}
@@ -113,9 +113,9 @@
 				<tbody>
 					{#if data.byProduct.length === 0}
 						<tr>
-							<td colspan="3" style="text-align:center;padding:24px;color:#999"
-								>No data available</td
-							>
+							<td colspan="3" style="text-align:center;padding:24px;color:#999">
+								No data available
+							</td>
 						</tr>
 					{:else}
 						{#each data.byProduct as row (row.name)}

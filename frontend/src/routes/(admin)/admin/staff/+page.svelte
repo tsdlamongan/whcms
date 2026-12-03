@@ -196,8 +196,9 @@
 						</td>
 					</tr>
 				{:else}
-					<tr><td colspan="7" style="text-align:center;padding:22px;color:#999">{emptyText}</td></tr
-					>
+					<tr>
+						<td colspan="7" style="text-align:center;padding:22px;color:#999">{emptyText}</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>

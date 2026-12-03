@@ -109,8 +109,9 @@
 					>
 						<option value="">{t('common.all')}</option>
 						{#each SNIPE_STATUSES as s (s)}
-							<option value={s} selected={data.status === s}>{t(`portal.snipe.status.${s}`)}</option
-							>
+							<option value={s} selected={data.status === s}>
+								{t(`portal.snipe.status.${s}`)}
+							</option>
 						{/each}
 					</select>
 				</div>

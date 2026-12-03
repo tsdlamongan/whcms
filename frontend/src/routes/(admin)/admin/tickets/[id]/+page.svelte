@@ -77,8 +77,10 @@
 				<span data-testid="ticket-number">{ticket.ticket_number}</span>
 				<span
 					class={`hp-stext ${statusClass(ticket.status)}`}
-					style="font-size:14px;margin-left:10px">{ticket.status}</span
+					style="font-size:14px;margin-left:10px"
 				>
+					{ticket.status}
+				</span>
 			</h1>
 			<p style="color:#666;margin:0 0 12px" data-testid="ticket-subject">{ticket.subject}</p>
 		</div>
@@ -205,8 +207,10 @@
 							<label
 								class="hp-field-label"
 								for="reply-attachments"
-								style="display:block;margin-bottom:4px">Attachments</label
+								style="display:block;margin-bottom:4px"
 							>
+								Attachments
+							</label>
 							<input
 								id="reply-attachments"
 								type="file"
@@ -308,9 +312,9 @@
 						>
 							<option value="" selected={!ticket.assigned_user_id}>Unassigned</option>
 							{#each data.staff as s (s.id)}
-								<option value={String(s.id)} selected={ticket.assigned_user_id === s.id}
-									>{s.email}</option
-								>
+								<option value={String(s.id)} selected={ticket.assigned_user_id === s.id}>
+									{s.email}
+								</option>
 							{/each}
 						</select>
 						<noscript>
@@ -410,9 +414,9 @@
 			Closed tickets can no longer be replied to by the client.
 		</p>
 		<div style="display:flex;justify-content:flex-end;gap:8px">
-			<button type="button" class="hp-btn" onclick={() => (closeOpen = false)} disabled={closing}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (closeOpen = false)} disabled={closing}>
+				Cancel
+			</button>
 			<button
 				type="button"
 				class="hp-btn hp-btn-danger"

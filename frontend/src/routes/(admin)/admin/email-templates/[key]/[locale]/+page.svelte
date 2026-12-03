@@ -114,9 +114,9 @@
 	</div>
 {:else}
 	<p class="hp-lead">
-		<span style="font-family:monospace;font-weight:600;color:#333" data-testid="template-key"
-			>{data.template.key}</span
-		>
+		<span style="font-family:monospace;font-weight:600;color:#333" data-testid="template-key">
+			{data.template.key}
+		</span>
 		<span class="tpl-locale" data-testid="template-locale">{data.template.locale}</span>
 	</p>
 
@@ -206,8 +206,9 @@
 										{#each keyVariables as v (v)}
 											<code
 												style="background:#fff;border:1px solid #ddd;border-radius:3px;padding:1px 5px"
-												>{v}</code
 											>
+												{v}
+											</code>
 										{/each}
 									</div>
 								{/if}
@@ -216,8 +217,9 @@
 									{#each globalVariables as v (v)}
 										<code
 											style="background:#fff;border:1px solid #ddd;border-radius:3px;padding:1px 5px"
-											>{v}</code
 										>
+											{v}
+										</code>
 									{/each}
 								</div>
 							</div>

@@ -102,9 +102,9 @@
 {/if}
 
 <div style="display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap">
-	<a class="hp-btn" href="/admin/knowledgebase/articles"
-		><i class="fas fa-book" style="color:#5b9bd5"></i>Manage Articles</a
-	>
+	<a class="hp-btn" href="/admin/knowledgebase/articles">
+		<i class="fas fa-book" style="color:#5b9bd5"></i>Manage Articles
+	</a>
 </div>
 
 <div class="hp-listbar">
@@ -145,21 +145,23 @@
 							{row.name}
 						</button>
 					</td>
-					<td
-						><code
+					<td>
+						<code
 							style="background:#f5f5f5;border-radius:3px;padding:1px 6px;font-size:12px;color:#555"
-							>{row.slug}</code
-						></td
-					>
+						>
+							{row.slug}
+						</code>
+					</td>
 					<td
 						style="color:#777;max-width:320px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap"
-						>{row.description || '—'}</td
 					>
+						{row.description || '—'}
+					</td>
 					<td class="c" style="color:#666">{row.sort}</td>
 					<td class="c">
-						<span class={`hp-badge ${row.hidden ? 'inactive' : 'active'}`}
-							>{row.hidden ? 'Hidden' : 'Visible'}</span
-						>
+						<span class={`hp-badge ${row.hidden ? 'inactive' : 'active'}`}>
+							{row.hidden ? 'Hidden' : 'Visible'}
+						</span>
 					</td>
 					<td style="white-space:nowrap">
 						<button
@@ -183,10 +185,9 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="7" style="text-align:center;padding:28px;color:#999">No categories yet</td
-					></tr
-				>
+				<tr>
+					<td colspan="7" style="text-align:center;padding:28px;color:#999">No categories yet</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

@@ -221,9 +221,9 @@
 				<HpPanel title="Billed To">
 					{#if data.client}
 						<p style="font-weight:600">
-							<a class="cell-link" href={`/admin/clients/${data.client.id}`}
-								>{clientDisplayName(data.client)}</a
-							>
+							<a class="cell-link" href={`/admin/clients/${data.client.id}`}>
+								{clientDisplayName(data.client)}
+							</a>
 						</p>
 						{#if data.client.company}<p>{data.client.company}</p>{/if}
 						<p style="color:#666">
@@ -357,9 +357,9 @@
 										<td>{tx.gateway}</td>
 										<td>{tx.method_code || '—'}</td>
 										<td class="r"><MoneyText amount={tx.amount} /></td>
-										<td class="c"
-											><span class={`hp-stext ${txStatusClass(tx.status)}`}>{tx.status}</span></td
-										>
+										<td class="c">
+											<span class={`hp-stext ${txStatusClass(tx.status)}`}>{tx.status}</span>
+										</td>
 									</tr>
 								{/each}
 							</tbody>

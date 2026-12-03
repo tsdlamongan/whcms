@@ -152,9 +152,9 @@
 			{#if sn.invoice_id}
 				<dt>{t('portal.snipe.detail.invoice')}</dt>
 				<dd>
-					<a class="text-primary hover:underline" href={`/billing/invoices/${sn.invoice_id}`}
-						>#{sn.invoice_id}</a
-					>
+					<a class="text-primary hover:underline" href={`/billing/invoices/${sn.invoice_id}`}>
+						#{sn.invoice_id}
+					</a>
 				</dd>
 			{/if}
 			<dt>{t('portal.snipe.detail.fee')}</dt>
