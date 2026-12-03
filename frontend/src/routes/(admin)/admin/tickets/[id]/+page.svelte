@@ -189,7 +189,7 @@
 									replyInternal = false;
 									replyForm?.reset();
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -297,7 +297,7 @@
 									toast.success('Ticket updated successfully.');
 									await invalidateAll();
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -332,7 +332,7 @@
 									toast.success('Ticket updated successfully.');
 									await invalidateAll();
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -364,7 +364,7 @@
 									toast.success('Ticket updated successfully.');
 									await invalidateAll();
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -404,7 +404,7 @@
 					toast.success('Ticket closed successfully.');
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	></form>

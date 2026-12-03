@@ -77,7 +77,7 @@
 						resending = true;
 						return async ({ update }) => {
 							resending = false;
-							await update({ reset: false });
+							await update({ reset: false, navigate: false });
 						};
 					}}
 				>

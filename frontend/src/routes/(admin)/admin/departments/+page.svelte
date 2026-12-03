@@ -175,7 +175,7 @@
 					modalOpen = false;
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>
@@ -235,7 +235,7 @@
 				toast.success('Deleted successfully.');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

@@ -6,7 +6,8 @@ import {
 	setSessionCookies,
 	type SessionTokens
 } from '$lib/server/session';
-import { redirect, type Handle, type RequestEvent } from '@sveltejs/kit';
+import { redirect, type RequestEvent } from '@sveltejs/kit';
+import type { Handle } from '@sveltejs/kit/hooks';
 
 /**
  * GET /api/v1/auth/me's real shape (internal/modules/auth.MeResponse): the user

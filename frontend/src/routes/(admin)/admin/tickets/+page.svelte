@@ -212,7 +212,7 @@
 				else if (skipped > 0) toast.info('The selected tickets are already closed');
 				checked = new Set();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

@@ -197,7 +197,7 @@
 										toast.success('Module action re-queued');
 										await invalidateAll();
 									}
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -253,7 +253,7 @@
 				toast.success('Module action dismissed');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >
@@ -289,7 +289,7 @@
 				toast.success(`${count} module action${count === 1 ? '' : 's'} dismissed`);
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

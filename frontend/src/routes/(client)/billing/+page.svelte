@@ -46,16 +46,16 @@
 	]);
 
 	function gotoPage(p: number) {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new URLSearchParams(page.url.search);
 		params.set('page', String(p));
-		goto(`/billing?${params.toString()}`, { noScroll: false });
+		goto(`/billing?${params.toString()}`);
 	}
 
 	function changePerPage(perPage: number) {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new URLSearchParams(page.url.search);
 		params.set('per_page', String(perPage));
 		params.set('page', '1');
-		goto(`/billing?${params.toString()}`, { noScroll: false });
+		goto(`/billing?${params.toString()}`);
 	}
 </script>
 

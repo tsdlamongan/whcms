@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
@@ -27,7 +27,7 @@
 					close();
 					toast.success(successMessage);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}

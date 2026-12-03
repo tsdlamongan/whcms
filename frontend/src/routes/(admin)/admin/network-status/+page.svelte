@@ -175,7 +175,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.network.deleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

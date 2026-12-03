@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 
 	/** Initial values for the form (domain.Server JSON tags; secrets are write-only). */
@@ -187,7 +187,7 @@
 						: (d?.errorMessage ?? 'Something went wrong.')
 				);
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 </script>

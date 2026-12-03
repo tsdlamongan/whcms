@@ -5,7 +5,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import HpPanel from '$lib/components/hp/HpPanel.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { clientDisplayName } from '../types';
 
@@ -96,7 +96,7 @@
 					if (opts.toSummary) active = 'summary';
 					toast.success(successMsg);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}

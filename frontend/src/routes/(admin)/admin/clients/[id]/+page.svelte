@@ -10,7 +10,7 @@
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
 	import { untrack } from 'svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import type { GenerateSelectedInvoicesResult } from './+page.server';
 
@@ -133,7 +133,7 @@
 					toast.success('Changes saved successfully.');
 					onSuccess?.();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -266,7 +266,7 @@
 					);
 					onSuccess();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}

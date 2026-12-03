@@ -13,7 +13,7 @@
 	import type { BreadcrumbItem, SelectOption, TabItem } from '$lib/components/types';
 	import { t } from '$lib/i18n';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 	import ContactForm from './ContactForm.svelte';
@@ -71,7 +71,7 @@
 				renewOpen = false;
 				toast.success(t('clientDomains.toast.renewCreated'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -89,7 +89,7 @@
 			} else if (result.type === 'failure' || result.type === 'error') {
 				toast.error(t('clientDomains.errors.actionFailed'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -107,7 +107,7 @@
 			if (result.type === 'success') {
 				toast.success(t('clientDomains.ns.saved'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -117,7 +117,7 @@
 		eppSubmitting = true;
 		return async ({ result, update }) => {
 			eppSubmitting = false;
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -159,7 +159,7 @@
 				pendingAddonKeys = null;
 				toast.success(t('clientDomains.addons.saved'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>

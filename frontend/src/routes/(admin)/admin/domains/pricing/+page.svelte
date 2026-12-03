@@ -627,7 +627,7 @@
 					const skippedCount = (result.data?.skipped as string[] | undefined)?.length ?? 0;
 					toast.success(`Imported ${importedCount} TLD(s), skipped ${skippedCount}.`);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -785,7 +785,7 @@
 					tldModalOpen = false;
 					toast.success('TLD pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -910,7 +910,7 @@
 			tldDeleting = false;
 			tldConfirmOpen = false;
 			if (result.type === 'success') toast.success('TLD pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >
@@ -945,7 +945,7 @@
 					premiumModalOpen = false;
 					toast.success('Premium domain pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -1014,7 +1014,7 @@
 			premiumDeleting = false;
 			premiumConfirmOpen = false;
 			if (result.type === 'success') toast.success('Premium domain pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >
@@ -1049,7 +1049,7 @@
 					lengthModalOpen = false;
 					toast.success('Premium length pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -1102,7 +1102,7 @@
 			lengthDeleting = false;
 			lengthConfirmOpen = false;
 			if (result.type === 'success') toast.success('Premium length pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

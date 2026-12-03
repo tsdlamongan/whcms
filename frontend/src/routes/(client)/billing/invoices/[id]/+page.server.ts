@@ -123,7 +123,7 @@ export const actions: Actions = {
 			payment.vaNumber || payment.qrString || payment.bankAccounts.length > 0
 		);
 		if (!hasInstructions && payment.paymentUrl) {
-			redirect(303, payment.paymentUrl);
+			redirect(303, payment.paymentUrl, { external: true });
 		}
 
 		return { success: true, method, payment: hasInstructions ? payment : null };

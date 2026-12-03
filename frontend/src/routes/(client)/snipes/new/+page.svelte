@@ -120,7 +120,7 @@
 				submitting = true;
 				return async ({ update }) => {
 					submitting = false;
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>

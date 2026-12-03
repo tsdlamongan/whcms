@@ -47,7 +47,7 @@
 			if (r.type === 'success') toast.success(`${addon.name} saved successfully.`);
 			// reset: false - see RegistrarCard.svelte for why the default
 			// update() must not be allowed to blank out these bound inputs.
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

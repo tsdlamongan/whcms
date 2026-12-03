@@ -91,7 +91,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success(t('adminPortal.network.deleted'));
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>

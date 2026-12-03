@@ -4,7 +4,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import type { SnipePlan } from './+page.server';
 
@@ -59,7 +59,7 @@
 				formError =
 					(result.data as { errorMessage?: string })?.errorMessage ?? 'Could not save the plan';
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 
@@ -70,7 +70,7 @@
 					(result.data as { errorMessage?: string })?.errorMessage ?? 'Could not update the plan'
 				);
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 </script>

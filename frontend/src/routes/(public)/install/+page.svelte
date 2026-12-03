@@ -104,7 +104,7 @@
 						// API is about to self-restart (the "restarting" $effect below
 						// polls for it instead), and reloading after a testX click
 						// would just be a wasted extra status fetch.
-						await update({ invalidateAll: false });
+						await update({ refreshAll: false, navigate: false });
 					};
 				}}
 			>
@@ -367,10 +367,10 @@
 					submittingAction = 'createAdmin';
 					return async ({ update }) => {
 						submittingAction = null;
-						// Not invalidateAll: load() redirects to /login once installed,
+						// Not refreshAll: load() redirects to /login once installed,
 						// which would fire immediately after this succeeds and skip the
 						// settings step below entirely.
-						await update({ invalidateAll: false });
+						await update({ refreshAll: false, navigate: false });
 					};
 				}}
 			>
@@ -417,7 +417,7 @@
 					submittingAction = 'saveSettings';
 					return async ({ update }) => {
 						submittingAction = null;
-						await update();
+						await update({ navigate: false });
 					};
 				}}
 			>

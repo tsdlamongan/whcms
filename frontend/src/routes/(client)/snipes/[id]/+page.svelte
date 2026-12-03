@@ -10,7 +10,7 @@
 	import { t } from '$lib/i18n';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { isTerminal, snipeVariant } from '../shared';
 
@@ -31,7 +31,7 @@
 			} else {
 				toast.error(t('portal.snipe.toast.cancelFailed'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>

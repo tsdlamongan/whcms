@@ -94,7 +94,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success(t('adminPortal.kb.articleDeleted'));
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>

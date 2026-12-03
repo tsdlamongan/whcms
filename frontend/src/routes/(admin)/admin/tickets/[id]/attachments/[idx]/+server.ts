@@ -39,7 +39,7 @@ export const GET: RequestHandler = async (event) => {
 	}
 
 	const location = upstream.headers.get('location');
-	if (location) redirect(303, location);
+	if (location) redirect(303, location, { external: true });
 
 	if (!upstream.ok) {
 		error(upstream.status === 404 ? 404 : 502, 'attachment unavailable');
@@ -51,7 +51,7 @@ export const GET: RequestHandler = async (event) => {
 			data?: { url?: string; download_url?: string } | null;
 		} | null;
 		const url = body?.data?.url ?? body?.data?.download_url;
-		if (typeof url === 'string' && url) redirect(303, url);
+		if (typeof url === 'string' && url) redirect(303, url, { external: true });
 		error(502, 'attachment unavailable');
 	}
 

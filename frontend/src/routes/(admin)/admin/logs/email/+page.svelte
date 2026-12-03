@@ -124,7 +124,7 @@
 											toast.success('Email retried');
 											await invalidateAll();
 										}
-										await update({ reset: false });
+										await update({ reset: false, navigate: false });
 									};
 								}}
 							>

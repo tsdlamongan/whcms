@@ -4,7 +4,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -112,7 +112,7 @@
 				// bound overview fields in the DOM even though their $state values
 				// (only synced from `data` once at mount) still hold the just-saved
 				// values - the fields would visibly go empty until a manual reload.
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}

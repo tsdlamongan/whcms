@@ -5,7 +5,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -51,7 +51,7 @@
 			if (result.type === 'success') {
 				toast.success('Action completed successfully');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 

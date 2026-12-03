@@ -183,7 +183,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.announcements.deleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

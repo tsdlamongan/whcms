@@ -69,7 +69,7 @@
 					duplicating = true;
 					return async ({ update }) => {
 						duplicating = false;
-						await update();
+						await update({ navigate: false });
 					};
 				}}
 			>
@@ -177,7 +177,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success('Product deleted successfully.');
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>

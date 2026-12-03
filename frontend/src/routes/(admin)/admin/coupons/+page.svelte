@@ -255,7 +255,7 @@
 					modalOpen = false;
 					toast.success('Coupon saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -375,7 +375,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success('Coupon deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

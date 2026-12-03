@@ -337,7 +337,7 @@
 				confirmId = null;
 				toast.success('Payment confirmed.');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 	class="hidden"

@@ -220,7 +220,7 @@
 				gateBusy = true;
 				return async ({ update }) => {
 					gateBusy = false;
-					await update({ reset: true });
+					await update({ reset: true, navigate: false });
 				};
 			}}
 		>
@@ -315,7 +315,7 @@
 						modalOpen = false;
 						await invalidateAll();
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -434,7 +434,7 @@
 					toast.success('Administrator deactivated.');
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>

@@ -6,7 +6,7 @@
  * Call `cart.init()` from an $effect (post-hydration) before rendering items to
  * avoid SSR/hydration mismatches - SSR always renders an empty cart.
  */
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 
 export type BillingCycle =
 	'one_time' | 'monthly' | 'quarterly' | 'semiannually' | 'annually' | 'biennially';

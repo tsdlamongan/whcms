@@ -684,7 +684,7 @@
 										paying = true;
 										return async ({ update, result }) => {
 											paying = false;
-											await update();
+											await update({ navigate: false });
 											// Credit payments settle immediately (no gateway instructions).
 											if (
 												result.type === 'success' &&

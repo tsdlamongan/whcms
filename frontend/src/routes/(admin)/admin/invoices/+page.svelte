@@ -334,7 +334,7 @@
 				}
 				checked = new Set();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

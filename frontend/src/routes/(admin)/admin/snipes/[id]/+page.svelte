@@ -5,7 +5,7 @@
 	import { fmtDateTime } from '$lib/date';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { isTerminal, snipeStatusClass } from './../types';
 
@@ -29,7 +29,7 @@
 				const d = result.data as { errorMessage?: string } | undefined;
 				toast.error(d?.errorMessage ?? 'Could not cancel the hunt');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 

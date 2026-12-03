@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { appName } from '$lib/appName';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();

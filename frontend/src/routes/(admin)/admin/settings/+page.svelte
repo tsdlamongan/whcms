@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { invalidateAll, replaceState } from '$app/navigation';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -46,7 +46,7 @@
 					toast.success('Changes saved successfully');
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -59,7 +59,7 @@
 		return async ({ result, update }) => {
 			saving.testEmail = false;
 			if (result.type === 'success') toast.success('Test email sent');
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 </script>

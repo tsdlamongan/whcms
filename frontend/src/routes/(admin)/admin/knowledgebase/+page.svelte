@@ -207,7 +207,7 @@
 					modalOpen = false;
 					toast.success(t('adminPortal.kb.categorySaved'));
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -261,7 +261,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.kb.categoryDeleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

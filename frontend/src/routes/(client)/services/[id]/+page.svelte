@@ -14,7 +14,7 @@
 	import { t } from '$lib/i18n';
 	import { specAmount, type SpecChoice } from '$lib/stores/cart.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { ActionResult } from '@sveltejs/kit';
+	import type { ActionResult } from '$app/forms';
 	import type { PageProps } from './$types';
 	import {
 		BILLING_CYCLES,
@@ -422,7 +422,7 @@
 							} else if (result.type === 'failure') {
 								toast.error(failureMessage(result));
 							}
-							await update({ reset: false });
+							await update({ reset: false, navigate: false });
 						};
 					}}
 				>
@@ -493,7 +493,7 @@
 						confirmPassword = '';
 						toast.success(t('clientsvc.actions.passwordChanged'));
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -557,7 +557,7 @@
 						upgradeOpen = false;
 						toast.success(t('clientsvc.actions.upgradeRequested'));
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -667,7 +667,7 @@
 						cancelOpen = false;
 						toast.success(t('clientsvc.actions.cancelSuccess'));
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>

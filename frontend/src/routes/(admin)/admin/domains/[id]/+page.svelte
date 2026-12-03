@@ -5,7 +5,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -109,7 +109,7 @@
 							(d?.errorKey ? (ERROR_FALLBACKS[d.errorKey] ?? d.errorKey) : 'Something went wrong')
 					);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}
@@ -126,7 +126,7 @@
 				const d = result.data as { errorMessage?: string } | undefined;
 				toast.error(d?.errorMessage ?? 'Something went wrong');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>

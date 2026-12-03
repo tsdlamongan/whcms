@@ -195,7 +195,7 @@
 					modalOpen = false;
 					toast.success('Product group saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -247,7 +247,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success('Product group deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

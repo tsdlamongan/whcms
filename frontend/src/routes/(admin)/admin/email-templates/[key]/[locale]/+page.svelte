@@ -151,7 +151,7 @@
 							if (result.type === 'success' && !isPreview) {
 								toast.success('Template saved successfully.');
 							}
-							await update({ reset: false });
+							await update({ reset: false, navigate: false });
 						};
 					}}
 				>

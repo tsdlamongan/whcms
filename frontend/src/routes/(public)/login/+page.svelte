@@ -45,7 +45,7 @@
 		return async ({ result, update }) => {
 			submitting = false;
 			if (result.type === 'failure') captchaReset++;
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

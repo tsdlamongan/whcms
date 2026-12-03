@@ -7,7 +7,7 @@
 	import LoadingButton from '$lib/components/LoadingButton.svelte';
 	import Modal from '$lib/components/Modal.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -97,7 +97,7 @@
 					d?.errorMessage ? `Connection failed — ${d.errorMessage}` : 'Connection failed'
 				);
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -117,7 +117,7 @@
 					const d = result.data as { errorKey?: string; errorMessage?: string } | undefined;
 					toast.error(d?.errorMessage ?? 'Action failed');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		};
 	}

@@ -327,7 +327,7 @@
 			if (result.type === 'success') toast.success('Group order updated');
 			else if (result.type === 'failure')
 				toast.error((result.data?.errorMessage as string) ?? 'Failed to save group order');
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

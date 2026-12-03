@@ -4,7 +4,7 @@
 	import LoadingButton from '$lib/components/LoadingButton.svelte';
 	import { t } from '$lib/i18n';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import { DNS_TYPES, type DnsRecord } from '../shared';
 
@@ -49,7 +49,7 @@
 			if (result.type === 'success') {
 				toast.success(t('clientDomains.dns.saved'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 

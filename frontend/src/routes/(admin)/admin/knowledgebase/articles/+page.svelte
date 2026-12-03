@@ -185,7 +185,7 @@
 			deleting = false;
 			confirmOpen = false;
 			if (result.type === 'success') toast.success(t('adminPortal.kb.articleDeleted'));
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

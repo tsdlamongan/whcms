@@ -105,7 +105,7 @@
 			resending = true;
 			return async ({ update }) => {
 				resending = false;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -152,7 +152,7 @@
 			return async ({ result, update }) => {
 				submitting = false;
 				if (result.type === 'failure') captchaReset++;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>

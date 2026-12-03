@@ -200,7 +200,7 @@
 				toast.success('Cancellation request accepted');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >
@@ -232,7 +232,7 @@
 				toast.success('Cancellation request rejected');
 				await invalidateAll();
 			}
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

@@ -114,7 +114,7 @@
 				return async ({ result, update }) => {
 					submittingDuitku = false;
 					if (result.type === 'success') toast.success('Changes saved successfully');
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -230,7 +230,7 @@
 				return async ({ result, update }) => {
 					submittingManual = false;
 					if (result.type === 'success') toast.success('Changes saved successfully');
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>

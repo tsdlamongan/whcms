@@ -216,7 +216,7 @@
 				// values, so a form reset would blank every input (they have no
 				// `value` attribute to reset to) while the state keeps its value,
 				// leaving the form visually empty until a full refresh.
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>

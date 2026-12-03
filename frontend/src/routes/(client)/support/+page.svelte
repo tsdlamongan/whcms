@@ -50,13 +50,13 @@
 	}
 
 	function gotoPage(p: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('page', String(p));
 		goto(url.pathname + url.search);
 	}
 
 	function changePerPage(perPage: number) {
-		const url = new URL(page.url);
+		const url = new URL(page.url.href);
 		url.searchParams.set('per_page', String(perPage));
 		url.searchParams.set('page', '1');
 		goto(url.pathname + url.search);

@@ -93,7 +93,7 @@
 				deleting = false;
 				confirmDeleteOpen = false;
 				if (result.type === 'redirect') toast.success(t('adminPortal.announcements.deleted'));
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	></form>
