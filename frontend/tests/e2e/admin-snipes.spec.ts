@@ -197,7 +197,8 @@ test.describe('admin domain snipes', () => {
 		// The client picker is search driven: narrow it to our client first.
 		await page.getByTestId('snipe-create-client-search').fill(client.email);
 		await page.getByTestId('snipe-create-client-search-submit').click();
-		await page.waitForLoadState('networkidle');
+		// A client-side navigation: 'networkidle' would not wait for it.
+		await expect(page).toHaveURL(/client_search=/);
 		await page.getByTestId('snipe-create-client').selectOption(String(clientId));
 		await page.getByTestId('snipe-create-domain').fill(domain);
 		await page.getByTestId('snipe-create-submit').click();
@@ -319,7 +320,8 @@ test.describe('admin domain snipes', () => {
 		await page.waitForLoadState('networkidle');
 		await page.getByTestId('snipe-create-client-search').fill(client.email);
 		await page.getByTestId('snipe-create-client-search-submit').click();
-		await page.waitForLoadState('networkidle');
+		// A client-side navigation: 'networkidle' would not wait for it.
+		await expect(page).toHaveURL(/client_search=/);
 		await page.getByTestId('snipe-create-client').selectOption(String(clientId));
 		await page.getByTestId('snipe-create-domain').fill(taken);
 		await page.getByTestId('snipe-create-submit').click();
