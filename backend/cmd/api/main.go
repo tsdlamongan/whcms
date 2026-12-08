@@ -128,8 +128,14 @@ func run() error {
 	fiberApp := fiber.New(fiber.Config{
 		AppName:      "WHCMS API",
 		ErrorHandler: transporthttp.ErrorHandler(log),
-		TrustProxy:   true,
-		ProxyHeader:  fiber.HeaderXForwardedFor,
+		// Ticket attachments exceed Fiber's 4 MiB default; matches the
+		// frontend's BODY_SIZE_LIMIT.
+		BodyLimit:   25 << 20,
+		TrustProxy:  true,
+		ProxyHeader: fiber.HeaderXForwardedFor,
+		// Without this c.IP() is the whole header, so a client behind an
+		// appending proxy could mint a new rate-limit bucket per request.
+		EnableIPValidation: true,
 		TrustProxyConfig: fiber.TrustProxyConfig{
 			Private:  true,
 			Loopback: true,
@@ -183,7 +189,7 @@ func run() error {
 	// --- Installation wizard, app-level phase (docs/CONTRACTS.md §15) -
 	// unauthenticated by necessity (there's no admin yet); the service layer
 	// re-checks ExistsAnyAdmin on every mutating call instead. -------------
-	install.NewHandler(app.Install).RegisterRoutes(api)
+	install.NewHandler(app.Install, mw).RegisterRoutes(api)
 
 	// --- 15 feature modules - each RegisterRoutes creates its own /admin
 	// sub-group internally with its own auth/role/permission chain. ---------

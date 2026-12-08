@@ -1,4 +1,5 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, openSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -9,12 +10,11 @@ import { expect, test } from './fixtures';
  * can't cover it: the shared `make up` stack is always already "installed"
  * once cmd/seed runs, so the wizard needs a FRESH, not-yet-installed instance.
  *
- * This drives that instance at the HTTP level (NO browser, NO second frontend),
- * standing up only a throwaway Postgres DB + a second `cmd/api` process
- * (migrated, NOT seeded -> no admin -> not installed) and asserting the whole
- * install lifecycle end-to-end against the real, fully-wired binary:
- * fresh -> create first admin -> installed -> second-admin CONFLICT guard ->
- * optional settings -> the created admin can actually log in.
+ * So it stands up a throwaway Postgres DB, a second `cmd/api` process (migrated,
+ * NOT seeded -> no admin -> not installed) and a second frontend pointed at it,
+ * then drives the whole lifecycle against the real binary: the wizard creates
+ * the first admin and saves the site settings in the browser; the API checks the
+ * second-admin CONFLICT guard and that settings are not writable anonymously.
  *
  * Two hard-won environment notes (see e2e-stack-gotchas memory #8):
  *  - HTTP is done with `curl` via subprocess, NOT Node's global `fetch`.
@@ -32,6 +32,10 @@ const apiBinPath = path.join(os.tmpdir(), `whcms-install-spec-api-${process.pid}
 
 const API_PORT = 8093;
 const API_BASE = `http://localhost:${API_PORT}`;
+const UI_PORT = 8094;
+const UI_BASE = `http://localhost:${UI_PORT}`;
+const FRONTEND_DIR = path.join(REPO_ROOT, 'frontend');
+const UI_LOG = path.join(REPO_ROOT, '.stack', 'install-ui.log'); // CI uploads .stack/*.log
 
 const MAINT_DATABASE_URL = 'postgres://root:postgres@localhost:5432/postgres?sslmode=disable';
 const dbName = `whmcs_e2e_install_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
@@ -43,6 +47,7 @@ const adminPassword = 'InstallWizard!2026';
 const run = promisify(execFile);
 
 let apiProc: ChildProcess | undefined;
+let uiProc: ChildProcess | undefined;
 
 interface Envelope<T> {
 	data: T | null;
@@ -68,7 +73,8 @@ const CLIENT_IP = '198.51.100.77';
 async function api<T>(
 	method: 'GET' | 'POST',
 	pathname: string,
-	body?: unknown
+	body?: unknown,
+	token?: string
 ): Promise<{ status: number; env: Envelope<T> }> {
 	const args = [
 		'-sS',
@@ -83,6 +89,7 @@ async function api<T>(
 	if (body !== undefined) {
 		args.push('-H', 'content-type: application/json', '-d', JSON.stringify(body));
 	}
+	if (token) args.push('-H', `authorization: Bearer ${token}`);
 	const { stdout } = await run('curl', args);
 	const idx = stdout.lastIndexOf(STATUS_MARKER);
 	const rawBody = stdout.slice(0, idx);
@@ -90,17 +97,18 @@ async function api<T>(
 	return { status, env: JSON.parse(rawBody) as Envelope<T> };
 }
 
-async function waitForHealth(pathname: string, tries = 90): Promise<void> {
+async function waitForHealth(pathname: string, tries = 90, base = API_BASE): Promise<void> {
+	let lastError = '';
 	for (let i = 0; i < tries; i++) {
 		try {
-			await run('curl', ['-fsS', '-o', '/dev/null', `${API_BASE}${pathname}`]);
+			await run('curl', ['-fsS', '-o', '/dev/null', `${base}${pathname}`]);
 			return;
-		} catch {
-			// not up yet
+		} catch (err) {
+			lastError = (err as { stderr?: string }).stderr ?? String(err); // not up yet
 		}
 		await new Promise((r) => setTimeout(r, 1000));
 	}
-	throw new Error(`${API_BASE}${pathname} did not become healthy within ${tries}s`);
+	throw new Error(`${base}${pathname} did not become healthy within ${tries}s: ${lastError}`);
 }
 
 function killByPort(port: number) {
@@ -121,7 +129,13 @@ function killByPort(port: number) {
 test.beforeAll(async () => {
 	test.setTimeout(180_000);
 
-	await run('psql', [MAINT_DATABASE_URL, '-v', 'ON_ERROR_STOP=1', '-c', `CREATE DATABASE ${dbName};`]);
+	await run('psql', [
+		MAINT_DATABASE_URL,
+		'-v',
+		'ON_ERROR_STOP=1',
+		'-c',
+		`CREATE DATABASE ${dbName};`
+	]);
 
 	// Build once and exec the binary directly rather than `go run` (which would
 	// keep the Go toolchain resident as an extra parent process). Awaited (not
@@ -162,9 +176,29 @@ test.beforeAll(async () => {
 	apiProc.unref();
 	await waitForHealth('/healthz');
 	await waitForHealth('/readyz');
+
+	// Launched like scripts/stack.sh start_frontend: only what the BFF needs,
+	// never the backend secrets this worker carries.
+	const keep = /^(PATH|HOME|USER|SHELL|TERM|LANG|LC_ALL|TMPDIR|NODE_OPTIONS|PUBLIC_.*)$/;
+	const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k)));
+	mkdirSync(path.dirname(UI_LOG), { recursive: true });
+	const log = openSync(UI_LOG, 'w');
+	// Vite refuses a second dev server per project; this one is deliberate.
+	uiProc = spawn('npm', ['run', 'dev', '--', '--port', String(UI_PORT), '--bypass-lock'], {
+		cwd: FRONTEND_DIR,
+		detached: true,
+		stdio: ['ignore', log, log],
+		env: { ...env, API_URL: API_BASE }
+	});
+	uiProc.unref();
+	await waitForHealth('/install', 90, UI_BASE).catch((err: Error) => {
+		throw new Error(`${err.message}\n--- ${UI_LOG}\n${readFileSync(UI_LOG, 'utf8').slice(-4000)}`);
+	});
 });
 
 test.afterAll(async () => {
+	uiProc?.kill('SIGKILL');
+	killByPort(UI_PORT);
 	apiProc?.kill('SIGKILL');
 	killByPort(API_PORT);
 	try {
@@ -185,7 +219,11 @@ test.afterAll(async () => {
 	}
 });
 
-test('installation wizard API: fresh instance installs a first admin, guards against a second, and the admin can log in', async () => {
+test('installation wizard: first admin and site settings, then both stay locked', async ({
+	page
+}) => {
+	test.setTimeout(120_000);
+
 	await test.step('a fresh, migrated-but-unseeded instance reports config-ready but not installed', async () => {
 		const { status, env } = await api<{ config_ready: boolean; installed: boolean }>(
 			'GET',
@@ -196,14 +234,22 @@ test('installation wizard API: fresh instance installs a first admin, guards aga
 		expect(env.data?.installed).toBe(false);
 	});
 
-	await test.step('creating the first admin succeeds', async () => {
-		const { status, env } = await api<{ id: number; email: string }>('POST', '/api/v1/install/admin', {
-			email: adminEmail,
-			password: adminPassword
-		});
-		expect(status, JSON.stringify(env)).toBe(201);
-		expect(env.data?.email).toBe(adminEmail);
-		expect(env.data?.id).toBeGreaterThan(0);
+	await test.step('the wizard creates the first admin and saves the site settings', async () => {
+		await page.goto(`${UI_BASE}/install`);
+		// A cold dev server can take longer to hydrate than the fixture waits, and a
+		// native (un-hydrated) post would skip the settings step.
+		await page.waitForSelector('html[data-hydrated]', { state: 'attached', timeout: 60_000 });
+		const adminStep = page.getByTestId('install-admin-step');
+		await adminStep.locator('input[name="email"]').fill(adminEmail);
+		await adminStep.locator('input[name="password"]').fill(adminPassword);
+		await page.getByTestId('create-admin-btn').click();
+
+		const settingsStep = page.getByTestId('install-settings-step');
+		await settingsStep.locator('input[name="company_name"]').fill('Acme Hosting E2E');
+		await page.getByTestId('save-settings-btn').click();
+
+		// Signed in by the previous step, so the finished wizard leaves /install.
+		await expect(page).not.toHaveURL(/\/install/, { timeout: 30_000 });
 	});
 
 	await test.step('status now reports installed', async () => {
@@ -220,13 +266,15 @@ test('installation wizard API: fresh instance installs a first admin, guards aga
 		expect(env.error?.code).toBe('CONFLICT');
 	});
 
-	await test.step('optional site settings save succeeds', async () => {
-		const { status } = await api('POST', '/api/v1/install/settings', {
-			company_name: 'Acme Hosting E2E'
+	await test.step('anonymous visitors cannot write site settings once installed', async () => {
+		const { status, env } = await api('POST', '/api/v1/install/settings', {
+			company_email: 'intruder@example.test'
 		});
-		expect(status).toBe(200);
+		expect(status).toBe(401);
+		expect(env.error?.code).toBe('UNAUTHORIZED');
 	});
 
+	let accessToken = '';
 	await test.step('the freshly created admin can actually log in with the admin role', async () => {
 		const { status, env } = await api<{ access_token: string; user: { role: string } }>(
 			'POST',
@@ -234,7 +282,14 @@ test('installation wizard API: fresh instance installs a first admin, guards aga
 			{ email: adminEmail, password: adminPassword }
 		);
 		expect(status, JSON.stringify(env)).toBe(200);
-		expect(env.data?.access_token).toBeTruthy();
 		expect(env.data?.user.role).toBe('admin');
+		accessToken = env.data?.access_token ?? '';
+		expect(accessToken).toBeTruthy();
+	});
+
+	await test.step('the settings the wizard saved are stored', async () => {
+		const { status, env } = await api('GET', '/api/v1/admin/settings', undefined, accessToken);
+		expect(status).toBe(200);
+		expect(JSON.stringify(env.data)).toContain('Acme Hosting E2E');
 	});
 });

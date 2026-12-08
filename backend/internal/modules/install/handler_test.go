@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/modules/install"
 	transporthttp "github.com/tsdlamongan/whcms/backend/internal/transport/http"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/httpx"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
@@ -51,9 +53,33 @@ func (f *fakeSvc) SaveSettings(ctx context.Context, actorUserID int64, in instal
 
 var _ install.ServiceAPI = (*fakeSvc)(nil)
 
-func newApp(svc install.ServiceAPI) *fiber.App {
+// fakeMW authenticates every request as role; an empty role has no token.
+type fakeMW struct{ role string }
+
+func (m fakeMW) RequireAuth() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if m.role == "" {
+			return apperr.Unauthorized("missing bearer token")
+		}
+		httpx.SetIdentity(c, httpx.AuthIdentity{UserID: 7, Role: m.role})
+		return c.Next()
+	}
+}
+
+func (m fakeMW) RequireRole(roles ...string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if !slices.Contains(roles, m.role) {
+			return apperr.Forbidden("insufficient role")
+		}
+		return c.Next()
+	}
+}
+
+func newApp(svc install.ServiceAPI) *fiber.App { return newAppAs(svc, "admin") }
+
+func newAppAs(svc install.ServiceAPI, role string) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: transporthttp.ErrorHandler(discardLog)})
-	install.NewHandler(svc).RegisterRoutes(app.Group("/api/v1"))
+	install.NewHandler(svc, fakeMW{role: role}).RegisterRoutes(app.Group("/api/v1"))
 	return app
 }
 
@@ -143,7 +169,19 @@ func TestHandlerSaveSettings(t *testing.T) {
 	status, env := doJSON(t, newApp(svc), "POST", "/api/v1/install/settings", `{"company_name":"Acme"}`)
 	require.Equal(t, fiber.StatusOK, status)
 	assert.Nil(t, env.Error)
-	assert.Equal(t, int64(0), gotActor)
+	assert.Equal(t, int64(7), gotActor, "audited as the signed-in admin")
+}
+
+func TestHandlerSaveSettingsRequiresAdmin(t *testing.T) {
+	svc := &fakeSvc{SaveSettingsFn: func(context.Context, int64, install.SiteSettingsRequest) error {
+		t.Fatal("settings must not be written")
+		return nil
+	}}
+	for role, want := range map[string]int{"": fiber.StatusUnauthorized, "client": fiber.StatusForbidden, "staff": fiber.StatusForbidden} {
+		status, env := doJSON(t, newAppAs(svc, role), "POST", "/api/v1/install/settings", `{"company_email":"x@example.test"}`)
+		assert.Equal(t, want, status, "role %q", role)
+		require.NotNil(t, env.Error)
+	}
 }
 
 func TestHandlerSaveSettingsPropagatesError(t *testing.T) {

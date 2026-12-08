@@ -171,6 +171,7 @@ type fx struct {
 	clients  *mocks.MockClientRepo
 	users    *mocks.MockUserRepo
 	invoices *mocks.MockInvoiceRepo
+	renewals *mocks.MockRenewalInvoiceChecker
 	cpanel   *mocks.MockServerModule
 	da       *mocks.MockServerModule
 	crypt    *mocks.MockEncryptor
@@ -200,6 +201,12 @@ func newFixture() *fx {
 		clients:  &mocks.MockClientRepo{},
 		users:    &mocks.MockUserRepo{},
 		invoices: &mocks.MockInvoiceRepo{},
+		renewals: &mocks.MockRenewalInvoiceChecker{
+			// By default the client still owes, so auto-suspend goes ahead.
+			HasOpenRenewalInvoiceFn: func(context.Context, domain.InvoiceItemRelatedType, int64) (bool, error) {
+				return true, nil
+			},
+		},
 		cpanel:   &mocks.MockServerModule{},
 		da:       &mocks.MockServerModule{},
 		crypt:    &mocks.MockEncryptor{},
@@ -219,6 +226,10 @@ func newFixture() *fx {
 		}
 		cp := *f.service
 		return &cp, nil
+	}
+	// Delegates at call time, so a test that overrides GetByIDFn covers both.
+	f.store.GetByIDForUpdateFn = func(ctx context.Context, id int64) (*domain.Service, error) {
+		return f.store.GetByIDFn(ctx, id)
 	}
 	f.store.GetByIDsFn = func(_ context.Context, ids []int64) ([]domain.Service, error) {
 		if f.service == nil {
@@ -302,6 +313,7 @@ func newFixture() *fx {
 		Clients:  f.clients,
 		Users:    f.users,
 		Invoices: f.invoices,
+		Renewals: f.renewals,
 		Modules:  map[string]ports.ServerModule{"cpanel": f.cpanel},
 		Crypt:    f.crypt,
 		Queue:    f.queue,
@@ -2100,4 +2112,64 @@ func TestValidatePasswordStrength(t *testing.T) {
 	assertCode(t, validatePasswordStrength("Ab1"), apperr.CodeValidation)
 	assertCode(t, validatePasswordStrength("abcdefghijkl"), apperr.CodeValidation)  // no upper/digit
 	assertCode(t, validatePasswordStrength("ABCDEFGHIJKL1"), apperr.CodeValidation) // no lower
+}
+
+func TestProvisionSuspendOverdueSkipsAClientWhoHasPaid(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	f.renewals.HasOpenRenewalInvoiceFn = func(context.Context, domain.InvoiceItemRelatedType, int64) (bool, error) {
+		return false, nil
+	}
+	f.cpanel.SuspendFn = func(context.Context, ports.ServerConfig, string, string) error {
+		t.Fatal("a paid-up account must not be suspended")
+		return nil
+	}
+	require.NoError(t, f.svc.ProvisionSuspend(context.Background(), 42, suspendReasonOverdue))
+	assert.Equal(t, domain.ServiceActive, f.service.Status)
+	assert.Empty(t, f.updated)
+
+	f.renewals.HasOpenRenewalInvoiceFn = func(context.Context, domain.InvoiceItemRelatedType, int64) (bool, error) {
+		return false, errors.New("db down")
+	}
+	assertCode(t, f.svc.ProvisionSuspend(context.Background(), 42, suspendReasonOverdue), apperr.CodeInternal)
+}
+
+func TestProvisionSuspendKeepsARenewalPaidDuringThePanelCall(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive) // next due 2026-07-16
+	f.withProduct(cpanelProduct())
+	f.withServer(cpanelServer())
+	f.cpanel.SuspendFn = func(ctx context.Context, _ ports.ServerConfig, _, _ string) error {
+		return f.svc.RenewService(ctx, 42) // the payment lands mid-call
+	}
+
+	require.NoError(t, f.svc.ProvisionSuspend(context.Background(), 42, suspendReasonOverdue))
+	require.NotNil(t, f.service.NextDueDate)
+	assert.Equal(t, date(2026, 8, 16), *f.service.NextDueDate, "the paid renewal survives")
+	require.Len(t, f.queue.Tasks, 1)
+	assert.Equal(t, jobs.TypeProvisionUnsuspend, f.queue.Tasks[0].TaskType)
+	assert.NotContains(t, f.sent, "service_suspended")
+}
+
+// A renewal invoice paid while the cancellation runs stays paid.
+func TestCancelServiceLeavesAnInvoicePaidMeanwhile(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	renewalID := int64(42)
+	f.invoices.ListByClientFn = func(_ context.Context, _ int64, p ports.ListParams) ([]domain.Invoice, int64, error) {
+		if p.Status == string(domain.InvoiceUnpaid) {
+			return []domain.Invoice{{ID: 100, Status: domain.InvoiceUnpaid}}, 1, nil
+		}
+		return nil, 0, nil
+	}
+	f.invoices.GetItemsByInvoiceIDsFn = func(context.Context, []int64) (map[int64][]domain.InvoiceItem, error) {
+		return map[int64][]domain.InvoiceItem{
+			100: {{InvoiceID: 100, RelatedType: domain.RelatedServiceRenewal, RelatedID: &renewalID}},
+		}, nil
+	}
+	f.invoices.UpdateStatusFn = func(context.Context, int64, domain.InvoiceStatus, *time.Time) error {
+		return apperr.Conflict("invoice is paid, cannot become cancelled")
+	}
+	_, err := f.svc.CancelService(context.Background(), 10, 7, 42, CancelServiceInput{Mode: CancelModeImmediate})
+	require.NoError(t, err)
 }

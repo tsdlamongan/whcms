@@ -1,5 +1,5 @@
 import { expect, test, type APIRequestContext, type Page } from './fixtures';
-import { withAuthRateLimitRetry } from './helpers';
+import { ADMIN_EMAIL, ADMIN_PASSWORD, APP_BASE, loginApi, withAuthRateLimitRetry } from './helpers';
 
 /**
  * Flow 1 (PRD §13.2): register -> verify email via the mock mail sink -> login.
@@ -351,5 +351,35 @@ test.describe('Open-redirect protection (safeRedirect)', () => {
 		// bounce redirect - the other safeRedirect call site.
 		await page.goto(evilRedirect);
 		await expect(page).toHaveURL(/^http:\/\/localhost:5173\/admin/, { timeout: 15_000 });
+	});
+});
+
+test.describe('Session refresh', () => {
+	test('parallel requests after the access token expires all stay signed in', async ({
+		request
+	}) => {
+		const { refreshToken } = await loginApi(request, ADMIN_EMAIL, ADMIN_PASSWORD);
+
+		// Only the single-use refresh cookie is left, and several requests carry it at once.
+		const responses = await Promise.all(
+			[1, 2, 3, 4].map(() =>
+				request.get(`${APP_BASE}/admin`, {
+					headers: { cookie: `refresh_token=${refreshToken}` },
+					maxRedirects: 0
+				})
+			)
+		);
+
+		for (const res of responses) {
+			expect(res.status(), 'nobody is bounced to /login').toBe(200);
+			const cookies = res
+				.headersArray()
+				.filter((h) => h.name.toLowerCase() === 'set-cookie')
+				.map((h) => h.value);
+			expect(
+				cookies.some((c) => /^refresh_token=;/.test(c)),
+				'session cookie not cleared'
+			).toBe(false);
+		}
 	});
 });

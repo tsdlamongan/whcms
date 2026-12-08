@@ -408,6 +408,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Clients:  clientsRepo,
 		Users:    authUsersRepo,
 		Invoices: billingRepo,
+		Renewals: billingRepo,
 		Modules: map[string]ports.ServerModule{
 			"cpanel":      cpanelAdapter,
 			"directadmin": directadminAdapter,
@@ -508,6 +509,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	notifyFwd.inner = notificationsSvc
 
 	adminopsSvc := adminops.New(adminops.Deps{
+		Sessions:  tokens,
 		Dashboard: adminopsRepo,
 		Logs:      adminopsRepo,
 		Staff:     adminopsRepo,

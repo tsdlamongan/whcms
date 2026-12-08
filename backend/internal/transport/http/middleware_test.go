@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"io"
 	"log/slog"
 	"net/http"
@@ -359,6 +360,37 @@ func TestRateLimitTrustedProxyDifferentiatesClients(t *testing.T) {
 	assert.Equal(t, 200, resp.StatusCode,
 		"a second end user behind the same internal hop must not be locked out "+
 			"by the first user's bucket (the bug: c.IP() collapsed to one constant IP)")
+}
+
+// An appending proxy sends "<whatever the client claimed>, <real address>".
+// With EnableIPValidation (as in cmd/api) the key is the real address, so a
+// client cannot mint a fresh bucket by inventing the left-hand entry.
+func TestRateLimitKeyIgnoresClientSuppliedForwardedEntries(t *testing.T) {
+	calls := map[string]int{}
+	limiter := &mocks.MockRateLimiter{
+		AllowFn: func(ctx context.Context, key string, limit int, window time.Duration) (bool, error) {
+			calls[key]++
+			return calls[key] <= limit, nil
+		},
+	}
+	mw := &transporthttp.Middleware{Limiter: limiter, Log: discard}
+	app := fiber.New(fiber.Config{
+		ErrorHandler:       transporthttp.ErrorHandler(discard),
+		TrustProxy:         true,
+		ProxyHeader:        fiber.HeaderXForwardedFor,
+		EnableIPValidation: true,
+		TrustProxyConfig:   fiber.TrustProxyConfig{Proxies: []string{"0.0.0.0"}},
+	})
+	app.Get("/pub", mw.RateLimit("auth", 1, time.Minute),
+		func(c fiber.Ctx) error { return httpx.OK(c, nil) })
+
+	for i, want := range []int{200, 429} {
+		req := httptest.NewRequest("GET", "/pub", nil)
+		req.Header.Set(fiber.HeaderXForwardedFor, fmt.Sprintf("198.51.100.%d, 203.0.113.1", i))
+		resp, err := app.Test(req)
+		require.NoError(t, err)
+		assert.Equal(t, want, resp.StatusCode, "request %d", i)
+	}
 }
 
 // TestRateLimitIgnoresForwardedHeaderWithoutTrustProxy documents the

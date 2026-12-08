@@ -166,6 +166,7 @@ type Deps struct {
 	Clients  ClientStore                   // clients repo
 	Users    UserStore                     // users repo (auth module)
 	Invoices InvoiceStore                  // invoice repo (billing module)
+	Renewals ports.RenewalInvoiceChecker   // invoice repo (billing module)
 	Modules  map[string]ports.ServerModule // keyed by module name: "cpanel", "directadmin"
 	Crypt    ports.Encryptor
 	Queue    ports.Enqueuer
@@ -594,6 +595,18 @@ func (s *Service) ProvisionSuspend(ctx context.Context, serviceID int64, reason 
 	if _, err := domain.TransitionService(svc.Status, domain.ServiceSuspended); err != nil {
 		return err
 	}
+	// The auto-suspend job can run, or be retried, after the client has paid.
+	// shortcut: the cron's reason string marks its jobs; add a payload flag if
+	// admins need to suspend a paid-up service with that exact reason.
+	if reason == suspendReasonOverdue {
+		owes, err := s.d.Renewals.HasOpenRenewalInvoice(ctx, domain.RelatedServiceRenewal, svc.ID)
+		if err != nil {
+			return wrap(err)
+		}
+		if !owes {
+			return nil
+		}
+	}
 
 	mod, cfg, hasPanel, err := s.panelContext(ctx, svc)
 	if err != nil {
@@ -605,13 +618,33 @@ func (s *Service) ProvisionSuspend(ctx context.Context, serviceID int64, reason 
 		}
 	}
 
-	svc.Status = domain.ServiceSuspended
-	svc.SuspendReason = reason
-	meta := metaMap(svc.PanelMeta)
-	meta[metaSuspendedAt] = s.d.Clock.Now().UTC().Format(time.RFC3339)
-	svc.PanelMeta = marshalMeta(meta)
-	if err := s.d.Services.Update(ctx, svc); err != nil {
+	// Write onto a freshly locked row: a payment may have renewed the service
+	// while the panel call ran, and its new due date must survive.
+	renewed := false
+	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		fresh, err := s.d.Services.GetByIDForUpdate(txCtx, serviceID)
+		if err != nil {
+			return err
+		}
+		renewed = fresh.NextDueDate != nil && (svc.NextDueDate == nil || fresh.NextDueDate.After(*svc.NextDueDate))
+		fresh.Status = domain.ServiceSuspended
+		fresh.SuspendReason = reason
+		meta := metaMap(fresh.PanelMeta)
+		meta[metaSuspendedAt] = s.d.Clock.Now().UTC().Format(time.RFC3339)
+		fresh.PanelMeta = marshalMeta(meta)
+		svc = fresh
+		return s.d.Services.Update(txCtx, fresh)
+	})
+	if err != nil {
 		return wrap(err)
+	}
+	if renewed {
+		if err := s.d.Queue.Enqueue(ctx, jobs.TypeProvisionUnsuspend,
+			jobs.ProvisionUnsuspendPayload{ServiceID: svc.ID},
+			ports.WithQueue("critical")); err != nil {
+			return wrap(err)
+		}
+		return nil
 	}
 
 	s.notifyService(ctx, svc, "service_suspended", map[string]any{
@@ -873,9 +906,10 @@ func (s *Service) NotifyProvisionFailure(ctx context.Context, serviceID int64, t
 // Cross-service: ports.ServiceRenewer (consumed by billing.ProcessPaid)
 
 // RenewService advances next_due_date by one billing cycle after a paid
-// renewal invoice and unsuspends a suspended service.
+// renewal invoice and unsuspends a suspended service. The row lock is held by
+// the payment transaction, so a concurrent suspend cannot interleave.
 func (s *Service) RenewService(ctx context.Context, serviceID int64) error {
-	svc, err := s.d.Services.GetByID(ctx, serviceID)
+	svc, err := s.d.Services.GetByIDForUpdate(ctx, serviceID)
 	if err != nil {
 		return wrap(err)
 	}
@@ -1392,7 +1426,9 @@ func (s *Service) cancelOpenRenewalInvoices(ctx context.Context, svc *domain.Ser
 					if _, err := domain.TransitionInvoice(inv.Status, domain.InvoiceCancelled); err != nil {
 						return err
 					}
-					if err := s.d.Invoices.UpdateStatus(ctx, inv.ID, domain.InvoiceCancelled, nil); err != nil {
+					// CONFLICT: paid meanwhile, so it must stay paid.
+					if err := s.d.Invoices.UpdateStatus(ctx, inv.ID, domain.InvoiceCancelled, nil); err != nil &&
+						apperr.From(err).Code != apperr.CodeConflict {
 						return wrap(err)
 					}
 					break

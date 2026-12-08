@@ -178,6 +178,7 @@ func TestPublicArticlesEmptyIsSlice(t *testing.T) {
 
 func TestPublicArticleBySlugBumpsViews(t *testing.T) {
 	f := newFixture()
+	f.repo.GetCategoryByIDFn = visibleCategory
 	f.repo.GetArticleBySlugFn = func(ctx context.Context, slug string) (*domain.KBArticle, error) {
 		return &domain.KBArticle{ID: 7, Slug: slug, Published: true}, nil
 	}
@@ -194,6 +195,7 @@ func TestPublicArticleBySlugBumpsViews(t *testing.T) {
 
 func TestPublicArticleBySlugSwallowsViewError(t *testing.T) {
 	f := newFixture()
+	f.repo.GetCategoryByIDFn = visibleCategory
 	f.repo.GetArticleBySlugFn = func(ctx context.Context, slug string) (*domain.KBArticle, error) {
 		return &domain.KBArticle{ID: 7, Slug: slug, Published: true}, nil
 	}
@@ -797,4 +799,24 @@ func TestServiceInputValidation(t *testing.T) {
 	}
 	_, err = f.svc.CreateArticle(ctx, 1, articleInput(func(in *knowledgebase.ArticleInput) { in.Title = "!!" }))
 	assertCode(t, err, apperr.CodeValidation)
+}
+
+func visibleCategory(_ context.Context, id int64) (*domain.KBCategory, error) {
+	return &domain.KBCategory{ID: id}, nil
+}
+
+func TestPublicArticleBySlugInHiddenCategoryIsNotFound(t *testing.T) {
+	f := newFixture()
+	f.repo.GetArticleBySlugFn = func(_ context.Context, slug string) (*domain.KBArticle, error) {
+		return &domain.KBArticle{ID: 7, Slug: slug, Published: true, CategoryID: 3}, nil
+	}
+	f.repo.GetCategoryByIDFn = func(_ context.Context, id int64) (*domain.KBCategory, error) {
+		return &domain.KBCategory{ID: id, Hidden: true}, nil
+	}
+	_, err := f.svc.PublicArticleBySlug(context.Background(), "internal")
+	assertCode(t, err, apperr.CodeNotFound)
+
+	f.repo.GetCategoryByIDFn = func(context.Context, int64) (*domain.KBCategory, error) { return nil, errBoom }
+	_, err = f.svc.PublicArticleBySlug(context.Background(), "internal")
+	assertCode(t, err, apperr.CodeInternal)
 }

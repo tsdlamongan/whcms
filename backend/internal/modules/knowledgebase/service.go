@@ -155,6 +155,13 @@ func (s *Service) PublicArticleBySlug(ctx context.Context, slug string) (*domain
 	if a == nil || !a.Published || a.DeletedAt != nil {
 		return nil, apperr.NotFound("article")
 	}
+	cat, err := s.d.Repo.GetCategoryByID(ctx, a.CategoryID)
+	if err != nil {
+		return nil, wrap(err)
+	}
+	if cat == nil || cat.Hidden {
+		return nil, apperr.NotFound("article")
+	}
 	_ = s.d.Repo.IncrementViews(ctx, a.ID) // best effort; a cache/DB hiccup must not fail the read
 	return a, nil
 }

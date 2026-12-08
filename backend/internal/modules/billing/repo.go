@@ -174,17 +174,31 @@ func (r *Repo) Update(ctx context.Context, inv *domain.Invoice) error {
 }
 
 // UpdateStatus sets the status; paid_at is updated only when paidAt != nil.
+// The write applies only from a state the state machine allows, so a stale
+// caller can never overwrite a payment that landed meanwhile (CONFLICT).
 func (r *Repo) UpdateStatus(ctx context.Context, id int64, status domain.InvoiceStatus, paidAt *time.Time) error {
+	var from []string
+	for _, s := range []domain.InvoiceStatus{domain.InvoiceDraft, domain.InvoiceUnpaid, domain.InvoicePaid,
+		domain.InvoiceOverdue, domain.InvoiceCancelled, domain.InvoiceRefunded} {
+		if domain.InvoiceCanTransition(s, status) {
+			from = append(from, string(s))
+		}
+	}
 	tag, err := r.db.Querier(ctx).Exec(ctx, `
-		UPDATE invoices SET status = $2, paid_at = COALESCE($3, paid_at) WHERE id = $1`,
-		id, status, paidAt)
+		UPDATE invoices SET status = $2, paid_at = COALESCE($3, paid_at)
+		WHERE id = $1 AND status = ANY($4)`,
+		id, status, paidAt, from)
 	if err != nil {
 		return fmt.Errorf("billing: update status: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return apperr.NotFound("invoice")
+	if tag.RowsAffected() > 0 {
+		return nil
 	}
-	return nil
+	current, err := r.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return apperr.Newf(apperr.CodeConflict, "invoice is %s, cannot become %s", current.Status, status)
 }
 
 // SetPDFObjectKey stores the rendered PDF's object key.

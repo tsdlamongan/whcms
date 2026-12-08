@@ -483,6 +483,16 @@ func (s *Service) ResetPassword(ctx context.Context, in ResetPasswordRequest) er
 	return nil
 }
 
+// publicClient drops the admin-only note before a client sees their profile.
+func publicClient(c *domain.Client) *domain.Client {
+	if c == nil {
+		return nil
+	}
+	view := *c
+	view.NotesAdmin = ""
+	return &view
+}
+
 // Me returns the caller's user DTO plus client profile (nil for staff/admin).
 // The frontend calls this on every SSR page load, so it doubles as the
 // "Staff Online" heartbeat for admin/staff users (best-effort: a Redis hiccup
@@ -503,7 +513,7 @@ func (s *Service) Me(ctx context.Context, userID int64) (*MeResponse, error) {
 	if client != nil {
 		clientID = client.ID
 	}
-	return &MeResponse{User: userDTO(user, clientID), Client: client}, nil
+	return &MeResponse{User: userDTO(user, clientID), Client: publicClient(client)}, nil
 }
 
 // UpdateMe updates profile fields (locale on the user; name/company/phone on
@@ -578,7 +588,7 @@ func (s *Service) UpdateMe(ctx context.Context, userID int64, in UpdateMeRequest
 	if client != nil {
 		clientID = client.ID
 	}
-	return &MeResponse{User: userDTO(user, clientID), Client: client}, nil
+	return &MeResponse{User: userDTO(user, clientID), Client: publicClient(client)}, nil
 }
 
 // TwoFASetup generates a fresh TOTP secret, stores it encrypted (2FA stays

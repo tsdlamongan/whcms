@@ -151,6 +151,18 @@ func TestLoadRejectsKnownDevSecretsInProduction(t *testing.T) {
 	assert.Contains(t, err.Error(), "APP_ENCRYPTION_KEY is a publicly-known development value")
 }
 
+func TestLoadRejectsExampleFileSecretsInProduction(t *testing.T) {
+	for _, secret := range []string{"change-me", "change-me-to-a-long-random-string"} {
+		env := validEnv()
+		env["APP_ENV"] = "production"
+		env["JWT_SECRET"] = secret
+
+		_, err := config.LoadFrom(lookupFrom(env))
+		require.Error(t, err, secret)
+		assert.Contains(t, err.Error(), "JWT_SECRET is a publicly-known development value")
+	}
+}
+
 func TestLoadAllowsKnownDevSecretsOutsideProduction(t *testing.T) {
 	env := validEnv()
 	env["APP_ENV"] = "development"

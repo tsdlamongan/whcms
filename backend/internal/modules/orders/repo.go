@@ -116,15 +116,21 @@ func (r *Repo) GetItems(ctx context.Context, orderID int64) ([]domain.OrderItem,
 // UpdateStatus sets the order status (state-machine checks happen in the
 // service layer before calling this).
 func (r *Repo) UpdateStatus(ctx context.Context, id int64, status domain.OrderStatus) error {
+	// Every order transition starts at pending. The guard also row-locks, so a
+	// concurrent accept, payment or cancel waits and then gets CONFLICT.
 	tag, err := r.db.Querier(ctx).Exec(ctx,
-		`UPDATE orders SET status = $2 WHERE id = $1`, id, status)
+		`UPDATE orders SET status = $2 WHERE id = $1 AND status = $3`, id, status, domain.OrderPending)
 	if err != nil {
 		return fmt.Errorf("orders: update status %d: %w", id, err)
 	}
-	if tag.RowsAffected() == 0 {
-		return apperr.NotFound("order")
+	if tag.RowsAffected() > 0 {
+		return nil
 	}
-	return nil
+	current, err := r.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return apperr.Newf(apperr.CodeConflict, "order is %s, cannot become %s", current.Status, status)
 }
 
 // UpdateItemBackRefs fills the activation back-refs; nil arguments leave the

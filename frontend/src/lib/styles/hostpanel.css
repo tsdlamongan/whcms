@@ -421,16 +421,16 @@
 	font-weight: 600;
 }
 .hp-stext.green {
-	color: #43a047;
+	color: #2e7d32;
 }
 .hp-stext.red {
-	color: #d9534f;
+	color: #c9302c;
 }
 .hp-stext.orange {
-	color: #e6a23c;
+	color: #a85d00;
 }
 .hp-stext.gray {
-	color: #999;
+	color: #6b6b6b;
 }
 
 /* ---------- buttons ---------- */

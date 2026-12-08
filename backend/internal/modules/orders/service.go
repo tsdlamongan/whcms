@@ -387,7 +387,19 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		}
 	}
 
-	return &CheckoutResponse{Order: *order, Items: items, Invoice: invoice}, nil
+	return &CheckoutResponse{Order: *order, Items: publicItems(items), Invoice: invoice}, nil
+}
+
+// publicItems strips the stored EPP ciphertext before items leave the API.
+func publicItems(items []domain.OrderItem) []domain.OrderItem {
+	for i := range items {
+		var opts itemOptions
+		if json.Unmarshal(items[i].Options, &opts) == nil && opts.EPPCodeEnc != "" {
+			opts.EPPCodeEnc = ""
+			items[i].Options, _ = json.Marshal(opts) // a struct that just unmarshalled cannot fail
+		}
+	}
+	return items
 }
 
 // loadCoupon fetches and validates a coupon code for use at time now.
@@ -486,7 +498,7 @@ func (s *Service) Get(ctx context.Context, clientID, orderID int64) (*OrderDetai
 	if err != nil {
 		return nil, err
 	}
-	return &OrderDetail{Order: *order, Items: items, InvoiceID: invoiceID}, nil
+	return &OrderDetail{Order: *order, Items: publicItems(items), InvoiceID: invoiceID}, nil
 }
 
 func (s *Service) getOrder(ctx context.Context, orderID int64) (*domain.Order, error) {
@@ -545,10 +557,8 @@ func (s *Service) setTerminalStatus(ctx context.Context, actorUserID, orderID in
 	}
 
 	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := s.d.Orders.UpdateStatus(txCtx, orderID, newStatus); err != nil {
-			return err
-		}
-		// Cancel the order's invoice while it is still cancellable.
+		// Cancel the order's invoice while it is still cancellable. Invoice
+		// before order, the same lock order as a payment (avoids deadlocks).
 		invoiceID, err := s.d.Orders.InvoiceIDForOrder(txCtx, orderID)
 		if err != nil {
 			return err
@@ -563,6 +573,9 @@ func (s *Service) setTerminalStatus(ctx context.Context, actorUserID, orderID in
 					return err
 				}
 			}
+		}
+		if err := s.d.Orders.UpdateStatus(txCtx, orderID, newStatus); err != nil {
+			return err
 		}
 		// Restore stock for product items (RestoreStock no-ops when the
 		// product is not stock-enabled).

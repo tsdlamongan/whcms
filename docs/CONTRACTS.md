@@ -282,7 +282,8 @@ Two phases, because `composition.Build` (and therefore any DB-backed module/serv
   `adminops.Service.CreateStaff` but `Role: domain.RoleAdmin`) and **must** re-check `ExistsAnyAdmin` server-side on
   every call, rejecting with `CONFLICT` once an admin already exists, so it can never be used to add a second admin
   after real install; `POST /api/v1/install/settings` is an optional passthrough to the existing
-  `settings.Service.Update` for the whitelisted `company.*` keys (§10) and never gates `installed`.
+  `settings.Service.Update` for the whitelisted `company.*` keys (§10) and never gates `installed`. It requires the
+  `admin` role: the wizard signs in with the account it just created, so the endpoint is never writable anonymously.
 
 ## 16. Domain documents, verification & refunds
 
