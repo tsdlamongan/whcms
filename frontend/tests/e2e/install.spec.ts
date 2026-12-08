@@ -1,4 +1,5 @@
 import { execFile, execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { mkdirSync, openSync, readFileSync } from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
 import { promisify } from 'node:util';
@@ -34,6 +35,7 @@ const API_BASE = `http://localhost:${API_PORT}`;
 const UI_PORT = 8094;
 const UI_BASE = `http://localhost:${UI_PORT}`;
 const FRONTEND_DIR = path.join(REPO_ROOT, 'frontend');
+const UI_LOG = path.join(REPO_ROOT, '.stack', 'install-ui.log'); // CI uploads .stack/*.log
 
 const MAINT_DATABASE_URL = 'postgres://root:postgres@localhost:5432/postgres?sslmode=disable';
 const dbName = `whmcs_e2e_install_${Date.now()}_${Math.floor(Math.random() * 100000)}`;
@@ -96,16 +98,17 @@ async function api<T>(
 }
 
 async function waitForHealth(pathname: string, tries = 90, base = API_BASE): Promise<void> {
+	let lastError = '';
 	for (let i = 0; i < tries; i++) {
 		try {
 			await run('curl', ['-fsS', '-o', '/dev/null', `${base}${pathname}`]);
 			return;
-		} catch {
-			// not up yet
+		} catch (err) {
+			lastError = (err as { stderr?: string }).stderr ?? String(err); // not up yet
 		}
 		await new Promise((r) => setTimeout(r, 1000));
 	}
-	throw new Error(`${base}${pathname} did not become healthy within ${tries}s`);
+	throw new Error(`${base}${pathname} did not become healthy within ${tries}s: ${lastError}`);
 }
 
 function killByPort(port: number) {
@@ -174,18 +177,22 @@ test.beforeAll(async () => {
 	await waitForHealth('/healthz');
 	await waitForHealth('/readyz');
 
-	uiProc = spawn(
-		path.join(FRONTEND_DIR, 'node_modules/.bin/vite'),
-		['dev', '--port', String(UI_PORT), '--strictPort'],
-		{
-			cwd: FRONTEND_DIR,
-			detached: true,
-			stdio: 'ignore',
-			env: { ...process.env, API_URL: API_BASE }
-		}
-	);
+	// Launched like scripts/stack.sh start_frontend: only what the BFF needs,
+	// never the backend secrets this worker carries.
+	const keep = /^(PATH|HOME|USER|SHELL|TERM|LANG|LC_ALL|TMPDIR|NODE_OPTIONS|PUBLIC_.*)$/;
+	const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k)));
+	mkdirSync(path.dirname(UI_LOG), { recursive: true });
+	const log = openSync(UI_LOG, 'w');
+	uiProc = spawn('npm', ['run', 'dev', '--', '--port', String(UI_PORT)], {
+		cwd: FRONTEND_DIR,
+		detached: true,
+		stdio: ['ignore', log, log],
+		env: { ...env, API_URL: API_BASE }
+	});
 	uiProc.unref();
-	await waitForHealth('/install', 90, UI_BASE);
+	await waitForHealth('/install', 90, UI_BASE).catch((err: Error) => {
+		throw new Error(`${err.message}\n--- ${UI_LOG}\n${readFileSync(UI_LOG, 'utf8').slice(-4000)}`);
+	});
 });
 
 test.afterAll(async () => {
