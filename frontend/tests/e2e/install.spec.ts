@@ -183,7 +183,8 @@ test.beforeAll(async () => {
 	const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => keep.test(k)));
 	mkdirSync(path.dirname(UI_LOG), { recursive: true });
 	const log = openSync(UI_LOG, 'w');
-	uiProc = spawn('npm', ['run', 'dev', '--', '--port', String(UI_PORT)], {
+	// Vite refuses a second dev server per project; this one is deliberate.
+	uiProc = spawn('npm', ['run', 'dev', '--', '--port', String(UI_PORT), '--bypass-lock'], {
 		cwd: FRONTEND_DIR,
 		detached: true,
 		stdio: ['ignore', log, log],
