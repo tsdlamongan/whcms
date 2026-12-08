@@ -103,6 +103,22 @@ async function refreshSession(
 	}
 }
 
+// Refresh tokens are single-use, so parallel requests from one browser must share
+// one rotation or the losers clear the winner's cookies. Keyed by the token, so
+// users never share an entry; the 10s grace covers requests already in flight.
+// shortcut: per process, so several frontend instances need sticky sessions.
+const rotations = new Map<string, Promise<SessionTokens | null>>();
+
+function rotateOnce(event: RequestEvent, refreshToken: string): Promise<SessionTokens | null> {
+	let rotation = rotations.get(refreshToken);
+	if (!rotation) {
+		rotation = refreshSession(event, refreshToken);
+		rotations.set(refreshToken, rotation);
+		setTimeout(() => rotations.delete(refreshToken), 10_000).unref();
+	}
+	return rotation;
+}
+
 // Flips permanently true the first time GET /api/v1/install/status reports
 // `installed` - once true it never becomes false again, so every request
 // after the first one post-install skips the check entirely. Only a
@@ -167,7 +183,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 		// Auto-refresh once on 401, with rotated cookies.
 		if (!user && unauthorized && refreshToken) {
-			const rotated = await refreshSession(event, refreshToken);
+			const rotated = await rotateOnce(event, refreshToken);
 			if (rotated) {
 				setSessionCookies(cookies, rotated);
 				locals.accessToken = rotated.access_token;
@@ -180,7 +196,7 @@ export const handle: Handle = async ({ event, resolve }) => {
 		}
 	} else if (refreshToken) {
 		// Access cookie expired (15m) but the refresh token (30d) is still alive.
-		const rotated = await refreshSession(event, refreshToken);
+		const rotated = await rotateOnce(event, refreshToken);
 		if (rotated) {
 			setSessionCookies(cookies, rotated);
 			locals.accessToken = rotated.access_token;
