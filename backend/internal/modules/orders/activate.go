@@ -51,8 +51,18 @@ func (s *Service) ActivateOrder(ctx context.Context, orderID int64) error {
 	now := s.d.Clock.Now().UTC()
 	today := time.Date(now.Year(), now.Month(), now.Day(), 0, 0, 0, 0, time.UTC)
 
+	newStatus, err := domain.TransitionOrder(order.Status, domain.OrderActive)
+	if err != nil {
+		return err
+	}
+
 	var manualAlerts []string
 	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		// Claim the order first: a concurrent activation fails here, before it
+		// can create a second service or enqueue a second registration.
+		if err := s.d.Orders.UpdateStatus(txCtx, orderID, newStatus); err != nil {
+			return err
+		}
 		for i := range items {
 			item := &items[i]
 			if item.ServiceID != nil || item.DomainID != nil {
@@ -73,11 +83,7 @@ func (s *Service) ActivateOrder(ctx context.Context, orderID int64) error {
 				}
 			}
 		}
-		newStatus, err := domain.TransitionOrder(order.Status, domain.OrderActive)
-		if err != nil {
-			return err
-		}
-		return s.d.Orders.UpdateStatus(txCtx, orderID, newStatus)
+		return nil
 	})
 	if err != nil {
 		return err

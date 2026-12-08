@@ -702,7 +702,10 @@ func (s *Service) MarkOverdue(ctx context.Context) (int, error) {
 			continue
 		}
 		if err := s.d.Invoices.UpdateStatus(ctx, inv.ID, next, nil); err != nil {
-			errs = append(errs, err)
+			// CONFLICT: paid or cancelled since the list was read.
+			if apperr.From(err).Code != apperr.CodeConflict {
+				errs = append(errs, err)
+			}
 			continue
 		}
 		s.notifyClient(ctx, inv.ClientID, tplInvoiceOverdue, map[string]any{
@@ -870,6 +873,18 @@ func (s *Service) ApplyLateFees(ctx context.Context) (int, error) {
 			}
 			if locked.Status != domain.InvoiceOverdue {
 				return nil // paid/cancelled meanwhile
+			}
+			// A payment quoted without the fee would be rejected as short once
+			// the fee is added, so wait until it settles or expires.
+			// shortcut: opening a new payment every day postpones the fee.
+			txs, err := s.d.Transactions.ListByInvoice(txCtx, locked.ID)
+			if err != nil {
+				return err
+			}
+			for _, t := range txs {
+				if t.Status == domain.TxPending && t.ExpiresAt != nil && t.ExpiresAt.After(s.d.Clock.Now()) {
+					return nil
+				}
 			}
 			if err := s.d.Invoices.AddItem(txCtx, &domain.InvoiceItem{
 				InvoiceID:   locked.ID,
@@ -1171,9 +1186,23 @@ func (s *Service) RefundInvoice(ctx context.Context, actorUserID, invoiceID int6
 		if err != nil {
 			return err
 		}
+		var deposit int64
 		for i := range items {
-			if items[i].RelatedType == domain.RelatedDomainSnipe {
+			switch items[i].RelatedType {
+			case domain.RelatedDomainSnipe:
 				return apperr.Conflict("this invoice pays for a domain hunt - cancel the hunt instead of refunding the invoice")
+			case domain.RelatedDeposit:
+				deposit += items[i].Amount
+			}
+		}
+		// A deposit already became credit: refunding it takes that credit back.
+		if deposit > 0 {
+			if in.ToCredit {
+				return apperr.Conflict("this deposit is already in the client's credit - refund it without returning it to credit")
+			}
+			if err := s.d.Credit.DeductCredit(txCtx, inv.ClientID, deposit,
+				"Refund "+inv.InvoiceNumber, inv.ID); err != nil {
+				return err
 			}
 		}
 		if err := s.d.Invoices.UpdateStatus(txCtx, inv.ID, next, nil); err != nil {

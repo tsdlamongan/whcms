@@ -545,10 +545,8 @@ func (s *Service) setTerminalStatus(ctx context.Context, actorUserID, orderID in
 	}
 
 	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
-		if err := s.d.Orders.UpdateStatus(txCtx, orderID, newStatus); err != nil {
-			return err
-		}
-		// Cancel the order's invoice while it is still cancellable.
+		// Cancel the order's invoice while it is still cancellable. Invoice
+		// before order, the same lock order as a payment (avoids deadlocks).
 		invoiceID, err := s.d.Orders.InvoiceIDForOrder(txCtx, orderID)
 		if err != nil {
 			return err
@@ -563,6 +561,9 @@ func (s *Service) setTerminalStatus(ctx context.Context, actorUserID, orderID in
 					return err
 				}
 			}
+		}
+		if err := s.d.Orders.UpdateStatus(txCtx, orderID, newStatus); err != nil {
+			return err
 		}
 		// Restore stock for product items (RestoreStock no-ops when the
 		// product is not stock-enabled).

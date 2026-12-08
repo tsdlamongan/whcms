@@ -161,6 +161,13 @@ func TestRepoUpdateAndStatus(t *testing.T) {
 	require.NoError(t, err)
 	assert.Equal(t, "invoices/"+tag+".pdf", got3.PDFObjectKey)
 
+	// A stale writer cannot move the invoice out of a state it never saw.
+	err = repo.UpdateStatus(ctx, inv.ID, domain.InvoiceOverdue, nil)
+	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
+	kept, err := repo.GetByID(ctx, inv.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.InvoiceRefunded, kept.Status)
+
 	// Not-found paths
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(repo.UpdateStatus(ctx, -1, domain.InvoicePaid, nil)).Code)
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(repo.SetPDFObjectKey(ctx, -1, "x")).Code)

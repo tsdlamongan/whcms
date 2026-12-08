@@ -1377,3 +1377,76 @@ func TestDaysBetween(t *testing.T) {
 	assert.Equal(t, -2, daysBetween(date(2026, 7, 3), date(2026, 7, 1)))
 	assert.Equal(t, 0, daysBetween(testNow, date(2026, 7, 3)))
 }
+
+// A payment that lands between the list query and the write wins.
+func TestMarkOverdueSkipsAnInvoicePaidMeanwhile(t *testing.T) {
+	env := newFixture()
+	env.invoices.ListDueForStatusFn = func(context.Context, domain.InvoiceStatus, time.Time) ([]domain.Invoice, error) {
+		return []domain.Invoice{{ID: 1, ClientID: 3, Status: domain.InvoiceUnpaid, DueDate: date(2026, 7, 1)}}, nil
+	}
+	env.invoices.UpdateStatusFn = func(context.Context, int64, domain.InvoiceStatus, *time.Time) error {
+		return apperr.Conflict("invoice is paid, cannot become overdue")
+	}
+	env.notifier.SendTemplateFn = func(context.Context, int64, string, map[string]any) error {
+		t.Fatal("no overdue notice for a paid invoice")
+		return nil
+	}
+	n, err := env.service().MarkOverdue(context.Background())
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}
+
+// A payment already quoted without the fee must still settle the invoice.
+func TestApplyLateFeesWaitsForALivePayment(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  domain.TransactionStatus
+		expires time.Duration
+		applied int
+	}{
+		"pending, not expired": {domain.TxPending, time.Hour, 0},
+		"pending but expired":  {domain.TxPending, -time.Hour, 1},
+		"failed":               {domain.TxFailed, time.Hour, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newFixture()
+			env.settings = settingsWith(map[string]any{
+				"billing.late_fee_enabled": true, "billing.late_fee_amount": 5_000,
+			})
+			inv := domain.Invoice{ID: 1, ClientID: 3, Status: domain.InvoiceOverdue, Total: 100_000, DueDate: date(2026, 6, 30)}
+			env.invoices.ListDueForStatusFn = func(context.Context, domain.InvoiceStatus, time.Time) ([]domain.Invoice, error) {
+				return []domain.Invoice{inv}, nil
+			}
+			env.invoices.GetByIDForUpdateFn = func(context.Context, int64) (*domain.Invoice, error) {
+				cp := inv
+				return &cp, nil
+			}
+			expiresAt := testNow.Add(tc.expires)
+			env.txRepo.ListByInvoiceFn = func(context.Context, int64) ([]domain.Transaction, error) {
+				return []domain.Transaction{{ID: 9, Status: tc.status, ExpiresAt: &expiresAt}}, nil
+			}
+			n, err := env.service().ApplyLateFees(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tc.applied, n)
+		})
+	}
+}
+
+func TestRefundInvoiceForADepositTakesTheCreditBack(t *testing.T) {
+	env := newFixture()
+	env.invoices.GetByIDForUpdateFn = func(_ context.Context, id int64) (*domain.Invoice, error) {
+		return &domain.Invoice{ID: id, InvoiceNumber: "INV-D", ClientID: 3, Status: domain.InvoicePaid, Total: 100_000}, nil
+	}
+	env.invoices.GetItemsFn = func(context.Context, int64) ([]domain.InvoiceItem, error) {
+		return []domain.InvoiceItem{{RelatedType: domain.RelatedDeposit, Amount: 100_000}}, nil
+	}
+
+	_, err := env.service().RefundInvoice(context.Background(), 42, 1, RefundInput{ToCredit: true})
+	assert.Equal(t, apperr.CodeConflict, codeOf(t, err), "returning it to credit would pay twice")
+	assert.Empty(t, env.credit.Added)
+
+	_, err = env.service().RefundInvoice(context.Background(), 42, 1, RefundInput{})
+	require.NoError(t, err)
+	require.Len(t, env.credit.Deducted, 1)
+	assert.Equal(t, int64(100_000), env.credit.Deducted[0].Amount)
+	assert.Empty(t, env.credit.Added)
+}
