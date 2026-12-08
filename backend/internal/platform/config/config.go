@@ -109,6 +109,8 @@ type Config struct {
 // are world-readable, so production refuses to start with any of them.
 var wellKnownDevSecrets = map[string]bool{
 	"dev-jwt-secret-change-me":                     true,
+	"change-me-to-a-long-random-string":            true, // .env.example
+	"change-me":                                    true, // deploy/env-examples
 	"wXRw37nkVMhtvXKYd0msDNfPxAUJTEWb4a/4NtUssF8=": true,
 	"2lhQfX4SZlR+sa1rt6gStNc8wIg1nDu27sngf0KcgW8=": true,
 	"ZGV2LWVuY3J5cHRpb24ta2V5LTAxMjM0NTY3ODlhYmM=": true,
