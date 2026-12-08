@@ -128,8 +128,14 @@ func run() error {
 	fiberApp := fiber.New(fiber.Config{
 		AppName:      "WHCMS API",
 		ErrorHandler: transporthttp.ErrorHandler(log),
-		TrustProxy:   true,
-		ProxyHeader:  fiber.HeaderXForwardedFor,
+		// Ticket attachments exceed Fiber's 4 MiB default; matches the
+		// frontend's BODY_SIZE_LIMIT.
+		BodyLimit:   25 << 20,
+		TrustProxy:  true,
+		ProxyHeader: fiber.HeaderXForwardedFor,
+		// Without this c.IP() is the whole header, so a client behind an
+		// appending proxy could mint a new rate-limit bucket per request.
+		EnableIPValidation: true,
 		TrustProxyConfig: fiber.TrustProxyConfig{
 			Private:  true,
 			Loopback: true,

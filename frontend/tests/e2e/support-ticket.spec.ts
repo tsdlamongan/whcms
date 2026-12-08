@@ -135,7 +135,11 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 	const initialMessage = `Initial message for ${subject}`;
 	await page.locator('#field-message').fill(initialMessage);
 
-	const createAttachment = makeAttachment('create-attachment', `attachment for ${subject}`);
+	// 5 MB: inside the 8 MB per-file policy, above Fiber's 4 MiB default body limit.
+	const createAttachment = makeAttachment(
+		'create-attachment',
+		`attachment for ${subject}`.padEnd(5 * 1024 * 1024, '.')
+	);
 	await page.locator('#field-attachments').setInputFiles(createAttachment);
 
 	await page.getByTestId('ticket-submit').locator('button').click();
@@ -166,7 +170,11 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 			},
 			{ timeout: 15_000, message: 'expected a ticket-opened notification email to the client' }
 		)
-		.toEqual(expect.arrayContaining([expect.objectContaining({ subject: expect.stringContaining('TKT-') })]));
+		.toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ subject: expect.stringContaining('TKT-') })
+			])
+		);
 
 	// ---------------------------------------------------------------------
 	// 4. Confirm the initial status via the API (decoupled from i18n labels).
