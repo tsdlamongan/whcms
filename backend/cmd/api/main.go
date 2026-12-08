@@ -183,7 +183,7 @@ func run() error {
 	// --- Installation wizard, app-level phase (docs/CONTRACTS.md §15) -
 	// unauthenticated by necessity (there's no admin yet); the service layer
 	// re-checks ExistsAnyAdmin on every mutating call instead. -------------
-	install.NewHandler(app.Install).RegisterRoutes(api)
+	install.NewHandler(app.Install, mw).RegisterRoutes(api)
 
 	// --- 15 feature modules - each RegisterRoutes creates its own /admin
 	// sub-group internally with its own auth/role/permission chain. ---------

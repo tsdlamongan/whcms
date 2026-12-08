@@ -21,17 +21,24 @@ type ServiceAPI interface {
 // Compile-time check.
 var _ ServiceAPI = (*Service)(nil)
 
-// Handler exposes the install HTTP endpoints. Deliberately unauthenticated -
-// there is no admin to authenticate as yet - the service layer's own
-// ExistsAnyAdmin re-check on every mutating call is what keeps this safe
-// after a real install (see Service.CreateAdmin).
+// Middlewares is the auth surface the handler needs; satisfied by
+// *transporthttp.Middleware.
+type Middlewares interface {
+	RequireAuth() fiber.Handler
+	RequireRole(roles ...string) fiber.Handler
+}
+
+// Handler exposes the install HTTP endpoints. Status and first-admin creation
+// are public (there is nobody to authenticate yet); CreateAdmin re-checks
+// ExistsAnyAdmin on every call. Everything after that needs the new admin.
 type Handler struct {
 	svc ServiceAPI
+	mw  Middlewares
 }
 
 // NewHandler builds a Handler.
-func NewHandler(svc ServiceAPI) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc ServiceAPI, mw Middlewares) *Handler {
+	return &Handler{svc: svc, mw: mw}
 }
 
 // RegisterRoutes mounts the app-level install routes on r (the /api/v1
@@ -39,12 +46,12 @@ func NewHandler(svc ServiceAPI) *Handler {
 //
 //	GET  /install/status     public
 //	POST /install/admin      public (rejects with CONFLICT once installed)
-//	POST /install/settings   public (rejects with CONFLICT once installed)
+//	POST /install/settings   admin
 func (h *Handler) RegisterRoutes(r fiber.Router) {
 	grp := r.Group("/install")
 	grp.Get("/status", h.status)
 	grp.Post("/admin", h.createAdmin)
-	grp.Post("/settings", h.saveSettings)
+	grp.Post("/settings", h.mw.RequireAuth(), h.mw.RequireRole("admin"), h.saveSettings)
 }
 
 func (h *Handler) status(c fiber.Ctx) error {
@@ -68,14 +75,11 @@ func (h *Handler) createAdmin(c fiber.Ctx) error {
 }
 
 func (h *Handler) saveSettings(c fiber.Ctx) error {
-	// Only reachable pre-install (the frontend gates /install once
-	// installed), but there is no authenticated actor yet either way - audit
-	// as a system action (actor 0) rather than guessing a user id.
 	var in SiteSettingsRequest
 	if err := c.Bind().Body(&in); err != nil {
 		return apperr.Validation("invalid request body")
 	}
-	if err := h.svc.SaveSettings(c.Context(), 0, in); err != nil {
+	if err := h.svc.SaveSettings(c.Context(), httpx.MustIdentity(c).UserID, in); err != nil {
 		return err
 	}
 	return httpx.OK(c, fiber.Map{"ok": true})

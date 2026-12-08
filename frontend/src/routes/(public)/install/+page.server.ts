@@ -1,4 +1,5 @@
 import { apiFetch } from '$lib/server/api';
+import { setSessionCookies, type SessionTokens } from '$lib/server/session';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -144,6 +145,14 @@ export const actions: Actions = {
 				message: res.error.message,
 				email
 			});
+		// The settings step needs an admin session. If this sign-in fails, the
+		// step reports 401 and the settings can still be set in the admin area.
+		const session = await apiFetch<SessionTokens>(event, '/api/v1/auth/login', {
+			method: 'POST',
+			body: { email, password },
+			token: null
+		});
+		if (session.data) setSessionCookies(event.cookies, session.data);
 		return { action: 'createAdmin', ok: true };
 	},
 
