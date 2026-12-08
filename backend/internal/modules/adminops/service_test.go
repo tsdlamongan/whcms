@@ -175,6 +175,17 @@ type fixture struct {
 	secrets   adminops.GatewaySecrets
 	encryptor *mocks.MockEncryptor
 	jobs      *mocks.MockJobInspector
+	sessions  *fakeSessions
+}
+
+type fakeSessions struct {
+	revoked []int64
+	err     error
+}
+
+func (f *fakeSessions) RevokeAllForUser(_ context.Context, userID int64) error {
+	f.revoked = append(f.revoked, userID)
+	return f.err
 }
 
 func newFixture() *fixture {
@@ -192,11 +203,13 @@ func newFixture() *fixture {
 		presence:  &mocks.MockPresenceTracker{},
 		encryptor: &mocks.MockEncryptor{},
 		jobs:      &mocks.MockJobInspector{},
+		sessions:  &fakeSessions{},
 	}
 }
 
 func (f *fixture) service() *adminops.Service {
 	return adminops.New(adminops.Deps{
+		Sessions:  f.sessions,
 		Dashboard: f.dash,
 		Logs:      f.logs,
 		Staff:     f.staff,
@@ -812,6 +825,7 @@ func TestUpdateStaffSuccess(t *testing.T) {
 	assert.Equal(t, "en", user.Locale)
 	assert.JSONEq(t, `{"clients":true}`, string(user.Permissions))
 	assert.Equal(t, "hashed:newpassword", newHash)
+	assert.Equal(t, []int64{9}, f.sessions.revoked, "a reset password ends open sessions")
 
 	require.Len(t, f.auditLog.Entries, 1)
 	assert.Equal(t, "staff.update", f.auditLog.Entries[0].Action)
@@ -906,6 +920,7 @@ func TestDeactivateStaff(t *testing.T) {
 		require.NoError(t, err)
 		assert.Equal(t, domain.UserInactive, user.Status)
 		require.NotNil(t, updated)
+		assert.Equal(t, []int64{9}, f.sessions.revoked)
 		require.Len(t, f.auditLog.Entries, 1)
 		assert.Equal(t, "staff.deactivate", f.auditLog.Entries[0].Action)
 	})
@@ -1548,4 +1563,16 @@ func TestHousekeepErrors(t *testing.T) {
 		_, err := f.service().Housekeep(context.Background())
 		requireCode(t, err, apperr.CodeInternal)
 	})
+}
+
+func TestStaffSessionRevocationFailureIsReported(t *testing.T) {
+	f := newFixture()
+	f.sessions.err = errors.New("redis down")
+	f.users.GetByIDFn = func(_ context.Context, id int64) (*domain.User, error) {
+		return &domain.User{ID: id, Role: domain.RoleStaff, Status: domain.UserActive}, nil
+	}
+	_, err := f.service().UpdateStaff(context.Background(), 1, 9, adminops.UpdateStaffInput{Password: strPtr("newpassword")})
+	requireCode(t, err, apperr.CodeInternal)
+	_, err = f.service().DeactivateStaff(context.Background(), 1, 9)
+	requireCode(t, err, apperr.CodeInternal)
 }

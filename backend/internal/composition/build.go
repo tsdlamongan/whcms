@@ -508,6 +508,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	notifyFwd.inner = notificationsSvc
 
 	adminopsSvc := adminops.New(adminops.Deps{
+		Sessions:  tokens,
 		Dashboard: adminopsRepo,
 		Logs:      adminopsRepo,
 		Staff:     adminopsRepo,

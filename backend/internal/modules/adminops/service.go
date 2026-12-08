@@ -131,9 +131,15 @@ type StaffLister interface {
 	ListStaff(ctx context.Context, p ports.ListParams) ([]domain.User, int64, error)
 }
 
+// SessionRevoker ends every refresh session of a user (the token manager).
+type SessionRevoker interface {
+	RevokeAllForUser(ctx context.Context, userID int64) error
+}
+
 // Deps are the service dependencies (small interfaces, wired by the
 // composition root).
 type Deps struct {
+	Sessions  SessionRevoker
 	Dashboard DashboardStore
 	Logs      LogStore
 	Staff     StaffLister
@@ -493,6 +499,12 @@ func (s *Service) UpdateStaff(ctx context.Context, actorUserID, id int64, in Upd
 			return nil, apperr.Internal(err)
 		}
 	}
+	// A reset or disabled account must not keep its open sessions.
+	if in.Password != nil || user.Status != domain.UserActive {
+		if err := s.d.Sessions.RevokeAllForUser(ctx, user.ID); err != nil {
+			return nil, apperr.Internal(err)
+		}
+	}
 
 	s.d.AuditLog.Log(ctx, actorUserID, "staff.update", "user", user.ID, before, map[string]any{
 		"status":           user.Status,
@@ -515,6 +527,9 @@ func (s *Service) DeactivateStaff(ctx context.Context, actorUserID, id int64) (*
 	before := map[string]any{"status": user.Status}
 	user.Status = domain.UserInactive
 	if err := s.d.Users.Update(ctx, user); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if err := s.d.Sessions.RevokeAllForUser(ctx, user.ID); err != nil {
 		return nil, apperr.Internal(err)
 	}
 	s.d.AuditLog.Log(ctx, actorUserID, "staff.deactivate", "user", user.ID,
