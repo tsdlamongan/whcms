@@ -88,7 +88,6 @@ test.describe('domain TLD pricing, years bounds, and addons end to end', () => {
 
 			const domainName = `${uniqueDomainLabel()}.${tld}`;
 			await page.goto(`/order/domain?q=${encodeURIComponent(domainName)}`);
-			await page.waitForLoadState('networkidle');
 
 			const resultRow = page.getByTestId(`domain-result-${domainName}`);
 			await expect(resultRow).toBeVisible({ timeout: 15_000 });
@@ -220,7 +219,6 @@ test.describe('domain TLD pricing, years bounds, and addons end to end', () => {
 
 		try {
 			await page.goto(`/order/domain?q=${encodeURIComponent(premiumDomain)}`);
-			await page.waitForLoadState('networkidle');
 			const resultRow = page.getByTestId(`domain-result-${premiumDomain}`);
 			await expect(resultRow).toBeVisible({ timeout: 15_000 });
 			await expect(resultRow.getByText('Premium')).toBeVisible();
@@ -266,7 +264,6 @@ test.describe('domain TLD pricing, years bounds, and addons end to end', () => {
 
 		try {
 			await page.goto(`/order/domain?q=${encodeURIComponent(shortDomain)}`);
-			await page.waitForLoadState('networkidle');
 			const resultRow = page.getByTestId(`domain-result-${shortDomain}`);
 			await expect(resultRow).toBeVisible({ timeout: 15_000 });
 			await expect(resultRow.getByText('Premium')).toBeVisible();
@@ -351,7 +348,6 @@ test.describe('domain TLD pricing, years bounds, and addons end to end', () => {
 			let dnsEnabled = false;
 			for (let attempt = 1; attempt <= 3 && !dnsEnabled; attempt++) {
 				await page.goto(`/domains/${dom.id}?tab=addons`);
-				await page.waitForLoadState('networkidle');
 				await page.getByTestId('addon-checkbox-dns_management').check();
 				await page.getByTestId('addons-save').locator('button').click();
 				await expect(page.getByTestId('addon-checkbox-dns_management')).toBeChecked({ timeout: 10_000 });

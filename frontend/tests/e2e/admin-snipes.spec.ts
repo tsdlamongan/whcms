@@ -189,7 +189,6 @@ test.describe('admin domain snipes', () => {
 		await mockScript(domain, 1); // taken, and a probing hunt never changes that
 
 		await page.goto('/admin/snipes');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('snipe-add-new').click();
 		await expect(page).toHaveURL(/\/admin\/snipes\/new$/);
 		await expect(page.getByTestId('snipe-create-form')).toBeVisible();
@@ -317,7 +316,6 @@ test.describe('admin domain snipes', () => {
 
 		// UI: a duplicate open hunt for the same name is refused with a visible error.
 		await page.goto('/admin/snipes/new');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('snipe-create-client-search').fill(client.email);
 		await page.getByTestId('snipe-create-client-search-submit').click();
 		// A client-side navigation: 'networkidle' would not wait for it.
@@ -379,7 +377,6 @@ test.describe('admin domain snipes', () => {
 		await api.post(adminApi(`/snipes/${sb.id}/cancel`), { headers: authHeaders(token), data: {} });
 
 		await page.goto('/admin/snipes');
-		await page.waitForLoadState('networkidle');
 		const select = page.getByTestId('page-size-select');
 		await expect(select).toBeVisible();
 		await expect(select).toHaveValue('10');
@@ -418,7 +415,6 @@ test.describe('admin domain snipes', () => {
 	test('overview and hunt settings are editable from the page', async ({ page }) => {
 		test.setTimeout(90_000);
 		await page.goto('/admin/snipes');
-		await page.waitForLoadState('networkidle');
 
 		await expect(page.getByTestId('snipes-overview')).toBeVisible();
 		await expect(page.getByTestId('snipe-supervisor-state')).toHaveText(/running/i);

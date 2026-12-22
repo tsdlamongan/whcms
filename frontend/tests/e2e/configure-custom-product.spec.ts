@@ -119,7 +119,6 @@ test.describe('custom-spec product → configure → pay → package provisioned
 
 		// --- 2. Register + verify a fresh client --------------------------------------
 		await page.goto('/register');
-		await page.waitForLoadState('networkidle');
 		await page.locator('#field-email').fill(email);
 		await page.locator('#field-password').fill(password);
 		await page.locator('#field-confirm_password').fill(password);
@@ -160,7 +159,6 @@ test.describe('custom-spec product → configure → pay → package provisioned
 		let loggedIn = false;
 		for (let attempt = 1; attempt <= 8 && !loggedIn; attempt++) {
 			await page.goto('/login');
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill(email);
 			await page.locator('input[name="password"]').fill(password);
 			await page.locator('button[type="submit"]').click();
@@ -174,7 +172,6 @@ test.describe('custom-spec product → configure → pay → package provisioned
 
 		// --- 4. Configure the product: set disk to 50 GB ------------------------------
 		await page.goto(`/order/product/${slug}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('product-title')).toBeVisible();
 		await page.getByTestId('product-cycle-monthly').check();
 

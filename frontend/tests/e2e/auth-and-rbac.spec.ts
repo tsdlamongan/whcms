@@ -87,14 +87,6 @@ async function submitRegisterForm(page: Page, fields: RegisterFields): Promise<v
 	for (let attempt = 1; attempt <= 8; attempt++) {
 		await page.goto('/register');
 		await expect(page.getByTestId('register-form')).toBeVisible();
-		// SvelteKit SSR-renders the form immediately, but client hydration
-		// (which wires up each field's bind:value) settles slightly later -
-		// filling fields before it finishes lets the hydration effect silently
-		// snap the fastest-filled field (email, filled first below) back to its
-		// initial empty $state. This race widens under concurrent-suite load
-		// (more CPU/network contention slows hydration), so always wait for the
-		// network to go quiet before touching any control.
-		await page.waitForLoadState('networkidle');
 
 		await page.locator('#field-email').fill(fields.email);
 		await page.locator('#field-password').fill(fields.password);
@@ -148,10 +140,6 @@ async function submitRegisterForm(page: Page, fields: RegisterFields): Promise<v
 async function loginViaUi(page: Page, email: string, password: string): Promise<void> {
 	for (let attempt = 1; attempt <= 8; attempt++) {
 		await page.goto('/login');
-		// Same SvelteKit hydration race as submitRegisterForm above - wait for
-		// the network to go quiet before filling the fastest-filled (email)
-		// field, especially since this race widens under concurrent-suite load.
-		await page.waitForLoadState('networkidle');
 		await page.locator('input[name="email"]').fill(email);
 		await page.locator('input[name="password"]').fill(password);
 		await page.locator('button[type="submit"]').click();
@@ -322,7 +310,6 @@ test.describe('Open-redirect protection (safeRedirect)', () => {
 
 		for (let attempt = 1; attempt <= 8; attempt++) {
 			await page.goto(evilRedirect);
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill('staff@e2e.test');
 			await page.locator('input[name="password"]').fill('StaffE2E!2026');
 			await page.locator('button[type="submit"]').click();

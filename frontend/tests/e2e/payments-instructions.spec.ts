@@ -40,7 +40,6 @@ test.describe('client checkout: VA/QRIS render inline instead of redirecting', (
 
 		await setSessionCookies(page.context(), client.accessToken, client.refreshToken);
 		await page.goto(`/billing/invoices/${invoiceId}`);
-		await page.waitForLoadState('networkidle');
 
 		// --- VA channel ("BC" = BCA Virtual Account) -------------------------------------
 		await expect(page.getByTestId('payment-methods')).toBeVisible();
@@ -95,7 +94,6 @@ test.describe('client checkout: VA/QRIS render inline instead of redirecting', (
 
 		await setSessionCookies(page.context(), client.accessToken, client.refreshToken);
 		await page.goto(`/billing/invoices/${invoiceId}`);
-		await page.waitForLoadState('networkidle');
 
 		await expect(page.getByTestId('payment-methods')).toBeVisible();
 		// Credit Card sits behind the "show more" toggle (only major VA
@@ -124,7 +122,6 @@ test.describe('client checkout: VA/QRIS render inline instead of redirecting', (
 
 		await setSessionCookies(page.context(), client.accessToken, client.refreshToken);
 		await page.goto(`/billing/invoices/${invoiceId}`);
-		await page.waitForLoadState('networkidle');
 
 		await expect(page.getByTestId('payment-methods')).toBeVisible();
 		// Popular VA/QRIS channels (mock catalog: BC, M2, SP) render immediately.

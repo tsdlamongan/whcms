@@ -22,8 +22,8 @@ import { expect, test } from './fixtures';
  *    deterministically SIGKILLs the worker (bisected: sleeping/spawning/psql/
  *    go-build are all fine, only `fetch` triggers it - no OS jetsam log). curl
  *    is a plain subprocess and works, same as the psql calls here.
- *  - It runs LAST and alone (playwright.config.ts `isolated-install` project,
- *    `dependencies: ['shared-stack']`, and `workers: 1`).
+ *  - It runs LAST and alone (playwright.config.ts: the last project, and
+ *    `workers: 1`).
  */
 
 const REPO_ROOT = path.resolve(import.meta.dirname, '../../..');

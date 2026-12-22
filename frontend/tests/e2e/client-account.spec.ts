@@ -54,7 +54,6 @@ test.describe('client account', () => {
 	test('update profile persists across a reload', async ({ context, page }) => {
 		await setSessionCookies(context, client.accessToken, client.refreshToken);
 		await page.goto('/account');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('account-profile-panel')).toBeVisible();
 
 		const phone = `0812${Date.now().toString().slice(-8)}`;
@@ -73,7 +72,6 @@ test.describe('client account', () => {
 		await expect(page.getByRole('status')).toBeVisible({ timeout: 10_000 });
 
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.locator('[name="phone"]')).toHaveValue(phone);
 		await expect(page.locator('[name="company"]')).toHaveValue('E2E Corp');
 		await expect(page.locator('[name="address1"]')).toHaveValue('Jl. Merdeka No. 1');
@@ -85,7 +83,6 @@ test.describe('client account', () => {
 	test('province (state) is a required field on the profile form', async ({ context, page }) => {
 		await setSessionCookies(context, client.accessToken, client.refreshToken);
 		await page.goto('/account');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('account-profile-panel')).toBeVisible();
 
 		const stateInput = page.locator('[name="state"]');
@@ -102,7 +99,6 @@ test.describe('client account', () => {
 	test('add a sub-account contact', async ({ context, page }) => {
 		await setSessionCookies(context, client.accessToken, client.refreshToken);
 		await page.goto('/account?tab=contacts');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('account-contacts-panel')).toBeVisible();
 
 		await page.getByTestId('contact-add-button').locator('button').click();
@@ -122,7 +118,6 @@ test.describe('client account', () => {
 		const pw = await registerVerifyLogin(api, 'pwchange');
 		await setSessionCookies(context, pw.accessToken, pw.refreshToken);
 		await page.goto('/account?tab=security');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('account-password-panel')).toBeVisible();
 
 		const newPassword = 'N3wClientPass!2026';
@@ -141,7 +136,6 @@ test.describe('client account', () => {
 		const tf = await registerVerifyLogin(api, '2fa');
 		await setSessionCookies(context, tf.accessToken, tf.refreshToken);
 		await page.goto('/account?tab=security');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('account-twofa-panel')).toBeVisible();
 
 		// Start setup -> reveals the shared secret.

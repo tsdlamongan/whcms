@@ -94,11 +94,6 @@ test.describe('Flow 3: domain search -> order -> register -> active', () => {
 		await page.goto('/login');
 		let loggedIn = false;
 		for (let attempt = 1; attempt <= 3 && !loggedIn; attempt++) {
-			// SvelteKit hydration race: filling before client JS hydration wires
-			// up bind:value can get silently wiped by the hydration effect
-			// snapping the field back to its initial empty state - wait for
-			// network-idle before touching any control, every attempt.
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill(email);
 			await page.locator('input[name="password"]').fill(password);
 			await page.locator('button[type="submit"]').click();
@@ -113,11 +108,6 @@ test.describe('Flow 3: domain search -> order -> register -> active', () => {
 
 		// --- 5. Search for a domain that is available ------------------------
 		await page.goto(`/order/domain?q=${encodeURIComponent(domainName)}`);
-		// SvelteKit hydration race: a click can silently no-op if it lands
-		// before client JS finishes hydrating and wiring up the button's
-		// handler (it still passes Playwright's actionability checks). This
-		// widens under concurrent-suite load, so wait for network-idle first.
-		await page.waitForLoadState('networkidle');
 		const resultRow = page.getByTestId(`domain-result-${domainName}`);
 		await expect(resultRow).toBeVisible({ timeout: 15_000 });
 

@@ -25,7 +25,6 @@ test.describe('password recovery', () => {
 
 		// 1. Request a reset link.
 		await page.goto('/forgot-password');
-		await page.waitForLoadState('networkidle');
 		await page.locator('[name="email"]').fill(client.email);
 		await page.getByTestId('forgot-password-submit').locator('button').click();
 		await expect(page.getByTestId('forgot-password-success')).toBeVisible({ timeout: 15_000 });
@@ -36,7 +35,6 @@ test.describe('password recovery', () => {
 		// 3. Set a new password via the reset form (redirects away on success).
 		const newPassword = 'R3setPass!2026';
 		await page.goto(`/reset-password?token=${encodeURIComponent(token)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('reset-password-form')).toBeVisible();
 		await page.locator('[name="password"]').fill(newPassword);
 		await page.locator('[name="confirm_password"]').fill(newPassword);
@@ -54,7 +52,6 @@ test.describe('password recovery', () => {
 
 	test('reset-password with an invalid token is rejected', async ({ page }) => {
 		await page.goto('/reset-password?token=not-a-real-token');
-		await page.waitForLoadState('networkidle');
 		await page.locator('[name="password"]').fill('Whatever!2026');
 		await page.locator('[name="confirm_password"]').fill('Whatever!2026');
 		await page.getByTestId('reset-password-submit').locator('button').click();

@@ -39,7 +39,6 @@ test.describe('admin domain pricing and addons', () => {
 		const tld = uniqueDomainLabel();
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await clickBtn(page, 'tld-pricing-create-button');
 		const form = page.getByTestId('tld-pricing-form');
 		await expect(form).toBeVisible();
@@ -81,7 +80,6 @@ test.describe('admin domain pricing and addons', () => {
 		const expectedSellPrice = 90_000; // 75_000 * 1.20
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 
 		// Self-heal: a previous failed run may have left this TLD imported.
 		const existingRow = page.locator('tr', { hasText: `.${tld}` });
@@ -132,7 +130,6 @@ test.describe('admin domain pricing and addons', () => {
 		const tld = uniqueDomainLabel();
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await clickBtn(page, 'tld-pricing-create-button');
 		const form = page.getByTestId('tld-pricing-form');
 		await expect(form).toBeVisible();
@@ -186,7 +183,6 @@ test.describe('admin domain pricing and addons', () => {
 		const domainName = `${uniqueDomainLabel()}.test`;
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Premium Domain Pricing' }).click();
 		await clickBtn(page, 'premium-pricing-create-button');
 		const form = page.getByTestId('premium-pricing-form');
@@ -209,7 +205,6 @@ test.describe('admin domain pricing and addons', () => {
 		const tld = uniqueDomainLabel();
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Premium Length Pricing' }).click();
 		await clickBtn(page, 'length-pricing-create-button');
 		const form = page.getByTestId('length-pricing-form');
@@ -239,7 +234,6 @@ test.describe('admin domain pricing and addons', () => {
 
 	test('update a domain addon price and active flag', async ({ page }) => {
 		await page.goto('/admin/domains/addons');
-		await page.waitForLoadState('networkidle');
 		const row = page.locator('[data-testid^="row-domain-addon-"]', { hasText: 'DNS Management' });
 		await expect(row).toBeVisible();
 
@@ -266,7 +260,6 @@ test.describe('admin domain pricing and addons', () => {
 
 	test('settings overview lists Domain Pricing (not the Domain Registrations operational page)', async ({ page }) => {
 		await page.goto('/admin/settings/overview');
-		await page.waitForLoadState('networkidle');
 		await page.getByPlaceholder(/search/i).fill('domain');
 
 		await expect(page.getByRole('link', { name: 'Domain Pricing' })).toBeVisible();

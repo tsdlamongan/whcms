@@ -58,7 +58,6 @@ test.describe('admin service edit form', () => {
 		let adminLoggedIn = false;
 		for (let attempt = 1; attempt <= 8 && !adminLoggedIn; attempt++) {
 			await page.goto('/login');
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
 			await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
 			await page.locator('button[type="submit"]').click();
@@ -71,7 +70,6 @@ test.describe('admin service edit form', () => {
 		}
 
 		await page.goto(`/admin/services/${serviceId}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.locator('[data-testid="service-update-form"]')).toBeVisible();
 
 		await page.locator('#field-domain').fill(newDomain);
@@ -91,7 +89,6 @@ test.describe('admin service edit form', () => {
 		// matches this suite's established convention for proving persistence.
 		await expect(async () => {
 			await page.goto(`/admin/services/${serviceId}`);
-			await page.waitForLoadState('networkidle');
 			await expect(page.locator('#field-domain')).toHaveValue(newDomain, { timeout: 2_000 });
 			await expect(page.locator('#field-username')).toHaveValue(newUsername, { timeout: 2_000 });
 			await expect(page.locator('#field-server_id')).toHaveValue(String(mockServer!.id), {
@@ -188,7 +185,6 @@ test.describe('admin service edit form', () => {
 
 		await setSessionCookies(page.context(), adminAccessToken);
 		await page.goto(`/admin/services/${serviceId}`);
-		await page.waitForLoadState('networkidle');
 
 		await page.getByTestId('service-action-upgrade').locator('button').click();
 		await page
@@ -205,7 +201,6 @@ test.describe('admin service edit form', () => {
 		// server-side, not just reflected in local form state.
 		await expect(async () => {
 			await page.goto(`/admin/services/${serviceId}`);
-			await page.waitForLoadState('networkidle');
 			await expect(page.getByTestId('service-pending-upgrade-banner')).toBeVisible({
 				timeout: 2_000
 			});

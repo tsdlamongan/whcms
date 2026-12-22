@@ -31,7 +31,6 @@ test.describe('client email history', () => {
 		page
 	}) => {
 		await page.goto('/account/email-history');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('email-history-status-filter')).toBeVisible({
 			timeout: 15_000
 		});
@@ -59,7 +58,6 @@ test.describe('client email history', () => {
 		await setSessionCookies(context, other.accessToken, other.refreshToken);
 
 		await page.goto('/account/email-history');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('email-history-list')).toBeVisible();
 		// The other client only has their own verify_email row, never this
 		// suite's client's, so no row should reference the shared fixture.

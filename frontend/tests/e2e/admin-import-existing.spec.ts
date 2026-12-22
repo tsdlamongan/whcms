@@ -70,7 +70,6 @@ test.describe('admin adds existing service and domain', () => {
 
 		// Entry point: the services list "Add Existing Service" button.
 		await page.goto('/admin/services');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('service-add-new').click();
 		await expect(page).toHaveURL(/\/admin\/services\/new$/);
 		await expect(page.getByTestId('service-create-form')).toBeVisible();
@@ -118,7 +117,6 @@ test.describe('admin adds existing service and domain', () => {
 
 		// Entry point: the domains list "Add Existing Domain" button.
 		await page.goto('/admin/domains');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('domain-add-new').click();
 		await expect(page).toHaveURL(/\/admin\/domains\/new$/);
 		await expect(page.getByTestId('domain-create-form')).toBeVisible();
@@ -156,7 +154,6 @@ test.describe('admin adds existing service and domain', () => {
 		});
 
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-settings-amount')).toHaveValue('275000');
 		await expect(page.getByTestId('domain-settings-next-due')).toHaveValue('2027-04-01');
 	});
