@@ -20,8 +20,8 @@
 // `error=1` on failure). JSON bodies are tolerated when the Content-Type says
 // so (json=yes is NOT assumed). Every call is logged through
 // ports.IntegrationLogger with secrets redacted. Failures at the transport
-// level (network errors, 5xx) feed a circuit-breaker-lite: after
-// BreakerThreshold consecutive failures the client fast-fails with an
+// level (network errors, 5xx) feed a circuit-breaker-lite, per server: after
+// BreakerThreshold consecutive failures, calls to that server fast-fail with an
 // EXTERNAL error until BreakerCooldown has elapsed. Idempotent GETs retry up
 // to MaxRetries on 5xx/network errors; POSTs are never auto-retried.
 package directadmin
@@ -107,7 +107,11 @@ type Client struct {
 	il         ports.IntegrationLogger
 	clk        ports.Clock
 
-	mu        sync.Mutex
+	mu       sync.Mutex
+	breakers map[string]breaker // by base URL; only servers whose last call failed
+}
+
+type breaker struct {
 	failures  int       // consecutive transport failures
 	openUntil time.Time // circuit open until this instant
 }
@@ -128,7 +132,7 @@ func New(cfg Config, hc *http.Client, il ports.IntegrationLogger, clk ports.Cloc
 	if clk == nil {
 		clk = systemClock{}
 	}
-	return &Client{cfg: cfg, hc: hc, hcInsecure: insecureClient(hc), il: il, clk: clk}
+	return &Client{cfg: cfg, hc: hc, hcInsecure: insecureClient(hc), il: il, clk: clk, breakers: map[string]breaker{}}
 }
 
 // insecureClient derives a copy of base whose transport skips TLS

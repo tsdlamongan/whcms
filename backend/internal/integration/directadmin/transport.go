@@ -44,7 +44,7 @@ func (c *Client) call(ctx context.Context, s ports.ServerConfig, method, command
 		})
 	}
 
-	if !c.breakerAllow() {
+	if !c.breakerAllow(s) {
 		err := apperr.New(apperr.CodeExternal, "directadmin: circuit open, failing fast")
 		logCall(0, false, nil, err.Message)
 		return nil, err
@@ -52,18 +52,18 @@ func (c *Client) call(ctx context.Context, s ports.ServerConfig, method, command
 
 	resp, body, err := c.do(ctx, s, method, endpoint, params) //nolint:bodyclose // do() drains and closes the body
 	if err != nil {
-		c.breakerFailure()
+		c.breakerFailure(s)
 		e := apperr.External(providerName, err)
 		logCall(0, false, nil, e.Error())
 		return nil, e
 	}
 	if resp.StatusCode >= 500 {
-		c.breakerFailure()
+		c.breakerFailure(s)
 		e := apperr.Newf(apperr.CodeExternal, "directadmin: server error: http %d", resp.StatusCode)
 		logCall(resp.StatusCode, false, truncated(body), e.Message)
 		return nil, e
 	}
-	c.breakerSuccess()
+	c.breakerSuccess(s)
 
 	vals, perr := parseBody(resp.Header.Get("Content-Type"), body)
 	if perr != nil {
@@ -97,8 +97,7 @@ func (c *Client) call(ctx context.Context, s ports.ServerConfig, method, command
 // response body is fully read (capped) and the connection closed before
 // returning.
 func (c *Client) do(ctx context.Context, s ports.ServerConfig, method, endpoint string, params url.Values) (*http.Response, []byte, error) {
-	scheme, port := schemeAndPort(s)
-	base := fmt.Sprintf("%s://%s:%d%s", scheme, s.Hostname, port, endpoint)
+	base := baseURL(s) + endpoint
 
 	attempts := 1
 	if method == http.MethodGet {
@@ -189,6 +188,11 @@ func schemeAndPort(s ports.ServerConfig) (string, int) {
 	return scheme, port
 }
 
+func baseURL(s ports.ServerConfig) string {
+	scheme, port := schemeAndPort(s)
+	return fmt.Sprintf("%s://%s:%d", scheme, s.Hostname, port)
+}
+
 // parseBody decodes a DirectAdmin response. Legacy URL-encoded is the primary
 // format; JSON is tolerated when the Content-Type says so.
 func parseBody(contentType string, body []byte) (url.Values, error) {
@@ -271,30 +275,31 @@ func mapAPIError(command, text, details string) *apperr.Error {
 	}
 }
 
-// Circuit-breaker-lite: consecutive transport failures open the circuit for
-// BreakerCooldown; any successfully received (parsed-or-not, non-5xx)
-// response closes it.
+// Circuit-breaker-lite, per server: consecutive transport failures open the
+// circuit for BreakerCooldown; any successfully received (parsed-or-not,
+// non-5xx) response closes it.
 
-func (c *Client) breakerAllow() bool {
+func (c *Client) breakerAllow(s ports.ServerConfig) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	return !c.clk.Now().Before(c.openUntil)
+	return !c.clk.Now().Before(c.breakers[baseURL(s)].openUntil)
 }
 
-func (c *Client) breakerFailure() {
+func (c *Client) breakerFailure(s ports.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.failures++
-	if c.failures >= c.cfg.BreakerThreshold {
-		c.openUntil = c.clk.Now().Add(c.cfg.BreakerCooldown)
+	b := c.breakers[baseURL(s)]
+	b.failures++
+	if b.failures >= c.cfg.BreakerThreshold {
+		b.openUntil = c.clk.Now().Add(c.cfg.BreakerCooldown)
 	}
+	c.breakers[baseURL(s)] = b
 }
 
-func (c *Client) breakerSuccess() {
+func (c *Client) breakerSuccess(s ports.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.failures = 0
-	c.openUntil = time.Time{}
+	delete(c.breakers, baseURL(s))
 }
 
 // Integration-log redaction (CONTRACTS.md §3)

@@ -28,8 +28,9 @@
 //     certificates) - wired to PANEL_TLS_INSECURE_SKIP_VERIFY.
 //   - Idempotent GETs retry up to 2 extra times on network errors / 5xx;
 //     mutating POSTs never auto-retry.
-//   - Circuit-breaker-lite: after BreakerThreshold consecutive transport
-//     failures the client fast-fails with EXTERNAL for BreakerCooldown.
+//   - Circuit-breaker-lite, per server: after BreakerThreshold consecutive
+//     transport failures, calls to that server fast-fail with EXTERNAL for
+//     BreakerCooldown.
 //   - Every HTTP attempt is recorded via ports.IntegrationLogger with
 //     sensitive keys redacted (password, passwd, token, signature,
 //     authorization, apikey/api_key, secret).
@@ -100,9 +101,13 @@ type Client struct {
 	log      ports.IntegrationLogger
 	clock    ports.Clock
 
-	mu          sync.Mutex
-	consecFails int
-	openUntil   time.Time
+	mu       sync.Mutex
+	breakers map[string]breaker // by base URL; only servers whose last call failed
+}
+
+type breaker struct {
+	fails     int // consecutive transport failures
+	openUntil time.Time
 }
 
 // New builds a Client. hc, log and clock may be nil (defaults are used).
@@ -131,6 +136,7 @@ func New(cfg Config, hc *http.Client, log ports.IntegrationLogger, clock ports.C
 		insecure: insecureClient(hc),
 		log:      log,
 		clock:    clock,
+		breakers: map[string]breaker{},
 	}
 }
 
@@ -283,7 +289,7 @@ func (c *Client) get(ctx context.Context, s ports.ServerConfig, fn string, param
 // call runs one WHM API function with up to `retries` extra attempts on
 // retryable (network / 5xx) failures.
 func (c *Client) call(ctx context.Context, s ports.ServerConfig, fn, method string, params url.Values, retries int) (*whmResponse, error) {
-	if err := c.breakerCheck(); err != nil {
+	if err := c.breakerCheck(s); err != nil {
 		return nil, err
 	}
 	endpoint := "/json-api/" + fn
@@ -340,7 +346,7 @@ func (c *Client) doOnce(ctx context.Context, s ports.ServerConfig, fn, method st
 	httpResp, err := c.httpClient(s).Do(req)
 	latency := c.clock.Now().Sub(start).Milliseconds()
 	if err != nil {
-		c.recordFailure()
+		c.recordFailure(s)
 		c.logCall(ctx, endpoint, method, 0, false, latency, reqLog, nil, err.Error())
 		return nil, true, apperr.External(providerName, err)
 	}
@@ -348,7 +354,7 @@ func (c *Client) doOnce(ctx context.Context, s ports.ServerConfig, fn, method st
 
 	raw, err := io.ReadAll(io.LimitReader(httpResp.Body, maxBodyBytes))
 	if err != nil {
-		c.recordFailure()
+		c.recordFailure(s)
 		c.logCall(ctx, endpoint, method, httpResp.StatusCode, false, latency, reqLog, nil, err.Error())
 		return nil, true, apperr.External(providerName, err)
 	}
@@ -357,7 +363,7 @@ func (c *Client) doOnce(ctx context.Context, s ports.ServerConfig, fn, method st
 	respLog := redactAny(rawToAny(raw))
 
 	if httpResp.StatusCode >= 500 {
-		c.recordFailure()
+		c.recordFailure(s)
 		errMsg := fmt.Sprintf("whm %s: http %d", fn, httpResp.StatusCode)
 		c.logCall(ctx, endpoint, method, httpResp.StatusCode, false, latency, reqLog, respLog, errMsg)
 		return nil, true, apperr.External(providerName, errors.New(errMsg))
@@ -365,7 +371,7 @@ func (c *Client) doOnce(ctx context.Context, s ports.ServerConfig, fn, method st
 
 	// The server answered conclusively - reset the breaker even when the
 	// answer is an HTTP or API-level error.
-	c.recordSuccess()
+	c.recordSuccess(s)
 
 	if httpResp.StatusCode < 200 || httpResp.StatusCode > 299 {
 		errMsg := fmt.Sprintf("whm %s: http %d", fn, httpResp.StatusCode)
@@ -419,28 +425,30 @@ func rawToAny(raw []byte) any {
 
 // Circuit-breaker-lite
 
-func (c *Client) breakerCheck() error {
+func (c *Client) breakerCheck(s ports.ServerConfig) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	if c.consecFails >= c.cfg.BreakerThreshold && c.clock.Now().Before(c.openUntil) {
+	if c.clock.Now().Before(c.breakers[baseURL(s)].openUntil) {
 		return apperr.New(apperr.CodeExternal, "cpanel: circuit open, failing fast")
 	}
 	return nil
 }
 
-func (c *Client) recordFailure() {
+func (c *Client) recordFailure(s ports.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.consecFails++
-	if c.consecFails >= c.cfg.BreakerThreshold {
-		c.openUntil = c.clock.Now().Add(c.cfg.BreakerCooldown)
+	b := c.breakers[baseURL(s)]
+	b.fails++
+	if b.fails >= c.cfg.BreakerThreshold {
+		b.openUntil = c.clock.Now().Add(c.cfg.BreakerCooldown)
 	}
+	c.breakers[baseURL(s)] = b
 }
 
-func (c *Client) recordSuccess() {
+func (c *Client) recordSuccess(s ports.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
-	c.consecFails = 0
+	delete(c.breakers, baseURL(s))
 }
 
 // Redaction (CONTRACTS.md section 3)
