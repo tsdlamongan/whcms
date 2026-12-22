@@ -679,12 +679,22 @@ func (s *Service) ProvisionUnsuspend(ctx context.Context, serviceID int64) error
 		}
 	}
 
-	svc.Status = domain.ServiceActive
-	svc.SuspendReason = ""
-	meta := metaMap(svc.PanelMeta)
-	delete(meta, metaSuspendedAt)
-	svc.PanelMeta = marshalMeta(meta)
-	if err := s.d.Services.Update(ctx, svc); err != nil {
+	// Write onto a freshly locked row: the renewal payment that queued this job
+	// may commit only now, and its new due date must survive.
+	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		fresh, err := s.d.Services.GetByIDForUpdate(txCtx, serviceID)
+		if err != nil {
+			return err
+		}
+		fresh.Status = domain.ServiceActive
+		fresh.SuspendReason = ""
+		meta := metaMap(fresh.PanelMeta)
+		delete(meta, metaSuspendedAt)
+		fresh.PanelMeta = marshalMeta(meta)
+		svc = fresh
+		return s.d.Services.Update(txCtx, fresh)
+	})
+	if err != nil {
 		return wrap(err)
 	}
 
@@ -821,7 +831,13 @@ func (s *Service) cleanupDynamicPackage(ctx context.Context, svc *domain.Service
 // package left behind with no remaining services is deleted (same rule as
 // terminate) so resizes don't strand near-duplicate spec packages.
 func (s *Service) ProvisionChangePackage(ctx context.Context, serviceID int64) error {
-	svc, err := s.d.Services.GetByID(ctx, serviceID)
+	// The row lock waits for the upgrade payment that queued this job to commit;
+	// a plain read could still see, and later write back, the old product.
+	var svc *domain.Service
+	err := s.d.Tx.WithinTx(ctx, func(txCtx context.Context) (err error) {
+		svc, err = s.d.Services.GetByIDForUpdate(txCtx, serviceID)
+		return err
+	})
 	if err != nil {
 		return wrap(err)
 	}

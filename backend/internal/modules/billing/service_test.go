@@ -143,7 +143,7 @@ type testEnv struct {
 }
 
 func newFixture() *testEnv {
-	return &testEnv{
+	e := &testEnv{
 		invoices: &fakeInvoiceStore{},
 		txRepo:   &mocks.MockTransactionRepo{},
 		clients: &mocks.MockClientRepo{
@@ -173,6 +173,11 @@ func newFixture() *testEnv {
 		enq:        &mocks.MockEnqueuer{},
 		audit:      &mocks.MockAuditLogger{},
 	}
+	// Delegates at call time, so a test that sets GetByIDFn covers both.
+	e.invoices.GetByIDForUpdateFn = func(ctx context.Context, id int64) (*domain.Invoice, error) {
+		return e.invoices.GetByID(ctx, id)
+	}
+	return e
 }
 
 func (e *testEnv) service() *Service {
@@ -1075,6 +1080,26 @@ func TestGenerateInvoicePDFProforma(t *testing.T) {
 	require.NoError(t, env.service().GenerateInvoicePDF(context.Background(), 1))
 	assert.Equal(t, "PROFORMA INV-202607-000001", gotData.InvoiceNumber)
 	assert.Equal(t, "invoices/INV-202607-000001.pdf", putKey, "object key keeps the real number")
+}
+
+func TestGenerateInvoicePDFWaitsForThePaymentToCommit(t *testing.T) {
+	env := newFixture()
+	env.settings = settingsWith(map[string]any{"billing.proforma_enabled": true})
+	env.invoices.GetByIDFn = func(_ context.Context, id int64) (*domain.Invoice, error) {
+		inv := paidInvoice(id)
+		inv.Status = domain.InvoiceUnpaid // what a plain read sees before the commit
+		return inv, nil
+	}
+	env.invoices.GetByIDForUpdateFn = func(_ context.Context, id int64) (*domain.Invoice, error) {
+		return paidInvoice(id), nil
+	}
+	var number string
+	env.pdf.InvoicePDFFn = func(_ context.Context, d ports.InvoicePDFData) ([]byte, error) {
+		number = d.InvoiceNumber
+		return []byte("x"), nil
+	}
+	require.NoError(t, env.service().GenerateInvoicePDF(context.Background(), 1))
+	assert.Equal(t, "INV-202607-000001", number, "paid -> no PROFORMA prefix")
 }
 
 // Client queries
