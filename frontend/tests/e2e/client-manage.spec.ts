@@ -331,7 +331,9 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		await page.getByTestId('service-change-password-submit').click();
 
 		// Success feedback: the toast fires and the modal closes.
-		await expect(page.getByText(/kata sandi|password/i).last()).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Service password changed successfully')).toBeVisible({
+			timeout: 15_000
+		});
 		await expect(page.getByTestId('service-change-password-form')).toBeHidden({ timeout: 15_000 });
 	});
 
@@ -349,7 +351,7 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		await page.getByTestId('ns-save').click();
 
 		// Success feedback (toast) after the SvelteKit form action round-trips.
-		await expect(page.getByText(/nameserver|disimpan|saved/i).last()).toBeVisible({
+		await expect(page.getByText('Nameservers saved successfully')).toBeVisible({
 			timeout: 15_000
 		});
 

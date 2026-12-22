@@ -633,45 +633,51 @@ func TestContextCancelledDuringRetryBackoff(t *testing.T) {
 
 // --- Circuit breaker -------------------------------------------------------------
 
-func TestCircuitBreakerOpensAndRecovers(t *testing.T) {
+func TestCircuitBreakerOpensAndRecoversPerServer(t *testing.T) {
 	now := time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC)
 	clk := &mocks.MockClock{NowFn: func() time.Time { return now }}
-	il := &mocks.MockIntegrationLogger{}
 
 	cfg := testConfig()
 	cfg.BreakerThreshold = 2
 	cfg.BreakerCooldown = time.Minute
-	c := New(cfg, &http.Client{Timeout: 5 * time.Second}, il, clk)
+	c := New(cfg, &http.Client{Timeout: 5 * time.Second}, &mocks.MockIntegrationLogger{}, clk)
+	ctx := context.Background()
 
-	// A server that always works, to prove fast-fail happens without a call.
-	var hits atomic.Int32
-	live := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		hits.Add(1)
+	var down atomic.Bool
+	var failingHits atomic.Int32
+	down.Store(true)
+	failing := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		failingHits.Add(1)
+		if down.Load() {
+			w.WriteHeader(http.StatusBadGateway)
+			return
+		}
 		_, _ = w.Write([]byte("error=0&text=Success&details=ok"))
 	}))
-	defer live.Close()
-	liveCfg := serverConfig(t, live)
+	defer failing.Close()
+	failingCfg := serverConfig(t, failing)
 
-	// A dead server for the two failures that trip the breaker.
-	dead := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {}))
-	deadCfg := serverConfig(t, dead)
-	dead.Close()
+	healthy := httptest.NewServer(legacyHandler(t, 200, "error=0&text=Success&details=ok", nil, nil))
+	defer healthy.Close()
+	healthyCfg := serverConfig(t, healthy)
 
-	requireAppErr(t, c.Unsuspend(context.Background(), deadCfg, "alice"), apperr.CodeExternal)
-	requireAppErr(t, c.Unsuspend(context.Background(), deadCfg, "alice"), apperr.CodeExternal)
+	// A healthy server's answers in between don't reset the failing one's count.
+	requireAppErr(t, c.Unsuspend(ctx, failingCfg, "alice"), apperr.CodeExternal)
+	require.NoError(t, c.Unsuspend(ctx, healthyCfg, "bob"))
+	requireAppErr(t, c.Unsuspend(ctx, failingCfg, "alice"), apperr.CodeExternal)
 
-	// Breaker now open: even the live server fast-fails without an HTTP call.
-	err := c.Unsuspend(context.Background(), liveCfg, "alice")
-	ae := requireAppErr(t, err, apperr.CodeExternal)
+	// Its circuit is open: no further HTTP call, while the healthy one still works.
+	ae := requireAppErr(t, c.Unsuspend(ctx, failingCfg, "alice"), apperr.CodeExternal)
 	assert.Contains(t, ae.Message, "circuit open")
-	assert.Equal(t, int32(0), hits.Load())
+	assert.Equal(t, int32(2), failingHits.Load())
+	require.NoError(t, c.Unsuspend(ctx, healthyCfg, "bob"))
 
 	// After the cooldown the call goes through and resets the breaker.
+	down.Store(false)
 	now = now.Add(61 * time.Second)
-	require.NoError(t, c.Unsuspend(context.Background(), liveCfg, "alice"))
-	assert.Equal(t, int32(1), hits.Load())
-	require.NoError(t, c.Unsuspend(context.Background(), liveCfg, "alice"))
-	assert.Equal(t, int32(2), hits.Load())
+	require.NoError(t, c.Unsuspend(ctx, failingCfg, "alice"))
+	require.NoError(t, c.Unsuspend(ctx, failingCfg, "alice"))
+	assert.Equal(t, int32(4), failingHits.Load())
 }
 
 func TestCircuitBreakerReTripsInHalfOpen(t *testing.T) {

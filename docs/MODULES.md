@@ -395,7 +395,8 @@ lock usage (fake Locker).
 ### Adapters `internal/integration/<name>` (packages duitku, manual, cpanel, directadmin, rdash)
 Implement ports interfaces exactly; constructor takes config struct + *http.Client + ports.IntegrationLogger +
 ports.Clock. Timeouts 30s, retry 2x on 5xx/network (idempotent GETs only — POSTs no auto-retry except explicitly
-safe), circuit-breaker-lite (consecutive-failure counter → EXTERNAL error fast-fail 60s). Redact per CONTRACTS §3.
+safe), circuit-breaker-lite (consecutive-failure counter → EXTERNAL error fast-fail 60s; cpanel/directadmin count per server,
+so one dead panel never blocks the others). Redact per CONTRACTS §3.
 - duitku: 3 endpoints + signature helpers (MD5 inquiry/callback/check, SHA256 getmethod, datetime format
   `2006-01-02 15:04:05`); amount decimals: none (int). Map statusCode/resultCode per PRD §8.1. Live merchant
   code/mode-or-overridden base URL/API key resolved fresh per call (no restart) — see resolveDuitkuCredentials in

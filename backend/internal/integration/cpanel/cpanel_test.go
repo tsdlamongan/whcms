@@ -902,6 +902,26 @@ func TestBreaker_OpensThenCoolsDown(t *testing.T) {
 	assert.Equal(t, 3, rec.count())
 }
 
+func TestBreaker_IsPerServer(t *testing.T) {
+	c, healthy, _, _ := newHarness(t, Config{BreakerThreshold: 2, BreakerCooldown: time.Minute},
+		func(w http.ResponseWriter, r *http.Request) { whmOK(w, "suspendacct", nil) })
+	rec := &recorder{next: func(w http.ResponseWriter, r *http.Request) { w.WriteHeader(http.StatusBadGateway) }}
+	ts := httptest.NewServer(rec)
+	t.Cleanup(ts.Close)
+	failing := serverConfigFor(t, ts.URL)
+	ctx := context.Background()
+
+	// A healthy server's answers in between don't reset the failing one's count.
+	require.Error(t, c.Suspend(ctx, failing, "alice", "r"))
+	require.NoError(t, c.Suspend(ctx, healthy, "bob", "r"))
+	require.Error(t, c.Suspend(ctx, failing, "alice", "r"))
+
+	// Its circuit is open: no further HTTP call, while the healthy one still works.
+	assert.Contains(t, asAppErr(t, c.Suspend(ctx, failing, "alice", "r")).Error(), "circuit open")
+	assert.Equal(t, 2, rec.count())
+	require.NoError(t, c.Suspend(ctx, healthy, "bob", "r"))
+}
+
 func TestBreaker_ResetOnSuccessAndAPIErrors(t *testing.T) {
 	var hits int
 	var mu sync.Mutex
