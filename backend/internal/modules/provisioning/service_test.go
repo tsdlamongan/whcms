@@ -2151,6 +2151,49 @@ func TestProvisionSuspendKeepsARenewalPaidDuringThePanelCall(t *testing.T) {
 	assert.NotContains(t, f.sent, "service_suspended")
 }
 
+func TestProvisionUnsuspendKeepsTheRenewalThatQueuedIt(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceSuspended) // next due 2026-07-16
+	f.withProduct(cpanelProduct())
+	f.withServer(cpanelServer())
+	f.cpanel.UnsuspendFn = func(ctx context.Context, _ ports.ServerConfig, _ string) error {
+		return f.svc.RenewService(ctx, 42) // the payment commits after the job's first read
+	}
+
+	require.NoError(t, f.svc.ProvisionUnsuspend(context.Background(), 42))
+	assert.Equal(t, domain.ServiceActive, f.service.Status)
+	require.NotNil(t, f.service.NextDueDate)
+	assert.Equal(t, date(2026, 8, 16), *f.service.NextDueDate, "the paid renewal survives")
+}
+
+func TestProvisionChangePackageWaitsForTheUpgradeToCommit(t *testing.T) {
+	f := newFixture()
+	f.withServer(cpanelServer())
+	f.products.GetByIDFn = func(_ context.Context, id int64) (*domain.Product, error) {
+		p := cpanelProduct()
+		p.ID = id
+		p.PackageName = map[int64]string{5: "basic", 6: "pro"}[id]
+		return p, nil
+	}
+	upgraded := baseService(domain.ServiceActive)
+	upgraded.ProductID = 6
+	f.store.GetByIDFn = func(context.Context, int64) (*domain.Service, error) {
+		return baseService(domain.ServiceActive), nil // what a plain read sees before the commit
+	}
+	f.store.GetByIDForUpdateFn = func(context.Context, int64) (*domain.Service, error) {
+		return upgraded, nil
+	}
+	var pkg string
+	f.cpanel.ChangePackageFn = func(_ context.Context, _ ports.ServerConfig, _, name string) error {
+		pkg = name
+		return nil
+	}
+
+	require.NoError(t, f.svc.ProvisionChangePackage(context.Background(), 42))
+	assert.Equal(t, "pro", pkg)
+	assert.EqualValues(t, 6, f.service.ProductID, "the paid upgrade survives")
+}
+
 // A renewal invoice paid while the cancellation runs stays paid.
 func TestCancelServiceLeavesAnInvoicePaidMeanwhile(t *testing.T) {
 	f := newFixture()

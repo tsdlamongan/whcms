@@ -927,7 +927,13 @@ func (s *Service) ApplyLateFees(ctx context.Context) (int, error) {
 // invoices/<number>.pdf and saves the object key. Unpaid invoices are titled
 // PROFORMA when billing.proforma_enabled (numbering unchanged).
 func (s *Service) GenerateInvoicePDF(ctx context.Context, invoiceID int64) error {
-	inv, err := s.d.Invoices.GetByID(ctx, invoiceID)
+	// The row lock waits for the payment that queued this job to commit, so the
+	// PDF never shows a paid invoice as unpaid.
+	var inv *domain.Invoice
+	err := s.d.Tx.WithinTx(ctx, func(txCtx context.Context) (err error) {
+		inv, err = s.d.Invoices.GetByIDForUpdate(txCtx, invoiceID)
+		return err
+	})
 	if err != nil {
 		return err
 	}
