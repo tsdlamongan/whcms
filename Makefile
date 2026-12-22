@@ -28,6 +28,9 @@ COVERAGE_MIN ?= 90
 # Optional Playwright filter: make e2e SPEC=admin-ops.spec.ts
 SPEC ?=
 
+# Optional slice of the suite, for running it on several machines: make e2e SHARD=1/3
+SHARD ?=
+
 GO_DIRS := backend/cmd backend/internal backend/pkg mockserver
 
 STACK    := bash "$(CURDIR)/scripts/stack.sh"
@@ -99,7 +102,7 @@ e2e: $(TEST_ENV) guard-e2e-imports | frontend/node_modules ## Run only the Playw
 	trap '$(STACK) down $(DEV_ENV) $(TEST_ENV)' EXIT; \
 	$(STACK) up testing $(TEST_ENV) $(DEV_ENV); \
 	cd frontend; \
-	$(RUN_TEST) env CI= npx playwright test $(SPEC)
+	$(RUN_TEST) env CI= npx playwright test $(SPEC) $(if $(SHARD),--shard=$(SHARD))
 
 help: ## List the available commands
 	@echo "WHCMS - make targets:"
