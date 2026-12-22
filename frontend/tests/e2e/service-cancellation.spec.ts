@@ -104,7 +104,9 @@ test.describe('service cancellation: client request + admin review', () => {
 		await expect(page.getByTestId('service-cancel-form')).toBeVisible();
 		await page.getByTestId('service-cancel-mode-end-of-term').check();
 		await page.getByTestId('service-cancel-submit').click();
-		await expect(page.getByText(/cancellation/i).last()).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Cancellation request submitted successfully')).toBeVisible({
+			timeout: 15_000
+		});
 
 		// end_of_term has no visible effect on the service itself until an
 		// admin accepts it - still shows Active, not some intermediate status.
@@ -159,7 +161,9 @@ test.describe('service cancellation: client request + admin review', () => {
 		await expect(page.getByTestId('service-cancel-form')).toBeVisible();
 		await page.getByTestId('service-cancel-mode-end-of-term').check();
 		await page.getByTestId('service-cancel-submit').click();
-		await expect(page.getByText(/cancellation/i).last()).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Cancellation request submitted successfully')).toBeVisible({
+			timeout: 15_000
+		});
 	});
 
 	test('admin rejects a pending request, leaving the service untouched', async ({
@@ -204,7 +208,9 @@ test.describe('service cancellation: client request + admin review', () => {
 		await expect(page.getByTestId('service-cancel-form')).toBeVisible();
 		await page.getByTestId('service-cancel-mode-immediate').check();
 		await page.getByTestId('service-cancel-submit').click();
-		await expect(page.getByText(/cancellation/i).last()).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Cancellation request submitted successfully')).toBeVisible({
+			timeout: 15_000
+		});
 	});
 
 	test('admin sees the immediate request auto-processed once the worker resolves it, with no pending actions', async ({
@@ -228,7 +234,10 @@ test.describe('service cancellation: client request + admin review', () => {
 					const rows = ((await res.json()).data ?? []) as Array<{ service_domain?: string }>;
 					return rows.some((r) => r.service_domain === immediateDomain);
 				},
-				{ timeout: 30_000, message: 'waiting for the immediate cancellation request to auto-resolve' }
+				{
+					timeout: 30_000,
+					message: 'waiting for the immediate cancellation request to auto-resolve'
+				}
 			)
 			.toBe(true);
 
