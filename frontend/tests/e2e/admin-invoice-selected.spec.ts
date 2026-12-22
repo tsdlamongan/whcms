@@ -62,7 +62,6 @@ test.describe('admin invoice selected items', () => {
 		const invoicesBefore = await countClientOwnInvoices(api, client.accessToken);
 
 		await page.goto(`/admin/clients/${clientId}?tab=services`);
-		await page.waitForLoadState('networkidle');
 
 		const checkbox = page.getByTestId(`service-select-${serviceId}`);
 		await expect(checkbox).toBeVisible({ timeout: 15_000 });

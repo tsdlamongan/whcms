@@ -208,7 +208,7 @@ Everything runs through the one root `Makefile` (`make help` lists the targets):
 | `make lint` | gofmt, `go vet`, golangci-lint, prettier and svelte-check (`.env.testing`). |
 | `make format` | Auto-format: gofmt (backend, mockserver) + prettier (frontend). |
 | `make test` | `lint`, then `cover`, then the Playwright e2e suite (`.env.testing`). |
-| `make e2e` | Only the Playwright suite, on a fresh mocked stack it starts and stops itself. Filter with `SPEC=<file>`. |
+| `make e2e` | Only the Playwright suite, on a fresh mocked stack it starts and stops itself. Filter with `SPEC=<file>`, or run a slice with `SHARD=1/3`. |
 | `make help` | List the commands. |
 
 `make test` / `make e2e` start their own stack on the ports the specs hardcode

@@ -20,7 +20,6 @@ import {
 /** Put the seeded hosting product in the cart via the real order UI. */
 async function addHostingToCart(page: Page): Promise<void> {
 	await page.goto('/order/product/e2e-shared-hosting');
-	await page.waitForLoadState('networkidle');
 	await page.getByTestId('product-cycle-monthly').check();
 	await page.getByTestId('domain-mode-own').check();
 	await page.getByTestId('domain-search-input').fill(`${uniqueDomainLabel()}.owned.e2e.test`);
@@ -95,7 +94,6 @@ test.describe('cart + domain management', () => {
 	test('apply and remove a coupon in the cart', async ({ page }) => {
 		// Put the seeded hosting product in the cart via the real order UI.
 		await page.goto('/order/product/e2e-shared-hosting');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('product-cycle-monthly').check();
 		await page.getByTestId('domain-mode-own').check();
 		await page.getByTestId('domain-search-input').fill(`${uniqueDomainLabel()}.owned.e2e.test`);
@@ -117,7 +115,6 @@ test.describe('cart + domain management', () => {
 
 	test('reveal the domain EPP code', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=epp`);
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('epp-reveal-button').locator('button').click();
 		// epp-code is an <input> populated with the revealed code from the registrar.
 		await expect(page.getByTestId('epp-code')).toBeVisible({ timeout: 10_000 });
@@ -126,7 +123,6 @@ test.describe('cart + domain management', () => {
 
 	test('toggle domain auto-renew', async ({ page }) => {
 		await page.goto(`/domains/${domainId}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-name')).toContainText(domainName);
 		const toggle = page.getByTestId('domain-autorenew-toggle');
 		await expect(toggle).toBeVisible();
@@ -144,12 +140,10 @@ test.describe('cart + domain management', () => {
 
 	test('domain contact and DNS tabs load', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=contact`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-tabs')).toBeVisible();
 		await expect(page.getByTestId('contact-load-error')).toHaveCount(0);
 
 		await page.goto(`/domains/${domainId}?tab=dns`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-tabs')).toBeVisible();
 		await expect(page.getByTestId('dns-load-error')).toHaveCount(0);
 		await expect(page.getByTestId('dns-addon-required')).toHaveCount(0);
@@ -172,7 +166,6 @@ test.describe('cart + domain management', () => {
 		expect(dom.dns_management_enabled).toBe(false);
 
 		await page.goto(`/domains/${dom.id}?tab=dns`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('dns-addon-required')).toBeVisible();
 		await expect(page.getByTestId('dns-load-error')).toHaveCount(0);
 
@@ -190,7 +183,6 @@ test.describe('cart + domain management', () => {
 		// instead of masking a real bug.
 		await expect(async () => {
 			await page.goto(`/domains/${dom.id}?tab=dns`);
-			await page.waitForLoadState('networkidle');
 			await expect(page.getByTestId('dns-addon-required')).toHaveCount(0, { timeout: 2_000 });
 			await expect(page.getByTestId('dns-load-error')).toHaveCount(0, { timeout: 2_000 });
 		}).toPass({ timeout: 20_000 });
@@ -202,7 +194,6 @@ test.describe('cart + domain management', () => {
 	// postal code are also newly mandatory (the registrar requires both).
 	test('updating the registrant contact saves through the registrar', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=contact`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('contact-form')).toBeVisible();
 
 		const updatedEmail = `contact-${Date.now()}@e2e.test`;
@@ -439,7 +430,6 @@ test.describe('checkout blocks domain purchases for an incomplete profile', () =
 
 		const domainName = `${uniqueDomainLabel()}.com`;
 		await page.goto(`/order/domain?q=${encodeURIComponent(domainName)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-result-${domainName}`)).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId(`domain-register-${domainName}`).click();
 		await expect(page.getByTestId(`domain-in-cart-${domainName}`)).toBeVisible({ timeout: 5_000 });
@@ -483,7 +473,6 @@ test.describe('checkout blocks domain purchases for an incomplete profile', () =
 
 		const domainName = `${uniqueDomainLabel()}.com`;
 		await page.goto(`/order/domain?q=${encodeURIComponent(domainName)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-result-${domainName}`)).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId(`domain-register-${domainName}`).click();
 		await expect(page.getByTestId(`domain-in-cart-${domainName}`)).toBeVisible({ timeout: 5_000 });

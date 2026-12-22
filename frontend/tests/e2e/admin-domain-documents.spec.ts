@@ -120,7 +120,6 @@ test.describe('admin: domain documents, verification and refund', () => {
 			await setSessionCookies(context, admin);
 			const detail = `/admin/domains/${domainId}`;
 			await page.goto(detail);
-			await page.waitForLoadState('networkidle');
 
 			await test.step('panel shows documents required, waiting, and the documented timeline', async () => {
 				await expect(page.getByTestId('admin-domain-verification')).toBeVisible({
@@ -243,7 +242,6 @@ test.describe('admin: domain documents, verification and refund', () => {
 
 			await setSessionCookies(context, admin);
 			await page.goto(`/admin/domains/${domainId}`);
-			await page.waitForLoadState('networkidle');
 			await syncViaUi(page);
 			await expect(page.getByTestId('domain-status')).toHaveText('rejected', { timeout: 15_000 });
 

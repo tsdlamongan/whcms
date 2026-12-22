@@ -134,7 +134,6 @@ test.describe('client domain documents & verification', () => {
 		await expect(page.getByTestId(`domain-docs-badge-${domainId}`)).toBeVisible();
 
 		await page.goto(`/domains/${domainId}`);
-		await page.waitForLoadState('networkidle');
 		const panel = page.getByTestId('domain-verification-panel');
 		await expect(panel).toBeVisible();
 		await expect(panel).toHaveAttribute('data-kind', 'documents');
@@ -202,7 +201,6 @@ test.describe('client domain documents & verification', () => {
 		// --- documents verified: unsuspended, nothing left to do --------------
 		await mockState(api, { domain: name, status: 1, verification_status: 3, status_reason: '' });
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		// the stored state is still "suspended" until the registrar sync runs
 		await expect(page.getByTestId('domain-suspended-alert')).toBeVisible();
 		await checkStatus(page);
@@ -239,7 +237,6 @@ test.describe('client domain documents & verification', () => {
 		expect(((await sync.json()).data as { status: string }).status).toBe('rejected');
 
 		await page.goto(`/domains/${domainId}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-status')).toContainText(/rejected/i);
 		await expect(page.getByTestId('domain-rejected-panel')).toBeVisible();
 		await expect(page.getByTestId('domain-rejected-reason')).toContainText(
@@ -282,7 +279,6 @@ test.describe('client domain documents & verification', () => {
 			is_refundable: true
 		});
 		await page.goto(`/domains/${domainId}`);
-		await page.waitForLoadState('networkidle');
 		await checkStatus(page);
 
 		await expect(page.getByTestId('domain-status')).toContainText(/rejected/i);
@@ -311,7 +307,6 @@ test.describe('client domain documents & verification', () => {
 		await setSessionCookies(context, client.accessToken, client.refreshToken);
 
 		await page.goto(`/domains/${domainId}`);
-		await page.waitForLoadState('networkidle');
 		const panel = page.getByTestId('domain-verification-panel');
 		await expect(panel).toBeVisible();
 		await expect(panel).toHaveAttribute('data-kind', 'email');
@@ -346,7 +341,6 @@ test.describe('client domain documents & verification', () => {
 		const docName = `${label}.co.id`;
 
 		await page.goto(`/order/domain?q=${encodeURIComponent(docName)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-result-${docName}`)).toBeVisible({ timeout: 20_000 });
 		await expect(page.getByTestId(`domain-docs-badge-${docName}`)).toBeVisible();
 

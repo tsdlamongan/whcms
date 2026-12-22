@@ -35,7 +35,6 @@ test.describe('public portal', () => {
 
 	test('knowledgebase search returns results', async ({ page }) => {
 		await page.goto('/knowledgebase');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('kb-search-input').fill('order');
 		await page.getByTestId('kb-search-input').press('Enter'); // GET form → /knowledgebase?search=order
 		await page.waitForURL(/knowledgebase\?search=order/);
@@ -51,7 +50,6 @@ test.describe('public portal', () => {
 
 	test('contact form submits and shows success', async ({ page }) => {
 		await page.goto('/contact');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('contact-form')).toBeVisible();
 
 		await page.locator('[name="name"]').fill('E2E Visitor');

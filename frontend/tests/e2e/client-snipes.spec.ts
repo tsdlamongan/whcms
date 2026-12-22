@@ -7,6 +7,7 @@ import {
 	authHeaders,
 	loginApi,
 	newApi,
+	ownClientIp,
 	payInvoiceViaMock,
 	registerLogin,
 	registerVerifyLogin,
@@ -14,7 +15,6 @@ import {
 	unique,
 	uniqueDomainLabel,
 	waitForMailMatch,
-	withAuthRateLimitRetry,
 	type Client
 } from './helpers';
 
@@ -66,6 +66,8 @@ test.describe('client domain snipes', () => {
 	let planStd: { id: number };
 	let planFree: { id: number };
 	let planOff: { id: number };
+	let overdueHunt: SnipeRow;
+	let unpaidHunt: SnipeRow;
 	const adminApi = (path: string) => `${API_BASE}/api/v1/admin${path}`;
 	const escaped = (s: string) => s.replace(/\./g, '\\.');
 	const domainName = (prefix: string) => `${unique(prefix)}.${tld}`.toLowerCase();
@@ -91,13 +93,13 @@ test.describe('client domain snipes', () => {
 	/**
 	 * POST /snipes as `who`; returns the raw response for status assertions.
 	 * Creating is rate limited per IP (10/min) and this spec makes more hunts
-	 * than that from one address, so a RATE_LIMITED reply is retried after the
-	 * window rather than treated as a failure.
+	 * than that, so each one comes from its own address.
 	 */
 	function postSnipe(who: Client, data: Record<string, unknown>) {
-		return withAuthRateLimitRetry(() =>
-			api.post(`${API_BASE}/api/v1/snipes`, { headers: authHeaders(who.accessToken), data })
-		);
+		return api.post(`${API_BASE}/api/v1/snipes`, {
+			headers: { ...authHeaders(who.accessToken), ...ownClientIp() },
+			data
+		});
 	}
 
 	async function startSnipe(
@@ -202,6 +204,21 @@ test.describe('client domain snipes', () => {
 		// Roomy cap so the tests do not trip over each other's open hunts; the
 		// cap test lowers it on purpose.
 		await putSettings({ 'snipe.enabled': true, 'snipe.max_active_per_client': 20, ...FAST });
+
+		// The worker sweeps unpaid hunts once a minute. Set that up here so the
+		// minute passes while the other tests run; the last test checks the result.
+		const takenHunt = async (prefix: string) => {
+			const domain = domainName(prefix);
+			await mockScript(domain, 1);
+			return startSnipe(client, domain);
+		};
+		unpaidHunt = await takenHunt('unpaid-due');
+		overdueHunt = await takenHunt('unpaid-overdue');
+		const patch = await api.patch(adminApi(`/invoices/${overdueHunt.invoice_id}`), {
+			headers: authHeaders(admin),
+			data: { due_date: new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10) }
+		});
+		expect(patch.ok(), `patch invoice: ${await patch.text()}`).toBeTruthy();
 	});
 
 	test.afterAll(async () => {
@@ -464,32 +481,6 @@ test.describe('client domain snipes', () => {
 		expect(paidBody.invoice?.status ?? paidBody.status).toBe('paid');
 	});
 
-	test('a hunt nobody paid for is cancelled, with its invoice, once the invoice is a day overdue', async () => {
-		test.setTimeout(180_000);
-		const domain = domainName('stale');
-		await mockScript(domain, 1);
-		const snipe = await startSnipe(client, domain);
-
-		// An unpaid invoice that is only due is still payable ...
-		await new Promise((r) => setTimeout(r, 2_000));
-		expect((await getSnipe(client, snipe.id)).status).toBe('pending_payment');
-
-		// ... a day past due it is not: the sweep (once a minute) releases the name.
-		const yesterday = new Date(Date.now() - 2 * 24 * 3600 * 1000).toISOString().slice(0, 10);
-		const patch = await api.patch(adminApi(`/invoices/${snipe.invoice_id}`), {
-			headers: authHeaders(admin),
-			data: { due_date: yesterday }
-		});
-		expect(patch.ok(), `patch invoice: ${await patch.text()}`).toBeTruthy();
-
-		await waitForStatus(client, snipe.id, 'cancelled', 150_000);
-		const inv = await api.get(`${API_BASE}/api/v1/invoices/${snipe.invoice_id}`, {
-			headers: authHeaders(client.accessToken)
-		});
-		const body = (await inv.json()).data as { invoice?: { status?: string }; status?: string };
-		expect(body.invoice?.status ?? body.status).toBe('cancelled');
-	});
-
 	test('guards: a registrable domain, duplicates, bad plans, unverified email, incomplete profile', async ({
 		page
 	}) => {
@@ -681,7 +672,6 @@ test.describe('client domain snipes', () => {
 		});
 
 		await page.goto('/snipes');
-		await page.waitForLoadState('networkidle');
 		const select = page.getByTestId('page-size-select');
 		await expect(select).toBeVisible();
 		await expect(select).toHaveValue('10');
@@ -726,5 +716,19 @@ test.describe('client domain snipes', () => {
 		await expect(page.locator('.ca-nav a[href="/snipes/new"]').first()).toBeAttached();
 		await page.goto('/snipes');
 		await expect(page.getByTestId('snipe-new-cta')).toBeVisible();
+	});
+
+	test('a hunt nobody paid for is cancelled, with its invoice, once the invoice is a day overdue', async () => {
+		test.setTimeout(180_000);
+
+		await waitForStatus(client, overdueHunt.id, 'cancelled', 150_000);
+		const inv = await api.get(`${API_BASE}/api/v1/invoices/${overdueHunt.invoice_id}`, {
+			headers: authHeaders(client.accessToken)
+		});
+		const body = (await inv.json()).data as { invoice?: { status?: string }; status?: string };
+		expect(body.invoice?.status ?? body.status).toBe('cancelled');
+
+		// The same sweep left the hunt whose invoice is not overdue payable.
+		expect((await getSnipe(client, unpaidHunt.id)).status).toBe('pending_payment');
 	});
 });

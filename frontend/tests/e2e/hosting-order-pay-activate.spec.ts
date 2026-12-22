@@ -40,11 +40,6 @@ test.describe('hosting order → pay → activate', () => {
 
 		// --- 1. Register a fresh client ------------------------------------------------
 		await page.goto('/register');
-		// SvelteKit hydration race: the SSR'd form fields are plain HTML until the
-		// client JS bundle finishes hydrating (which re-renders inputs from their
-		// $state initial values). Filling before that completes can get silently
-		// wiped by hydration. Wait for the network to go quiet first.
-		await page.waitForLoadState('networkidle');
 		await page.locator('#field-email').fill(email);
 		await page.locator('#field-password').fill(password);
 		await page.locator('#field-confirm_password').fill(password);
@@ -92,7 +87,6 @@ test.describe('hosting order → pay → activate', () => {
 		let loggedIn = false;
 		for (let attempt = 1; attempt <= 8 && !loggedIn; attempt++) {
 			await page.goto('/login');
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill(email);
 			await page.locator('input[name="password"]').fill(password);
 			await page.locator('button[type="submit"]').click();
@@ -106,7 +100,6 @@ test.describe('hosting order → pay → activate', () => {
 
 		// --- 4. Browse the seeded hosting product + add to cart -------------------------
 		await page.goto(`/order/product/${PRODUCT_SLUG}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('product-title')).toBeVisible();
 		await page.getByTestId('product-cycle-monthly').check();
 		// "own domain" mode: this product isn't a domain purchase (flow 3 covers

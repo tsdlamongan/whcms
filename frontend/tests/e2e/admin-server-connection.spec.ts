@@ -28,7 +28,6 @@ interface Envelope<T> {
 
 async function uiLogin(page: Page): Promise<void> {
 	await page.goto('/login');
-	await page.waitForLoadState('networkidle');
 	await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
 	await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
 	await page.locator('button[type="submit"]').click();
@@ -40,7 +39,6 @@ test.describe('admin server Test Connection + edit form', () => {
 		await uiLogin(page);
 
 		await page.goto('/admin/servers/new');
-		await page.waitForLoadState('networkidle');
 
 		await page.locator('[data-testid="server-field-name"]').fill('E2E Probe Target');
 		await page.locator('[data-testid="server-field-module"]').selectOption('cpanel');
@@ -71,7 +69,6 @@ test.describe('admin server Test Connection + edit form', () => {
 	test('Test Connection works with username + password (HTTP Basic auth)', async ({ page }) => {
 		await uiLogin(page);
 		await page.goto('/admin/servers/new');
-		await page.waitForLoadState('networkidle');
 
 		await page.locator('[data-testid="server-field-name"]').fill('E2E Basic Auth');
 		await page.locator('[data-testid="server-field-module"]').selectOption('cpanel');
@@ -109,7 +106,6 @@ test.describe('admin server Test Connection + edit form', () => {
 		try {
 			await uiLogin(page);
 			await page.goto('/admin/servers');
-			await page.waitForLoadState('networkidle');
 
 			// Servers table (server-side, per_page=10): never more than 10 rows,
 			// pager rendered. Exclude the group rows, whose testid also starts with
@@ -162,7 +158,6 @@ test.describe('admin server Test Connection + edit form', () => {
 
 		await uiLogin(page);
 		await page.goto(`/admin/servers/${id}`);
-		await page.waitForLoadState('networkidle');
 
 		// Loads populated (the bug: these were blank until a manual refresh).
 		await expect(page.locator('[data-testid="server-field-name"]')).toHaveValue(name);
@@ -206,7 +201,6 @@ test.describe('admin server Test Connection + edit form', () => {
 
 		await uiLogin(page);
 		await page.goto(`/admin/servers/${id}`);
-		await page.waitForLoadState('networkidle');
 
 		await expect(page.locator('[data-testid="server-field-package_prefix"]')).toHaveValue('');
 		await page.locator('[data-testid="server-field-package_prefix"]').fill('reseller_');
@@ -216,7 +210,6 @@ test.describe('admin server Test Connection + edit form', () => {
 		]);
 
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.locator('[data-testid="server-field-package_prefix"]')).toHaveValue(
 			'reseller_'
 		);
@@ -232,7 +225,6 @@ test.describe('admin server Test Connection + edit form', () => {
 			page.locator('[data-testid="server-save-button"] button').click()
 		]);
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.locator('[data-testid="server-field-package_prefix"]')).toHaveValue('');
 
 		// Cleanup.

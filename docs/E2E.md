@@ -23,6 +23,23 @@ whether the suite passed or not. Logs stay in `.stack/*.log`. `make e2e SPEC=adm
 The specs hardcode these ports, so `make e2e` kills whatever is listening on 8080/5173/9090 first — including a
 dev server from `make up`.
 
+### Keeping the suite fast
+
+- **One worker per stack.** Many specs change global settings (tax, captcha, email verification, snipe timings,
+  registrar balance), so two specs on one stack would see each other's changes. Parallelism comes from more stacks:
+  `make e2e SHARD=1/3` runs a third of the suite, and CI runs the three shards on three machines. The job named
+  `E2E (Playwright against the full stack)` only collects their results; branch protection requires that exact name.
+- **Every API context is its own client.** The API rate-limits per IP (`/auth/*` 30/min), so `newApi()` and the
+  `request` fixture send their own `X-Forwarded-For`. Use those instead of `request.newContext()`, or the spec shares
+  the loopback bucket with every UI login and sleeps until the next minute.
+- **No `waitForLoadState('networkidle')` after `page.goto` / `page.reload`.** The `./fixtures` page already waits for
+  hydration there; `networkidle` adds at least 500 ms per call and proves nothing more. The exceptions are specs that
+  measure layout (web fonts swap in after `load`) and pages from `browser.newContext()`, which skip the fixture.
+- **CDN fonts and icons come from memory.** The fixture downloads each file once per run and replays it. Don't block the
+  CDNs instead: without Font Awesome the icon-only buttons have no size and Playwright can't click them.
+- **Waiting for a scheduled job?** Set its data up in `beforeAll` and assert in the last test, so the wait overlaps with
+  the other tests (see the overdue hunt in `client-snipes.spec.ts`).
+
 ## 2. Env for the E2E stack (must match mockserver's defaults exactly)
 
 The whole stack reads **`.env.testing`** at the repo root. It is created on first use from

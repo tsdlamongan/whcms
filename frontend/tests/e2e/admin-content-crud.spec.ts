@@ -36,7 +36,6 @@ test.describe('admin content CRUD', () => {
 
 		// --- create: default action redirects to the edit page ---------------
 		await page.goto('/admin/announcements/new');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('announcement-form').locator('[name="title"]').fill(title);
 		await page.getByTestId('announcement-form').locator('[name="body"]').fill('Body created by e2e.');
 		await clickBtn(page, 'announcement-form-submit');
@@ -65,7 +64,6 @@ test.describe('admin content CRUD', () => {
 		const title = unique('E2E Network');
 
 		await page.goto('/admin/network-status/new');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('network-form').locator('[name="title"]').fill(title);
 		await page.getByTestId('network-form').locator('[name="body"]').fill('Investigating an e2e incident.');
 		await clickBtn(page, 'network-form-submit');
@@ -91,7 +89,6 @@ test.describe('admin content CRUD', () => {
 		const title = unique('E2E KB Article');
 
 		await page.goto('/admin/knowledgebase/articles/new');
-		await page.waitForLoadState('networkidle');
 
 		const form = page.getByTestId('kb-article-form');
 		const category = form.locator('[name="category_id"]');
@@ -111,7 +108,6 @@ test.describe('admin content CRUD', () => {
 	test('registrar: test connection returns a result', async ({ page }) => {
 		test.setTimeout(45_000);
 		await page.goto('/admin/registrars');
-		await page.waitForLoadState('networkidle');
 
 		const testBtn = page.locator('[data-testid^="registrar-test-"]').first();
 		await expect(testBtn, 'at least one registrar module should be listed').toBeVisible({ timeout: 15_000 });
@@ -128,7 +124,6 @@ test.describe('admin content CRUD', () => {
 	test('registrar: reseller id + API key save encrypted, persist, and clear', async ({ page }) => {
 		test.setTimeout(45_000);
 		await page.goto('/admin/registrars');
-		await page.waitForLoadState('networkidle');
 
 		const configureBtn = page.locator('[data-testid^="registrar-configure-"]').first();
 		await expect(configureBtn, 'at least one registrar module should be listed').toBeVisible({ timeout: 15_000 });
@@ -162,7 +157,6 @@ test.describe('admin content CRUD', () => {
 		// (never round-tripped as plaintext) and the "Clear stored key" option
 		// is now offered.
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId(`registrar-configure-${id}`).click();
 		await expect(page.getByTestId(`registrar-reseller-id-${id}`)).toHaveValue(resellerID);
 		await expect(page.getByTestId(`registrar-api-key-${id}`)).toHaveValue('');
@@ -191,7 +185,6 @@ test.describe('admin content CRUD', () => {
 	test('registrar: custom endpoint overrides the live base URL with no restart', async ({ page }) => {
 		test.setTimeout(45_000);
 		await page.goto('/admin/registrars');
-		await page.waitForLoadState('networkidle');
 
 		const configureBtn = page.locator('[data-testid^="registrar-configure-"]').first();
 		await expect(configureBtn, 'at least one registrar module should be listed').toBeVisible({ timeout: 15_000 });
@@ -244,7 +237,6 @@ test.describe('admin content CRUD', () => {
 	test('gateways: Duitku API key saves encrypted, persists, and clears', async ({ page }) => {
 		test.setTimeout(45_000);
 		await page.goto('/admin/gateways');
-		await page.waitForLoadState('networkidle');
 
 		const apiKey = unique('duitku-key');
 		await page.getByTestId('gateway-api-key').locator('input[type="password"]').fill(apiKey);
@@ -259,7 +251,6 @@ test.describe('admin content CRUD', () => {
 		expect(saved.duitku.api_key_set).toBe(true);
 
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('gateway-api-key').locator('input[type="password"]')).toHaveValue('');
 		await expect(page.getByTestId('gateway-clear-api-key')).toBeVisible();
 
@@ -280,7 +271,6 @@ test.describe('admin content CRUD', () => {
 	}) => {
 		test.setTimeout(45_000);
 		await page.goto('/admin/gateways');
-		await page.waitForLoadState('networkidle');
 
 		// This env's live gateway calls must keep hitting the local mockserver
 		// for every other payment spec in this suite to keep working - set a
@@ -300,7 +290,6 @@ test.describe('admin content CRUD', () => {
 		expect(saved.duitku.base_url).toBe(override);
 
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('gateway-base-url').locator('input')).toHaveValue(override);
 
 		// Clear it back to blank so downstream specs keep hitting the mockserver.
@@ -318,7 +307,6 @@ test.describe('admin content CRUD', () => {
 	test('gateways: Manual bank-transfer accounts save, persist, and clear', async ({ page }) => {
 		test.setTimeout(45_000);
 		await page.goto('/admin/gateways');
-		await page.waitForLoadState('networkidle');
 
 		await page.getByTestId('gateway-manual-enabled').locator('input[type="checkbox"]').check();
 		await page
@@ -358,7 +346,6 @@ test.describe('admin content CRUD', () => {
 		expect(saved.manual.instructions).toBe('Include the invoice number in your transfer note.');
 
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('gateway-manual-bank-name-0')).toHaveValue('BCA');
 		await expect(page.getByTestId('gateway-manual-bank-name-1')).toHaveValue('Mandiri');
 		await expect(
