@@ -8,6 +8,7 @@ import (
 	"context"
 	"encoding/json"
 	"testing"
+	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
@@ -244,22 +245,24 @@ func TestRenewDomainJobBranches(t *testing.T) {
 	t.Run("not found", func(t *testing.T) {
 		d := newFixture()
 		stubGet(d, nil)
-		assertCode(t, d.svc().RenewDomainJob(context.Background(), 10), apperr.CodeNotFound)
+		assertCode(t, d.svc().RenewDomainJob(context.Background(), 10, false), apperr.CodeNotFound)
 	})
 
 	t.Run("update failure", func(t *testing.T) {
 		d := newFixture()
 		stubGet(d, testDomain(nil))
+		stubRegistrarExpiry(d, time.Time{})
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
 			return &ports.DomainResult{ExpiryDate: fixedNow.AddDate(1, 0, 0)}, nil
 		}
 		d.domains.UpdateFn = func(ctx context.Context, dm *domain.Domain) error { return errBoom }
-		assert.Error(t, d.svc().RenewDomainJob(context.Background(), 10))
+		assert.Error(t, d.svc().RenewDomainJob(context.Background(), 10, false))
 	})
 
 	t.Run("notification skipped when client lookup fails", func(t *testing.T) {
 		d := newFixture()
 		stubGet(d, testDomain(nil))
+		stubRegistrarExpiry(d, time.Time{})
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
 			return &ports.DomainResult{ExpiryDate: fixedNow.AddDate(1, 0, 0)}, nil
 		}
@@ -271,7 +274,7 @@ func TestRenewDomainJobBranches(t *testing.T) {
 			sent = true
 			return nil
 		}
-		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10))
+		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10, false))
 		assert.False(t, sent)
 	})
 
@@ -283,6 +286,7 @@ func TestRenewDomainJobBranches(t *testing.T) {
 			x.ExpiryDate = &past
 		}))
 		stubClientUser(d)
+		stubRegistrarExpiry(d, time.Time{})
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
 			return &ports.DomainResult{}, nil
 		}
@@ -292,7 +296,7 @@ func TestRenewDomainJobBranches(t *testing.T) {
 			stored = &cp
 			return nil
 		}
-		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10))
+		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10, false))
 		assert.Equal(t, fixedNow.AddDate(1, 0, 0), *stored.ExpiryDate)
 		assert.Equal(t, domain.DomainActive, stored.Status)
 	})
