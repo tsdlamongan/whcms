@@ -110,6 +110,9 @@ All notable changes to WHCMS are documented here. The format follows
   `make format` formats both sides.
 
 ### Fixed
+- Staff permissions: every module after the catalog also asked for the
+  `products` permission, so staff without it got 403 on orders, invoices,
+  servers, domains and tickets. Each permission now covers its own module only.
 - Security: the `/install` wizard needs a setup code that is printed in the API
   log. Before, anyone who reached a fresh instance first could create the admin
   account or point it at their own database.
