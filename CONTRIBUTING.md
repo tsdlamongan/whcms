@@ -46,8 +46,8 @@ remote. `make format` fixes what it can. Bypass a single push with
    `docs/CONTRACTS.md` §2. Don't invent new response shapes.
 6. **Migrations are forward-only.** Never edit an applied migration; add a
    new pair.
-7. Admin UI uses the HostPanel `hp-*` theme; client/public UI uses the
-   Twenty-One `.ca` theme, with strings through the `t()` i18n helper.
+7. Admin UI uses the HostPanel `hp-*` theme; client/public UI uses
+   `.ca` classes and `--ca-*` tokens ([`docs/DESIGN.md`](docs/DESIGN.md)), with strings through the `t()` i18n helper.
 
 ## Making a change
 

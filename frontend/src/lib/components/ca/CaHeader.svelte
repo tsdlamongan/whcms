@@ -5,7 +5,7 @@
 	import { cart } from '$lib/stores/cart.svelte';
 
 	/**
-	 * Twenty-One header (DESIGN §4): brand + KB search (hidden < xl) + cart badge.
+	 * Client area header: brand + KB search (hidden < xl) + cart badge.
 	 * The optional href/testid props let host layouts preserve legacy testids
 	 * (`order-home-link` on /order, `nav-brand` in the client area) without
 	 * forking the component.

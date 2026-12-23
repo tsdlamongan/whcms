@@ -156,7 +156,7 @@
 		</div>
 	</div>
 
-	<!-- Big status banner: color matches the badge palette (docs/DESIGN.md §2). -->
+	<!-- Big status banner: color matches the badge palette. -->
 	<div class="hp-status-banner" style={`background:${bannerColor}`}>
 		<div class="hp-status-word" data-testid="invoice-status">
 			{(invoice.status ?? '').toUpperCase()}

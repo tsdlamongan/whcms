@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Twenty-One help/account tile (DESIGN §7c/§7d): FA icon + label, colored top border. */
+	/** Client area help/account tile: FA icon + label, colored top border. */
 	type Border = 'teal' | 'red' | 'yellow' | 'gray' | 'green' | 'dark';
 
 	interface Props {

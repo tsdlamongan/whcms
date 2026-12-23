@@ -1,7 +1,5 @@
 /**
- * HostPanel admin navigation model - ported from HostPanel.dc.html's buildNav /
- * buildSidebar, with the mockup's client-side `go(screen)` handlers replaced by
- * real SvelteKit admin routes. The top navbar is constant; the left sidebar is
+ * HostPanel admin navigation model. The top navbar is constant; the left sidebar is
  * contextual and derived from the current pathname (`sidebarKind`).
  */
 

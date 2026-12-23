@@ -4,7 +4,7 @@ Guidance for any developer or AI agent adding features to this repo. Read this
 first, then the authoritative docs it points to. **When this file and the code
 disagree, trust the code and fix this file.**
 
-WHCMS (Web Hosting Central Management System) is a **WHMCS-clone billing & automation platform** for hosting
+WHCMS (Web Hosting Central Management System) is a **WHMCS-style billing & automation platform** for hosting
 providers: client management, product catalog, orders, IDR invoicing, Duitku
 payments, automatic cPanel/DirectAdmin provisioning, RDash domain management,
 support tickets, and a WHMCS-style admin + client area. Go API + SvelteKit BFF.
@@ -64,7 +64,7 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
 | FE↔BE request/response shape reconciliation | — | [`docs/RECONCILE.md`](docs/RECONCILE.md) |
 | Product spec | — | [`docs/PRD.md`](docs/PRD.md) |
 | Admin UI theme (HostPanel) | `frontend/src/lib/styles/hostpanel.css`, `frontend/src/lib/components/hp/` | this file §4 |
-| Client/Public UI theme (Twenty-One) | `frontend/src/lib/styles/twentyone.css`, `frontend/src/lib/components/ca/` | this file §4 |
+| Client/Public UI theme | `frontend/src/lib/styles/client.css`, `frontend/src/lib/components/ca/` | this file §4 |
 | Client area themes (env `THEME`, build time) | `frontend/src/themes/<name>/` | [`docs/THEMES.md`](docs/THEMES.md) |
 
 ```
@@ -121,22 +121,22 @@ Key conventions (full list: CONTRACTS §3): `int64` IDs/money; `TIMESTAMPTZ`/UTC
 - **i18n**: `$lib/i18n`, `t('key')`, dictionaries `id`/`en` (default `id`). New client/public strings go through `t()`.
 - **Preserve `data-testid`s, form `action`s, and field `name`s** — the Playwright suite keys on them. If you must change one, update the spec in the same change and re-run `make e2e`.
 
-### Admin UI theme — HostPanel (WHMCS "blend")
+### Admin UI theme — HostPanel
 
-The `(admin)/admin/**` area uses a **dedicated WHMCS-blend theme called HostPanel**, separate from the Tailwind/Inter look of the client & public areas. (This supersedes the older admin-design note in CONTRACTS §13.)
+The `(admin)/admin/**` area uses its own theme called **HostPanel** ([`docs/DESIGN.md`](docs/DESIGN.md)), separate from the Tailwind/Inter look of the client & public areas. (This supersedes the older admin-design note in CONTRACTS §13.)
 
 - Theme CSS: `frontend/src/lib/styles/hostpanel.css` — **every rule is scoped under `.hp-admin`** (set on the admin layout root) so it never leaks into client/public. Palette: navy `#1A4D80` chrome, `#337AB7` primary; status green `#46A546` / yellow `#F89406` / red `#C43C35` / gray `#BFBFBF`.
 - Shell components: `frontend/src/lib/components/hp/` — `HpNavbar`, `HpSidebar`, `HpFooter`, `HpPanel`, `HpStatCard`, `HpModal`, and `nav.ts` (top-menu model + `sidebarKind(pathname)` contextual sidebar + `pageTitle(pathname)`).
 - Font Awesome 6 + Open Sans are loaded via CDN `<link>` in the admin `+layout.svelte` `<svelte:head>` (admin routes only).
-- When adding/rethemeing an admin page: use the `hp-*` classes (`hp-table`, `hp-panel`, `hp-btn`/`hp-btn-primary`, `hp-badge`, `hp-input`/`hp-select`, `hp-filter`, `hp-pager`, `hp-formrow`, `hp-tabs`…), keep the existing `+page.server.ts` load/actions and all testids, and use English labels to match the theme. Admin uses `.hp-*`; the client/public areas use the Twenty-One `.ca` theme below — don't cross the two.
+- When adding/rethemeing an admin page: use the `hp-*` classes (`hp-table`, `hp-panel`, `hp-btn`/`hp-btn-primary`, `hp-badge`, `hp-input`/`hp-select`, `hp-filter`, `hp-pager`, `hp-formrow`, `hp-tabs`…), keep the existing `+page.server.ts` load/actions and all testids, and use English labels to match the theme. Admin uses `.hp-*`; the client/public areas use the `.ca` theme below — don't cross the two.
 
-### Client/Public UI theme — Twenty-One (`.ca`)
+### Client/Public UI theme (`.ca`)
 
-The `(public)/**` and `(client)/**` areas use a **dedicated WHMCS "Twenty-One" theme** (per [`docs/DESIGN-FRONT.md`](docs/DESIGN-FRONT.md)). **This supersedes the earlier "client/public stay Tailwind" note** — that direction was deliberately changed to make the client area match real WHMCS.
+The `(public)/**` and `(client)/**` areas share one look, described in [`docs/DESIGN.md`](docs/DESIGN.md). It is the `default` theme; others live in `frontend/src/themes` ([`docs/THEMES.md`](docs/THEMES.md)).
 
-- Theme CSS: `frontend/src/lib/styles/twentyone.css` — **every rule is scoped under `.ca`** (set on the shell root) so it never leaks into admin. Palette: primary `#336699`, success `#218739`, body `#F1F1F1`, breadcrumb `#E9ECEF`, footer `#404040`/`#EEEEEE`, radius `3.5px`, container `1140px`, Open Sans 14px. Mobile-first (breakpoints 576/768/992/1200).
+- Theme CSS: `frontend/src/lib/styles/client.css` — **every rule is scoped under `.ca`** (set on the shell root) so it never leaks into admin. Palette: primary `#336699`, success `#218739`, body `#F1F1F1`, breadcrumb `#E9ECEF`, footer `#404040`/`#EEEEEE`, radius `3.5px`, container `1140px`, Open Sans 14px. Mobile-first (breakpoints 576/768/992/1200).
 - Shell components: `frontend/src/lib/components/ca/` — `CaShell`, `CaHeader` (logo + KB search + cart badge), `CaNav` (Store/Account dropdowns + "More" overflow + mobile drawer), `CaBreadcrumb`, `CaFooter` + `CaLanguageModal`, `CaPanel`, `CaProductCard`, `CaTile`, `CaStoreSidebar`, `CaOrderSummary`, `CaDomainHero`, `CaPrice`, and `nav.ts`. Open Sans + Font Awesome 6 load via CDN `<link>` in `CaShell` `<svelte:head>`.
-- **Never hardcode a colour in client/public code**: use a `--ca-*` token (list at the top of `twentyone.css`), or a theme cannot change it. `make lint` checks this. Tailwind greys, `bg-white` and `text-primary` already follow the tokens inside `.ca`.
+- **Never hardcode a colour in client/public code**: use a `--ca-*` token (list at the top of `client.css`), or a theme cannot change it. `make lint` checks this. Tailwind greys, `bg-white` and `text-primary` already follow the tokens inside `.ca`.
 - **Site name and logo** come from `appName()` (`$lib/appName`) and `page.data.brand`, loaded by the root layout from General Settings; never hardcode them.
 - **Reuse the shared contract-owning components** (`FormField`, `DataTable`, `StatusBadge`, `Modal`, `ConfirmDialog`, `Toast`, `MoneyText`, `DateText`) — they are re-tinted by scoped `--color-*`/font overrides inside `.ca`, NOT edited (admin depends on their untouched globals). Use `.ca-*` classes / `Ca*` components for chrome; `CaPrice` for new store/hero prices (`Rp… IDR`), `MoneyText` elsewhere.
 - **In-flight feedback is mandatory in `.ca` pages.** A button that triggers a request must disable itself and show `<span class="ca-spinner" aria-hidden="true"></span>` + `aria-busy` while it runs (`LoadingButton` does this for you but can't carry a `data-testid` — use the span inside a plain `.ca-btn` when a spec keys on the button). GET search/filter forms have no `use:enhance` state: derive it from `navigating` (`$app/state`), as `order/domain` and `CaDomainHero` do. `CaShell` also shows a top `.ca-navprogress` bar for any navigation slower than ~150ms.
@@ -167,7 +167,7 @@ The `(public)/**` and `(client)/**` areas use a **dedicated WHMCS "Twenty-One" t
 - [ ] Envelope, enums, error codes, and money/int64 rules honored; secrets from env only.
 - [ ] Migrations are forward-only and idempotent; `.env.example` (and `.env.testing.example` if the test stack needs it) updated if a var was added.
 - [ ] `data-testid`s / form actions preserved (or specs updated in the same change).
-- [ ] Admin pages use the HostPanel `hp-*` theme; client/public use the Twenty-One `.ca` theme (§4) + `t()` i18n.
+- [ ] Admin pages use the HostPanel `hp-*` theme; client/public use the `.ca` theme (§4) + `t()` i18n.
 - [ ] No `panic` in request path, no global state, `gofmt`/idiomatic Go, no leftover P0 TODOs.
 - [ ] Commits (when the user asks for one) use **Semantic / Conventional Commit** messages (§7).
 

@@ -2,7 +2,7 @@
 	import { i18n, LOCALES, t } from '$lib/i18n';
 
 	/**
-	 * Language/currency chooser (DESIGN §11). Deliberately self-contained (NOT the
+	 * Language/currency chooser. Deliberately self-contained (NOT the
 	 * shared Modal) so it never exposes another `role="dialog"` that Playwright's
 	 * getByRole('dialog') could collide with.
 	 */

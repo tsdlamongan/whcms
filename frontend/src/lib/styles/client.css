@@ -1,6 +1,5 @@
 /*
- * Twenty-One — WHMCS "Twenty-One" client/public theme (a Bootstrap-4 blend).
- * Ported from docs/DESIGN-FRONT.md. Every rule is scoped under `.ca` (set on the
+ * Client area look (docs/DESIGN.md). Every rule is scoped under `.ca` (set on the
  * shared CaShell root) so it never leaks into the admin area (which keeps the
  * HostPanel `.hp-admin` look) or the raw Tailwind/Inter defaults.
  *
@@ -1045,7 +1044,7 @@
 	text-align: center;
 }
 /* Domain-search hero — full-width WHITE band (only this section is white; the
-   rest of the portal sits on the gray body, matching WHMCS Twenty-One). */
+   rest of the portal sits on the gray body). */
 .ca-heroband {
 	background: var(--ca-surface);
 	width: 100vw;
@@ -1562,12 +1561,12 @@
 }
 
 /* ============================== structural nudges for reused shared cmpts */
-/* Give Tailwind's rounded utilities the Twenty-One radius inside the scope. */
+/* Give Tailwind's rounded utilities the theme's radius inside the scope. */
 .ca .rounded-md,
 .ca .rounded-lg {
 	border-radius: var(--ca-radius);
 }
-/* Light Twenty-One table header for the shared DataTable (NOT the bespoke blue
+/* Light table header for the shared DataTable (NOT the bespoke blue
    cart table, which overrides thead th above with higher specificity). */
 .ca thead {
 	background: var(--ca-surface-alt);

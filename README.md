@@ -13,7 +13,7 @@ tickets, and familiar admin + client areas.
 
 > Architecture contract: [`docs/CONTRACTS.md`](docs/CONTRACTS.md) · Product spec: [`docs/PRD.md`](docs/PRD.md) · Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
-| Public storefront (Twenty-One theme) | Admin area (HostPanel theme) |
+| Public storefront | Admin area |
 |---|---|
 | ![Public storefront](docs/screenshots/storefront.png) | ![Admin dashboard](docs/screenshots/admin-dashboard.png) |
 
@@ -79,7 +79,7 @@ Money is **IDR-only**, stored as `int64` whole rupiah.
 /deploy         Dockerfiles, docker-compose.yml (dev), docker-compose.prod.yml, env-examples/
 /docs           CONTRACTS.md (binding architecture contract), STACK.md, MODULES.md,
                 WIRING.md, FRONTEND.md, E2E.md, RECONCILE.md, PRD.md (product spec),
-                DESIGN.md + DESIGN-FRONT.md (WHMCS theme clone specs)
+                DESIGN.md (look of both areas), THEMES.md, PLUGINS.md
 ```
 
 ## Quickstart — local development

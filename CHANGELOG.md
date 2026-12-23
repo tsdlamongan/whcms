@@ -10,6 +10,8 @@ All notable changes to WHCMS are documented here. The format follows
 - The client area can be themed: a folder in `frontend/src/themes`, chosen with
   `THEME` when the frontend is built. A dark theme, `midnight`, ships next to the
   default. See `docs/THEMES.md`.
+- `docs/DESIGN.md` describes the project's own look and replaces the two specs
+  that were written to copy WHMCS. The client stylesheet is now `client.css`.
 - The client area header shows the company name and logo from **Setup → General
   Settings**. `PUBLIC_APP_NAME` still wins when it is set. The setting
   `company.logo_key`, which was never shown, became `company.logo_url`.

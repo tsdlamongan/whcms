@@ -3,7 +3,7 @@ import type { PageServerLoad } from './$types';
 import type { RawSettingsGroups } from '../+page.server';
 
 /**
- * System Settings landing page (docs/DESIGN.md §7): navigation cards plus a
+ * System Settings landing page: navigation cards plus a
  * "setup tasks" checklist.
  *
  * Every settings group already exists after the first migration (000002 seeds

@@ -177,7 +177,7 @@ services:
       context: ..
       dockerfile: deploy/Dockerfile.frontend
       args:
-        THEME: ${THEME:-twentyone}
+        THEME: ${THEME:-default}
     image: whcms/frontend:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging

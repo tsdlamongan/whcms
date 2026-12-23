@@ -153,7 +153,7 @@ snipes). testids: `snipes-table`, `row-snipe-<id>`, `snipe-row-status-<id>`, `sn
 `snipe-status`, `snipe-cancel-button`/`-confirm`, `snipe-events`, `snipe-paused`, `snipe-settings-*`. E2E:
 `tests/e2e/admin-snipes.spec.ts`.
 
-### FE-CLIENT-SNIPES — `(client)/snipes/**` (Twenty-One `.ca` theme, i18n `portal.snipe.*` in `messages/fe-client-snipes.ts`)
+### FE-CLIENT-SNIPES — `(client)/snipes/**` (`.ca` theme, i18n `portal.snipe.*` in `messages/fe-client-snipes.ts`)
 `/snipes`: DataTable (status filter, domain search, page-size selector) with an empty state inviting the first
 hunt. `/snipes/new`: domain, plan radios (only active plans), years, optional drop window (`datetime-local`,
 WIB), optional nameservers, and a LIVE price breakdown (debounced `POST /snipes/quote`, a BFF proxy endpoint so
@@ -190,13 +190,12 @@ Billing: tax enabled/rate/inclusive, due days, renewal lead, late fee, reminders
 suspend/terminate days; Mail: from name/email, driver info readonly; Tickets: allowed ext, max size) → GET/PUT
 /admin/settings.
 
-## 3. Client/Public theme — Twenty-One (`.ca`)
+## 3. Client/Public theme (`.ca`)
 
-The `(public)/**` and `(client)/**` areas render in a **WHMCS "Twenty-One" theme** (see `DESIGN-FRONT.md`),
-the client-side analogue of the admin HostPanel theme. This **supersedes** the earlier "client/public stay
-Tailwind" guidance (§0/§1) — it was deliberately changed to match real WHMCS.
+The `(public)/**` and `(client)/**` areas share one look ([`DESIGN.md`](DESIGN.md)), separate from the admin
+HostPanel theme. It replaces the earlier "client/public stay Tailwind" guidance (§0/§1).
 
-- **Theme CSS** `frontend/src/lib/styles/twentyone.css` — all rules scoped under `.ca` (tokens on that class;
+- **Theme CSS** `frontend/src/lib/styles/client.css` — all rules scoped under `.ca` (tokens on that class;
   primary `#336699`, success `#218739`, body `#F1F1F1`, radius `3.5px`, container `1140px`, Open Sans; mobile-first
   576/768/992/1200). It re-tints the reused shared components by overriding `--color-*`/`font-family` inside `.ca`
   only — **do not edit the shared components' internals** (admin relies on their untouched Tailwind globals).

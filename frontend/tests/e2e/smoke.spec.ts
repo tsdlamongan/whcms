@@ -3,7 +3,7 @@ import { expect, test } from './fixtures';
 test('root renders the public portal for anonymous visitors, login still reachable', async ({
 	page
 }) => {
-	// The root '/' now serves the Twenty-One public portal (no longer a redirect
+	// The root '/' now serves the public portal (no longer a redirect
 	// to /login) for anonymous visitors.
 	await page.goto('/');
 	await expect(page.getByTestId('portal-home')).toBeVisible();

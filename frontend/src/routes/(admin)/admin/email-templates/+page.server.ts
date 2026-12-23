@@ -17,7 +17,7 @@ export const load: PageServerLoad = async (event) => {
 	const q = event.url.searchParams;
 	const page = Math.max(1, Number(q.get('page')) || 1);
 	// No pager in the UI: this page renders every template key grouped by
-	// category (docs/DESIGN.md §8.5), so the fetch must cover the whole fixed set.
+	// category, so the fetch must cover the whole fixed set.
 	const perPage = Math.min(1000, Math.max(1, Number(q.get('per_page')) || 1000));
 	const search = (q.get('search') ?? '').trim();
 

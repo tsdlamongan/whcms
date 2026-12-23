@@ -3,7 +3,7 @@
 	import { t } from '$lib/i18n';
 
 	/**
-	 * Twenty-One domain search hero (DESIGN §7a / clientarea.web.id). Full-width
+	 * Client area domain search hero. Full-width
 	 * white band; a bordered box with a multi-line search textarea, Search (submits
 	 * GET /order/domain?q=…) + Transfer buttons bottom-right, and the TLD / length /
 	 * safe-search controls below. "View all pricing" sits right-aligned under the box.

@@ -1,7 +1,7 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
 
-	/** Twenty-One card/panel (DESIGN §8): `.ca-card` with an optional light header. */
+	/** Client area card/panel: `.ca-card` with an optional light header. */
 	interface Props {
 		/** Simple text header (ignored if the `header` snippet is provided). */
 		title?: string;

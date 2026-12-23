@@ -5,7 +5,7 @@
 > For the finest-grained contracts, the code itself is authoritative: `backend/internal/ports/ports.go`,
 > `backend/internal/domain/*.go`, `backend/migrations/*.sql`, and `docs/STACK.md` — read them from disk.
 
-Product: **WHCMS** — WHMCS-clone billing & automation platform for hosting providers (docs/PRD.md).
+Product: **WHCMS** — WHMCS-style billing & automation platform for hosting providers (docs/PRD.md).
 Working decisions (final, do not re-litigate): RustFS (S3) for ALL file storage; SvelteKit SSR (adapter-node);
 mock-first external integrations; **IDR-only** money as `int64` whole rupiah (currency column kept for future).
 
@@ -39,7 +39,7 @@ mock-first external integrations; **IDR-only** money as `int64` whole rupiah (cu
 /mockserver                 separate Go module "github.com/tsdlamongan/whcms/mockserver": mock Duitku/WHM/DA/RDash/mail-capture
 /deploy                     docker-compose.yml, docker-compose.prod.yml, Dockerfiles, env-examples
 /docs                       CONTRACTS.md (this), STACK.md, MODULES.md, WIRING.md, FRONTEND.md, E2E.md,
-                            RECONCILE.md, PRD.md, DESIGN.md, DESIGN-FRONT.md
+                            RECONCILE.md, PRD.md, DESIGN.md, THEMES.md, PLUGINS.md
 ```
 
 **Rule: feature work lives in its module's vertical slice.** Foundation-owned files (`ports.go`
@@ -258,7 +258,7 @@ developer's local manual-testing data. The test setup also has its own Redis DB 
 
 - BFF pattern: SvelteKit server (`hooks.server.ts` + `$lib/server/api.ts`) holds `access_token`/`refresh_token` in httpOnly cookies; every server `load`/action calls Go API with Bearer; auto-refresh on 401 once. `locals.user` populated from `/auth/me` (cached per request). Client-side fetches go through SvelteKit route handlers or server actions only — **no direct browser→Go calls except invoice status polling via `/api/proxy` route if needed**. Env: `API_URL` (server-side), `PUBLIC_APP_NAME`.
 - Routes: `(public)`: `/login /register /verify-email /forgot-password /reset-password /order` (product list→configure→cart→checkout), `/payments/return`. `(client)` guarded: `/dashboard /services /services/[id] /domains /domains/[id] /billing /billing/invoices/[id] /billing/deposit /support /support/[id] /support/new /account`. `(admin)` guarded role admin/staff under `/admin`: dashboard, clients(+detail tabs: summary/services/domains/invoices/tickets/notes), orders, invoices(+detail), services(+detail+actions), domains(+detail), tickets(+detail), products(+groups+options+coupons), servers(+groups), registrars, gateways, email-templates, settings(general/billing/mail/automation/tax), staff, reports(revenue/orders/services), logs(audit/email/integration).
-- Design: WHMCS-like — admin: dark sidebar `#141b2d`-ish + blue accent `#336699`/`#4a90d9`, topbar w/ global search; client: horizontal navbar, card grid. Status badges: green active/paid, yellow pending/unpaid, red overdue/suspended/terminated, gray cancelled. Components in `$lib/components`: `DataTable.svelte` (server pagination/sort/filter slots), `StatCard`, `StatusBadge`, `Modal`, `FormField`, `Tabs`, `Toast` (+store), `Sidebar`, `Topbar`, `Breadcrumb`, `EmptyState`, `ConfirmDialog`, `MoneyText` (IDR format `Rp1.234.567`), `DateText` (Asia/Jakarta). i18n: `$lib/i18n` dictionary `id`/`en`, default `id`, switcher in footer/topbar; `t('key')` store-based.
+- Design: [`DESIGN.md`](DESIGN.md).
 - All money display IDR via `Intl.NumberFormat('id-ID',{style:'currency',currency:'IDR',maximumFractionDigits:0})`.
 
 ## 14. Quality gates

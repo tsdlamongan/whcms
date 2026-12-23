@@ -55,7 +55,7 @@
 
 <script lang="ts">
 	/**
-	 * Cloudflare Turnstile widget (Twenty-One `.ca` theme). Renders the real
+	 * Cloudflare Turnstile widget (`.ca` theme). Renders the real
 	 * Cloudflare widget explicitly on mount, keeps the verification token in a
 	 * hidden input (`name`, default `captcha_token`) so it posts with the
 	 * enclosing form, and re-arms after a failed submit (tokens are single-use).

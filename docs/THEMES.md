@@ -14,7 +14,7 @@ docker build -f deploy/Dockerfile.frontend --build-arg THEME=midnight .
 
 For development, put `THEME=midnight` in `.env` and run `make up`. The build
 stops when the folder does not exist. Two themes ship with the project:
-`twentyone` (the default) and `midnight` (dark).
+`default` and `midnight` (dark).
 
 ## Colours, font and shape
 
@@ -38,7 +38,7 @@ export { default as Shell } from '$lib/components/ca/CaShell.svelte';
 ```
 
 Every token and its default is at the top of
-[`twentyone.css`](../frontend/src/lib/styles/twentyone.css). Set only the ones
+[`client.css`](../frontend/src/lib/styles/client.css). Set only the ones
 you change. Tables, forms, badges and dialogs follow the same tokens.
 
 Rules of your own go in the same file. Start each selector with `.ca`, or the
@@ -72,7 +72,7 @@ Keep these parts of the copy:
 
 - the props: `variant`, `user`, `breadcrumb`, `children` and `sidebar`;
 - `class="ca"` on the outer element, because the tokens live there;
-- the import of `twentyone.css`, unless you style every `.ca-*` class yourself;
+- the import of `client.css`, unless you style every `.ca-*` class yourself;
 - every `data-testid`, because the test suite finds elements by them.
 
 Pages themselves are shared by all themes. If a page needs markup that your

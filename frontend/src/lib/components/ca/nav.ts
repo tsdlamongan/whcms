@@ -1,5 +1,5 @@
 /**
- * Twenty-One (client/public) navigation model - the CaShell counterpart to
+ * Client area navigation model - the CaShell counterpart to
  * hp/nav.ts. Labels are stored as i18n keys (`portal.nav.*`) and resolved with
  * `t()` in the components so the menu re-renders on locale change.
  *
@@ -25,7 +25,7 @@ export interface CaNavItem extends CaNavLink {
 	overflow?: boolean;
 }
 
-/** Store dropdown (DESIGN §5). */
+/** Store dropdown. */
 export const storeMenu: CaNavLink[] = [
 	{ id: 'browse-all', labelKey: 'portal.nav.browseAll', href: '/order' },
 	{ id: 'register-domain', labelKey: 'portal.nav.registerDomain', href: '/order/domain' },
@@ -34,7 +34,7 @@ export const storeMenu: CaNavLink[] = [
 ];
 
 /**
- * Primary (left) nav. When logged in, "Home" resolves to /dashboard (DESIGN §5).
+ * Primary (left) nav. When logged in, "Home" resolves to /dashboard.
  */
 export function primaryNav(user?: SessionUser | null): CaNavItem[] {
 	return [

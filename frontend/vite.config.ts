@@ -5,7 +5,7 @@ import { existsSync } from 'node:fs';
 import { defineConfig } from 'vite';
 
 // Client area theme, a folder in src/themes (docs/THEMES.md).
-const theme = process.env.THEME || 'twentyone';
+const theme = process.env.THEME || 'default';
 if (!existsSync(new URL(`src/themes/${theme}/index.ts`, import.meta.url))) {
 	throw new Error(`THEME=${theme}: src/themes/${theme}/index.ts does not exist`);
 }

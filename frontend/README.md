@@ -4,7 +4,7 @@ SvelteKit 2 + Svelte 5 (runes) + TypeScript strict + Tailwind CSS v4 + `@sveltej
 The BFF per `docs/CONTRACTS.md §13`: the browser never calls the Go API
 directly — every `load`/form action talks to it server-side via `apiFetch`.
 All feature areas are implemented: public portal + store, client area
-(Twenty-One `.ca` theme), and admin area (HostPanel `hp-*` theme) — see
+(`.ca` theme), and admin area (HostPanel `hp-*` theme) — see
 `docs/FRONTEND.md` and `CLAUDE.md` §4.
 
 ## Layout
@@ -19,9 +19,9 @@ All feature areas are implemented: public portal + store, client area
 - `src/lib/components/` — WHMCS-like design system: `DataTable`, `StatCard`, `StatusBadge`, `Modal`,
   `ConfirmDialog`, `FormField`, `Tabs`, `Toast` (+ store in `src/lib/stores/toast.svelte.ts`),
   `Breadcrumb`, `EmptyState`, `MoneyText`, `DateText`, `Pagination`, `LoadingButton`, `Alert`;
-  theme shells in `hp/` (admin HostPanel) and `ca/` (client Twenty-One). All use Svelte 5 runes
+  theme shells in `hp/` (admin HostPanel) and `ca/` (client area). All use Svelte 5 runes
   (`$props()`, `$state`, `$derived`).
-- Route groups: `(public)` Twenty-One shell (`/login` works against the auth contract),
+- Route groups: `(public)` client area shell (`/login` works against the auth contract),
   `(client)` guarded by `locals.user`, `(admin)/admin` HostPanel shell guarded by role
   `admin|staff`. `/logout` clears the session.
 
@@ -32,7 +32,7 @@ passes the frontend only these variables — never the backend's secrets:
 
 - `API_URL` (server-side, default `http://localhost:8080`)
 - `PUBLIC_APP_NAME` (default: the company name from the admin settings)
-- `THEME` (build time, default `twentyone`; see [`docs/THEMES.md`](../docs/THEMES.md))
+- `THEME` (build time, default `default`; see [`docs/THEMES.md`](../docs/THEMES.md))
 
 (`.env.example` at the repo root lists them; `.env.testing` sets them for the e2e stack.)
 

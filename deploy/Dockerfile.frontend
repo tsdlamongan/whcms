@@ -16,7 +16,7 @@ RUN npm ci
 
 COPY frontend/ ./
 # Client area theme: a folder in frontend/src/themes (docs/THEMES.md).
-ARG THEME=twentyone
+ARG THEME=default
 RUN THEME="$THEME" npm run build
 
 # Drop devDependencies — only runtime deps ship in the final image.

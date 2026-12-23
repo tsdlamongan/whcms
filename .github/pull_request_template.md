@@ -15,7 +15,7 @@
 - [ ] Envelope / enums / error codes / `int64` money rules honored (`docs/CONTRACTS.md`)
 - [ ] Migrations are forward-only; `.env.example` updated if a variable was added
 - [ ] `data-testid`s, form `action`s, and field `name`s preserved (or specs updated here)
-- [ ] Admin UI uses `hp-*` (HostPanel); client/public uses `.ca` (Twenty-One) + `t()` i18n
+- [ ] Admin UI uses `hp-*` (HostPanel); client/public uses `.ca` + `t()` i18n
 - [ ] No secrets in code, config defaults, or logs
 
 ## Screenshots (UI changes)

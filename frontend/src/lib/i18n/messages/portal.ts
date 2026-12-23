@@ -1,5 +1,5 @@
 /**
- * PORTAL namespace - Twenty-One client/public shell + the portal pages built on
+ * PORTAL namespace - Client area client/public shell + the portal pages built on
  * it (header, primary nav, breadcrumb, footer, hero, store sidebar, tiles). This
  * is an ADDITIVE feature dictionary auto-merged by i18n.svelte.ts; it never edits
  * the shared id.ts / en.ts.

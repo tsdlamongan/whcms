@@ -1,10 +1,9 @@
 /*
- * HostPanel — WHMCS "blend"-theme admin skin.
- * Ported from the HostPanel.dc.html design (claude.ai/design). Every rule is
+ * HostPanel, the admin area look (docs/DESIGN.md). Every rule is
  * scoped under `.hp-admin` (set on the admin layout root) so it never leaks
- * into the client/public areas, which keep the Tailwind/Inter look.
+ * into the client area.
  *
- * Palette (docs/DESIGN.md §2): navy #1A4D80 chrome, #337AB7 primary, #F6F6F6 body,
+ * Palette: navy #1A4D80 chrome, #337AB7 primary, #F6F6F6 body,
  * #333 text, status green #46A546 / yellow #F89406 / red #C43C35 / gray #BFBFBF.
  */
 

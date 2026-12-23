@@ -22,7 +22,7 @@
 			: 'portal'
 	);
 
-	// Breadcrumb strip (WHMCS Twenty-One): "Portal Home" on the home page and
+	// Breadcrumb strip: "Portal Home" on the home page and
 	// "Portal Home / <Page>" on the other portal pages. Auth pages get none.
 	const SUB_CRUMB: Record<string, string> = {
 		'/announcements': 'portal.nav.announcements',

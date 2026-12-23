@@ -122,7 +122,7 @@ hooks: ## Install the repo git hooks (.githooks; pre-push runs `make lint`)
 # Fails if client area code hardcodes a colour, which no theme could change.
 guard-theme-colors:
 	@bad="$$({ grep -rnE --include='*.svelte' '[ :"(]#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})[;" ),]' 'frontend/src/routes/(client)' 'frontend/src/routes/(public)' frontend/src/lib/components/ca frontend/src/lib/components/*.svelte; \
-		grep -nE '#[0-9a-fA-F]{3,6}\b' frontend/src/lib/styles/twentyone.css | grep -vE '^[0-9]+:[[:space:]]+--ca-'; } || true)"; \
+		grep -nE '#[0-9a-fA-F]{3,6}\b' frontend/src/lib/styles/client.css | grep -vE '^[0-9]+:[[:space:]]+--ca-'; } || true)"; \
 	if [ -n "$$bad" ]; then echo "hardcoded colours, use a --ca-* token (docs/THEMES.md):"; echo "$$bad"; exit 1; fi
 
 # Fails if a Playwright spec bypasses tests/e2e/fixtures.ts.

@@ -13,7 +13,7 @@
 
 	let { data, form }: PageProps = $props();
 
-	// Password gate (docs/DESIGN.md §4 / §9). Real "sudo mode": the unlock form
+	// Password gate. Real "sudo mode": the unlock form
 	// posts the password to POST /auth/confirm-password (verified server-side,
 	// attempt-limited) and the loader/actions re-check the server-held
 	// confirmation window (15 min), so the list stays withheld until it is open.
