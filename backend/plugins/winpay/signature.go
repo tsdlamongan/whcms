@@ -10,10 +10,9 @@ import (
 	"encoding/base64"
 	"encoding/hex"
 	"encoding/json"
-	"encoding/pem"
 	"errors"
 	"math/big"
-	"strings"
+	"regexp"
 )
 
 // digest hashes METHOD:path:sha256(minified body):timestamp.
@@ -63,12 +62,12 @@ var sha256Prefix = []byte{
 	0x30, 0x31, 0x30, 0x0d, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x02, 0x01, 0x05, 0x00, 0x04, 0x20,
 }
 
-// der reads a PEM block, or the bare base64 that WinPay sends by email.
+var notKeyData = regexp.MustCompile(`-----[A-Z ]+-----|\\n|\s+`)
+
+// der reads a PEM key, also when an env file or a form flattened its line
+// breaks, or the bare base64 that WinPay sends by email.
 func der(key string) ([]byte, error) {
-	if block, _ := pem.Decode([]byte(key)); block != nil {
-		return block.Bytes, nil
-	}
-	return base64.StdEncoding.DecodeString(strings.Join(strings.Fields(key), ""))
+	return base64.StdEncoding.DecodeString(notKeyData.ReplaceAllString(key, ""))
 }
 
 func privateKey(s string) (*rsa.PrivateKey, error) {

@@ -225,7 +225,7 @@ func (g *gateway) CheckTransaction(ctx context.Context, tx plugin.TxRef) (*plugi
 			// feeAmount is what WinPay keeps from the merchant, not a fee the
 			// client paid on top, so it is not reported as Fee.
 			return paid(tx, out.Amount, out.Description)
-		case "01", "02", "03":
+		case "01", "02", "03", "07": // 07 "Not Found": nobody has paid this QRIS yet
 			return &plugin.TxStatus{StatusCode: plugin.TxStatusPending, StatusMessage: out.Description}, nil
 		case "04", "05", "06":
 			return &plugin.TxStatus{StatusCode: plugin.TxStatusCancelled, StatusMessage: out.Description}, nil

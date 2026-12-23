@@ -258,7 +258,7 @@ func (s *Server) handleWinpayQRISStatus(w http.ResponseWriter, body []byte) {
 		writeWinpay(w, "4005101", "Invalid field format", nil)
 		return
 	}
-	status, desc := "03", "Pending"
+	status, desc := "07", "Not Found" // what the real sandbox answers before a payment
 	if tx.Paid {
 		status, desc = "00", "Success"
 	}

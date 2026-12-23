@@ -206,7 +206,8 @@ func TestCheckTransaction(t *testing.T) {
 		{"qris paid", qris, qr("00"), plugin.TxStatusSuccess},
 		{"qris pending", qris, qr("03"), plugin.TxStatusPending},
 		{"qris cancelled", qris, qr("05"), plugin.TxStatusCancelled},
-		{"qris not found", qris, qr("07"), ""},
+		{"qris not paid yet", qris, qr("07"), plugin.TxStatusPending},
+		{"qris unknown", qris, qr("09"), ""},
 	} {
 		t.Run(tt.name, func(t *testing.T) {
 			gw, _, sent := winpayServer(t, http.StatusOK, tt.reply)
@@ -267,9 +268,12 @@ func TestKeyFormats(t *testing.T) {
 	pkcs8, err := x509.MarshalPKCS8PrivateKey(key)
 	require.NoError(t, err)
 	bare := base64.StdEncoding.EncodeToString(x509.MarshalPKCS1PrivateKey(key))
+	pkcs8PEM := string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8}))
 	for name, in := range map[string]string{
 		"pkcs1 base64 with line breaks": bare[:64] + "\r\n" + bare[64:] + "\n",
-		"pkcs8 pem":                     string(pem.EncodeToMemory(&pem.Block{Type: "PRIVATE KEY", Bytes: pkcs8})),
+		"pkcs8 pem":                     pkcs8PEM,
+		"pem with spaces for newlines":  strings.ReplaceAll(pkcs8PEM, "\n", " "),
+		"pem with escaped newlines":     strings.ReplaceAll(pkcs8PEM, "\n", `\n`),
 	} {
 		got, err := privateKey(in)
 		require.NoError(t, err, name)
