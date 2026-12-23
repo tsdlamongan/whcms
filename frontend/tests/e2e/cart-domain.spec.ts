@@ -138,6 +138,34 @@ test.describe('cart + domain management', () => {
 			.toBe(!wasAuto);
 	});
 
+	test('a paid renewal extends the domain by exactly one year', async ({ page }) => {
+		test.setTimeout(90_000);
+		const dates = async () => {
+			const res = await api.get(`${API_BASE}/api/v1/domains/${domainId}`, {
+				headers: authHeaders(client.accessToken)
+			});
+			const d = (await res.json()).data as { expiry_date: string; next_due_date: string };
+			return { expiry: d.expiry_date.slice(0, 10), due: d.next_due_date.slice(0, 10) };
+		};
+		const { expiry } = await dates();
+		const nextYear = `${Number(expiry.slice(0, 4)) + 1}${expiry.slice(4)}`;
+
+		await page.goto(`/domains/${domainId}`);
+		await page.getByTestId('domain-renew-button').locator('button').click();
+		await page.getByTestId('domain-renew-submit').locator('button').click();
+		await expect(page).toHaveURL(/\/invoices\/\d+/);
+		const invoiceId = Number(page.url().match(/\/invoices\/(\d+)/)![1]);
+		await payInvoiceViaMock(api, client.accessToken, invoiceId);
+		await expect.poll(dates, { timeout: 45_000 }).toEqual({ expiry: nextYear, due: nextYear });
+
+		// A sync copies the registrar's own date, so a second renewal would show up here.
+		const sync = await api.post(`${API_BASE}/api/v1/admin/domains/${domainId}/sync`, {
+			headers: authHeaders(await adminToken(api))
+		});
+		expect(sync.ok(), `sync domain: ${await sync.text()}`).toBeTruthy();
+		expect(await dates()).toEqual({ expiry: nextYear, due: nextYear });
+	});
+
 	test('domain contact and DNS tabs load', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=contact`);
 		await expect(page.getByTestId('domain-tabs')).toBeVisible();

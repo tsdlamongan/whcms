@@ -85,7 +85,7 @@ type ProvisioningJobs interface {
 type DomainJobs interface {
 	RegisterDomainJob(ctx context.Context, domainID int64) error
 	TransferDomainJob(ctx context.Context, domainID int64) error
-	RenewDomainJob(ctx context.Context, domainID int64) error
+	RenewDomainJob(ctx context.Context, domainID int64, paid bool) error
 	SyncDomainJob(ctx context.Context, domainID int64) error
 	SyncAllDomains(ctx context.Context) (int, error)
 	SyncAwaitingVerification(ctx context.Context) (int, error)

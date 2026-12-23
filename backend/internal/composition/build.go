@@ -41,6 +41,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/platform/config"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/crypto"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/db"
+	"github.com/tsdlamongan/whcms/backend/internal/platform/lock"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/mailer"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/pdf"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/presence"
@@ -442,6 +443,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Enqueuer:               enqueuer,
 		Invoices:               icFwd,
 		RenewalCheck:           billingRepo,
+		Locker:                 lock.New(rdb),
 		Payments:               domainsRepo,
 		Notifier:               notifyFwd,
 		Encryptor:              encryptor,

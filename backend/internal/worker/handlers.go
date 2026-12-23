@@ -247,7 +247,7 @@ func (h *handlers) domainRenew(ctx context.Context, t *asynq.Task) error {
 	if p.DomainID <= 0 {
 		return skipInvalidID(t, "domain_id", p.DomainID)
 	}
-	return h.d.Domains.RenewDomainJob(ctx, p.DomainID)
+	return h.d.Domains.RenewDomainJob(ctx, p.DomainID, p.Paid)
 }
 
 func (h *handlers) domainSync(ctx context.Context, t *asynq.Task) error {

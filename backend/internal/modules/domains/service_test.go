@@ -44,6 +44,7 @@ type deps struct {
 	encryptor            *mocks.MockEncryptor
 	audit                *mocks.MockAuditLogger
 	clock                *mocks.MockClock
+	locker               *mocks.MockLocker
 }
 
 func newFixture() *deps {
@@ -67,6 +68,7 @@ func newFixture() *deps {
 		encryptor:            &mocks.MockEncryptor{},
 		audit:                &mocks.MockAuditLogger{},
 		clock:                &mocks.MockClock{FixedTime: fixedNow},
+		locker:               &mocks.MockLocker{},
 	}
 }
 
@@ -86,6 +88,7 @@ func (d *deps) svc() *domains.Service {
 		Enqueuer:             d.enqueuer,
 		Invoices:             d.invoices,
 		RenewalCheck:         d.renewalCheck,
+		Locker:               d.locker,
 		Payments:             d.payments,
 		Notifier:             d.notifier,
 		Encryptor:            d.encryptor,
@@ -126,6 +129,13 @@ func stubGet(d *deps, dom *domain.Domain) {
 	}
 	d.domains.GetByIDFn = lookup
 	d.domains.GetByIDForUpdateFn = lookup
+}
+
+// stubRegistrarExpiry sets the expiry date the registrar reports for the domain.
+func stubRegistrarExpiry(d *deps, expiry time.Time) {
+	d.registrar.SyncDomainFn = func(context.Context, string) (*ports.DomainSyncInfo, error) {
+		return &ports.DomainSyncInfo{ExpiryDate: expiry}, nil
+	}
 }
 
 func stubClientUser(d *deps) {
@@ -675,6 +685,7 @@ func TestRenewDomainAfterPayment(t *testing.T) {
 		require.True(t, ok)
 		assert.EqualValues(t, 10, payload.DomainID)
 		assert.Equal(t, 2, payload.Years)
+		assert.True(t, payload.Paid)
 	})
 }
 
@@ -924,10 +935,11 @@ func TestRenewDomainJob(t *testing.T) {
 	t.Run("registrar failure propagates", func(t *testing.T) {
 		d := newFixture()
 		stubGet(d, testDomain(nil))
+		stubRegistrarExpiry(d, time.Date(2027, 7, 3, 0, 0, 0, 0, time.UTC))
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
 			return nil, apperr.External("rdash", errBoom)
 		}
-		err := d.svc().RenewDomainJob(context.Background(), 10)
+		err := d.svc().RenewDomainJob(context.Background(), 10, false)
 		assertCode(t, err, apperr.CodeExternal)
 	})
 
@@ -936,6 +948,7 @@ func TestRenewDomainJob(t *testing.T) {
 		stubGet(d, testDomain(nil))
 		stubClientUser(d)
 		newExpiry := time.Date(2028, 7, 3, 0, 0, 0, 0, time.UTC)
+		stubRegistrarExpiry(d, time.Date(2027, 7, 3, 0, 0, 0, 0, time.UTC))
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
 			assert.Equal(t, "example.com", name)
 			assert.Equal(t, 1, years)
@@ -952,7 +965,7 @@ func TestRenewDomainJob(t *testing.T) {
 			tpl = key
 			return nil
 		}
-		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10))
+		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10, false))
 		require.NotNil(t, stored)
 		assert.Equal(t, newExpiry, *stored.ExpiryDate)
 		assert.Equal(t, newExpiry, *stored.NextDueDate)
@@ -964,8 +977,9 @@ func TestRenewDomainJob(t *testing.T) {
 		d := newFixture()
 		stubGet(d, testDomain(func(x *domain.Domain) { x.Status = domain.DomainExpired }))
 		stubClientUser(d)
+		stubRegistrarExpiry(d, time.Date(2027, 7, 3, 0, 0, 0, 0, time.UTC))
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
-			return &ports.DomainResult{ExpiryDate: fixedNow.AddDate(1, 0, 0)}, nil
+			return &ports.DomainResult{ExpiryDate: time.Date(2028, 7, 3, 0, 0, 0, 0, time.UTC)}, nil
 		}
 		var stored *domain.Domain
 		d.domains.UpdateFn = func(ctx context.Context, dm *domain.Domain) error {
@@ -973,7 +987,7 @@ func TestRenewDomainJob(t *testing.T) {
 			stored = &cp
 			return nil
 		}
-		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10))
+		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10, false))
 		assert.Equal(t, domain.DomainActive, stored.Status)
 	})
 
@@ -982,6 +996,7 @@ func TestRenewDomainJob(t *testing.T) {
 		oldExpiry := time.Date(2027, 7, 3, 0, 0, 0, 0, time.UTC)
 		stubGet(d, testDomain(func(x *domain.Domain) { x.ExpiryDate = &oldExpiry }))
 		stubClientUser(d)
+		stubRegistrarExpiry(d, time.Date(2027, 7, 3, 0, 0, 0, 0, time.UTC))
 		d.registrar.RenewFn = func(ctx context.Context, name string, years int) (*ports.DomainResult, error) {
 			return &ports.DomainResult{}, nil
 		}
@@ -991,7 +1006,7 @@ func TestRenewDomainJob(t *testing.T) {
 			stored = &cp
 			return nil
 		}
-		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10))
+		require.NoError(t, d.svc().RenewDomainJob(context.Background(), 10, false))
 		assert.Equal(t, oldExpiry.AddDate(1, 0, 0), *stored.ExpiryDate)
 	})
 }
@@ -1076,6 +1091,7 @@ func TestSyncAllDomains(t *testing.T) {
 		}
 		return b, nil
 	}
+	d.domains.GetByIDForUpdateFn = d.domains.GetByIDFn
 	d.registrar.SyncDomainFn = func(ctx context.Context, name string) (*ports.DomainSyncInfo, error) {
 		if name == "a.com" {
 			return nil, apperr.External("rdash", errBoom) // one failure is skipped
@@ -1120,6 +1136,7 @@ func TestAdminForceRenew(t *testing.T) {
 	assert.Equal(t, jobs.TypeDomainRenew, d.enqueuer.Tasks[0].TaskType)
 	require.Len(t, d.audit.Entries, 1)
 	assert.Equal(t, "domain.force_renew", d.audit.Entries[0].Action)
+	assert.False(t, d.enqueuer.Tasks[0].Payload.(jobs.DomainRenewPayload).Paid)
 
 	t.Run("not found", func(t *testing.T) {
 		d := newFixture()

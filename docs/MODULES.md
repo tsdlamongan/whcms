@@ -54,7 +54,7 @@ payments:  ApplyPayment(ctx context.Context, invoiceID int64, tx ports.ApplyTx) 
 orders:    ActivateOrder(ctx context.Context, orderID int64) error                                     // billing.ProcessPaid
 provisioning: RenewService(ctx context.Context, serviceID int64) error                                 // billing.ProcessPaid
 provisioning: ApplyUpgrade(ctx context.Context, serviceID int64) error                                 // billing.ProcessPaid (service_upgrade items)
-domains:   RenewDomainAfterPayment(ctx context.Context, domainID int64) error                          // billing.ProcessPaid (enqueues domain:renew)
+domains:   RenewDomainAfterPayment(ctx context.Context, domainID int64) error                          // billing.ProcessPaid (advances next_due_date, enqueues domain:renew)
 notifications: SendTemplate(ctx context.Context, userID int64, key string, data map[string]any) error  // everyone (via ports.NotificationSender)
 notifications: AlertAdmin(ctx context.Context, subject, message string) error                          // provisioning/worker failures
 clients:   AddCredit(ctx context.Context, clientID int64, delta int64, reason string, relatedInvoiceID int64) error   // billing(deposit paid), payments(credit pay uses DeductCredit)
@@ -64,7 +64,7 @@ clients:   DeductCredit(ctx context.Context, clientID int64, amount int64, reaso
 billing:   GenerateRenewalInvoices(ctx) (int, error); MarkOverdue(ctx) (int, error); SendReminders(ctx) (int, error); ApplyLateFees(ctx) (int, error); GenerateInvoicePDF(ctx, invoiceID int64) error
 payments:  ReconcilePending(ctx) (int, error); ReconcileOne(ctx, transactionID int64) error
 provisioning: AutoSuspend(ctx) (int, error); AutoTerminate(ctx) (int, error); ProvisionCreate(ctx, serviceID int64) error; ProvisionSuspend(ctx, serviceID int64, reason string) error; ProvisionUnsuspend(ctx, serviceID int64) error; ProvisionTerminate(ctx, serviceID int64) error; ProvisionChangePackage(ctx, serviceID int64) error
-domains:   RegisterDomainJob(ctx, domainID int64) error; TransferDomainJob(ctx, domainID int64) error; RenewDomainJob(ctx, domainID int64) error; SyncDomainJob(ctx, domainID int64) error; SyncAllDomains(ctx) (int, error); SyncAwaitingVerification(ctx) (int, error)   // verification poller (CONTRACTS §16)
+domains:   RegisterDomainJob(ctx, domainID int64) error; TransferDomainJob(ctx, domainID int64) error; RenewDomainJob(ctx, domainID int64, paid bool) error; SyncDomainJob(ctx, domainID int64) error; SyncAllDomains(ctx) (int, error); SyncAwaitingVerification(ctx) (int, error)   // verification poller (CONTRACTS §16)
 notifications: DeliverEmail(ctx, emailLogID int64) error
 adminops:  Housekeep(ctx) (int, error)
 ```
@@ -274,9 +274,10 @@ password (optional) encrypted at rest. Audit "service.admin_create".
 FR-DOM-001..010. Owns domains+registrars repos. POST /domains/check (public, rate-limited 20/min/IP): syntax
 validate (idn ok), RegistrarModule.CheckAvailability. RegisterDomainJob: domains row pending → registrar.Register
 (contact from client profile, ns from input/default) → active + dates + notification domain_registered; failure
-retry/alert as provisioning. Transfer similar (epp from epp_code_enc). RenewDomainAfterPayment → enqueue
-domain:renew; RenewDomainJob: registrar.Renew(1y default per cycle) → expiry_date/next_due_date advance +
-notification. Client: list/detail, PATCH nameservers (validate 2-4 hosts) → registrar.UpdateNameservers + store,
+retry/alert as provisioning. Transfer similar (epp from epp_code_enc). RenewDomainAfterPayment → advance
+next_due_date one term + enqueue domain:renew, both in the payment tx; RenewDomainJob (single-flight per domain via
+Locker): registrar.Renew(1y default per cycle) ONLY while next_due_date is a term ahead of the registrar's own expiry
+(CONTRACTS §7) → expiry_date/next_due_date advance + notification. Client: list/detail, PATCH nameservers (validate 2-4 hosts) → registrar.UpdateNameservers + store,
 GET/PUT dns (records CRUD via registrar), GET epp (decrypt or registrar.GetEPPCode), POST renew → billing
 renewal invoice now (years=1), PATCH auto_renew + contact update. Admin: list/detail/sync (SyncDomainJob:
 registrar.SyncDomain → update status/expiry/ns), force-renew, registrar config endpoints (get/update rdash row
