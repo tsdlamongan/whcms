@@ -27,6 +27,7 @@ type PaymentInstruction struct {
 	PaymentURL      string              `json:"payment_url,omitempty"`
 	VANumber        string              `json:"va_number,omitempty"`
 	QRString        string              `json:"qr_string,omitempty"`
+	QRImageURL      string              `json:"qr_image_url,omitempty"`
 	BankAccounts    []ports.BankAccount `json:"bank_accounts,omitempty"`
 	Note            string              `json:"note,omitempty"`
 	// Amount is the TOTAL the customer must actually transfer via this

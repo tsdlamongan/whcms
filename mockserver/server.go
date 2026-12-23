@@ -52,6 +52,10 @@ type Server struct {
 	duitkuSeq     int64
 	duitkuTxs     map[string]*duitkuTx // by reference
 	duitkuByOrder map[string]*duitkuTx // by merchantOrderId (latest attempt wins)
+	// WinPay
+	winpayMerchant    *winpayMerchant
+	winpayTxs         map[string]*winpayTx // by trxId
+	winpayExternalIDs map[string]bool
 	// WHM / cPanel
 	whmAccounts map[string]*whmAccount
 	whmPackages map[string]*panelPackage
@@ -95,6 +99,15 @@ func NewServer(cfg Config) *Server {
 	mux.HandleFunc("GET /payment/{reference}", s.handleDuitkuPaymentPage)
 	mux.HandleFunc("POST /mock/duitku/pay/{reference}", s.handleDuitkuPay)
 	mux.HandleFunc("POST /mock/duitku/expire/{reference}", s.handleDuitkuExpire)
+
+	// WinPay SNAP
+	mux.HandleFunc("POST /v1.0/transfer-va/create-va", s.winpaySigned("27", s.handleWinpayCreateVA))
+	mux.HandleFunc("POST /v1.0/transfer-va/status", s.winpaySigned("26", s.handleWinpayVAStatus))
+	mux.HandleFunc("POST /v1.0/qr/qr-mpm-generate", s.winpaySigned("47", s.handleWinpayCreateQRIS))
+	mux.HandleFunc("POST /v1.0/qr/qr-mpm-query", s.winpaySigned("51", s.handleWinpayQRISStatus))
+	mux.HandleFunc("GET /scqr/get_image_qr", s.handleWinpayQRImage)
+	mux.HandleFunc("POST /mock/winpay/merchant", s.handleWinpayMerchant)
+	mux.HandleFunc("POST /mock/winpay/pay/{trxId}", s.handleWinpayPay)
 
 	// WHM API 1
 	mux.HandleFunc("/json-api/{fn}", s.handleWHM)
@@ -168,6 +181,9 @@ func (s *Server) resetState() {
 	s.duitkuSeq = 0
 	s.duitkuTxs = make(map[string]*duitkuTx)
 	s.duitkuByOrder = make(map[string]*duitkuTx)
+	s.winpayMerchant = nil
+	s.winpayTxs = make(map[string]*winpayTx)
+	s.winpayExternalIDs = make(map[string]bool)
 	s.whmAccounts = make(map[string]*whmAccount)
 	s.whmPackages = seedPackages()
 	s.daAccounts = make(map[string]*daAccount)

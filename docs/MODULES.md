@@ -152,12 +152,12 @@ refund (paid → refunded + tx refunded + audit + optional AddCredit refund-to-c
 ### M-PAYMENTS `internal/modules/payments`
 FR-PAY-001..011 + PRD §8.1 exactly. Owns transactions repo. GET /payments/methods?invoice_id → validate ownership
 + unpaid → aggregate GetPaymentMethods(remaining total) across the gateway registry (Deps.Gateways/GatewayOrder;
-cache 10m per amount bucket), each method tagged `gateway`. POST /invoices/:id/pay {method, gateway?}: unpaid/overdue only;
+cache 1m per amount), each method tagged `gateway`. POST /invoices/:id/pay {method, gateway?}: unpaid/overdue only;
 `gateway` picks the plugin, and without it the method decides: `"credit"` → PayWithCredit; `ManualMethodBankTransfer` ("bank_transfer") → the manual gateway;
 anything else → DefaultGateway (the first plugin) — merchantOrderID = fmt "%s-%02d" invoice_number attempt (attempt = count
 existing tx for invoice +1); CreateTransaction (details from client profile, callback URL APP_BASE_URL +
 /api/v1/webhooks/<gateway>, return URL FRONTEND_URL + /payments/return, expiry per method or default 1440); store tx
-pending (raw response, `Gateway` = the routed gateway code); return {payment_url, va_number, qr_string,
+pending (raw response, `Gateway` = the routed gateway code); return {payment_url, va_number, qr_string, qr_image_url,
 bank_accounts, note, reference, amount, expires_at} (bank_accounts/note: manual gateway only). method="credit" →
 PayWithCredit: tx: lock invoice, guard deposit-items, DeductCredit(total - credit_applied?) full remaining, then
 ApplyPayment(gateway credit). Webhook POST /webhooks/:gateway (public, rate-limited 120/min/IP, body

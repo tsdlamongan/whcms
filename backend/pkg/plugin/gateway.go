@@ -38,14 +38,15 @@ type BankAccount struct {
 	AccountHolder string `json:"account_holder"`
 }
 
-// CreateTxResult is the gateway response to CreateTransaction. Set a VANumber,
-// QRString or BankAccounts to show the payment on the invoice page; with only a
+// CreateTxResult is the gateway response to CreateTransaction. Set a VANumber, a
+// QR code or BankAccounts to show the payment on the invoice page; with only a
 // PaymentURL the client is redirected there.
 type CreateTxResult struct {
 	Reference    string
 	PaymentURL   string
 	VANumber     string
-	QRString     string
+	QRString     string // QRIS text; the page draws the code
+	QRImageURL   string // for a gateway that only has a picture of the code
 	Amount       int64
 	BankAccounts []BankAccount
 	Note         string

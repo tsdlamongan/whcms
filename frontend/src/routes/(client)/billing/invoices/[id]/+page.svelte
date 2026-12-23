@@ -47,20 +47,20 @@
 	// Rendered client-side (no network call) from the raw qrString a
 	// gateway returns for QRIS channels, so the customer can scan it directly instead
 	// of visiting a hosted page.
-	let qrImageUrl = $state('');
+	let drawnQr = $state('');
 	$effect(() => {
 		const qrString = payment?.qrString;
 		if (!qrString) {
-			qrImageUrl = '';
+			drawnQr = '';
 			return;
 		}
 		let cancelled = false;
 		QRCode.toDataURL(qrString, { margin: 1, width: 220 })
 			.then((url) => {
-				if (!cancelled) qrImageUrl = url;
+				if (!cancelled) drawnQr = url;
 			})
 			.catch(() => {
-				if (!cancelled) qrImageUrl = '';
+				if (!cancelled) drawnQr = '';
 			});
 		return () => {
 			cancelled = true;
@@ -498,13 +498,14 @@
 										{payment.note}
 									</div>
 								{/if}
-								{#if payment.qrString}
+								{#if payment.qrString || payment.qrImageUrl}
+									{@const qrImage = drawnQr || payment.qrImageUrl}
 									<div class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
 										<p class="mb-2 text-gray-500">{t('clientBilling.detail.qrString')}</p>
-										{#if qrImageUrl}
+										{#if qrImage}
 											<div class="flex justify-center">
 												<img
-													src={qrImageUrl}
+													src={qrImage}
 													alt={t('clientBilling.detail.qrString')}
 													width="220"
 													height="220"
@@ -512,30 +513,32 @@
 												/>
 											</div>
 										{/if}
-										<details class="mt-2">
-											<summary class="cursor-pointer text-xs text-gray-500">
-												{t('clientBilling.detail.qrStringRaw')}
-											</summary>
-											<div class="mt-1 flex items-start justify-between gap-2">
-												<code
-													class="max-h-24 overflow-y-auto text-xs break-all text-gray-800"
-													data-testid="payment-qr-string"
-												>
-													{payment.qrString}
-												</code>
-												<button
-													type="button"
-													class="ca-btn ca-btn-default shrink-0"
-													style="padding:4px 10px;font-size:12px"
-													data-testid="payment-copy-qr"
-													onclick={() => copyText(payment.qrString ?? '', 'qr')}
-												>
-													{copiedKey === 'qr'
-														? t('clientBilling.detail.copied')
-														: t('clientBilling.detail.copy')}
-												</button>
-											</div>
-										</details>
+										{#if payment.qrString}
+											<details class="mt-2">
+												<summary class="cursor-pointer text-xs text-gray-500">
+													{t('clientBilling.detail.qrStringRaw')}
+												</summary>
+												<div class="mt-1 flex items-start justify-between gap-2">
+													<code
+														class="max-h-24 overflow-y-auto text-xs break-all text-gray-800"
+														data-testid="payment-qr-string"
+													>
+														{payment.qrString}
+													</code>
+													<button
+														type="button"
+														class="ca-btn ca-btn-default shrink-0"
+														style="padding:4px 10px;font-size:12px"
+														data-testid="payment-copy-qr"
+														onclick={() => copyText(payment.qrString ?? '', 'qr')}
+													>
+														{copiedKey === 'qr'
+															? t('clientBilling.detail.copied')
+															: t('clientBilling.detail.copy')}
+													</button>
+												</div>
+											</details>
+										{/if}
 									</div>
 								{/if}
 								<dl class="space-y-1 text-sm text-gray-600">

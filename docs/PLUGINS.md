@@ -45,7 +45,7 @@ variable while the setting is empty.
 | Method | What it does |
 |---|---|
 | `GetPaymentMethods(ctx, amount)` | Lists the channels that accept this amount. Return none, without an error, while the plugin is not configured. |
-| `CreateTransaction(ctx, req)` | Opens a payment. Fill `VANumber`, `QRString` or `BankAccounts` to show it on the invoice page. With only a `PaymentURL`, the client is sent there. |
+| `CreateTransaction(ctx, req)` | Opens a payment. Fill `VANumber`, `QRString`, `QRImageURL` or `BankAccounts` to show it on the invoice page. With only a `PaymentURL`, the client is sent there. |
 | `CheckTransaction(ctx, tx)` | Asks the gateway for the current status. `tx.Created` is what `CreateTransaction` returned for this order. |
 | `ParseWebhook(ctx, r)` | Checks the signature and says which order the webhook is about. Return `plugin.ErrBadSignature` when the check fails. |
 

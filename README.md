@@ -7,7 +7,7 @@
 
 **WHCMS** (Web Hosting Central Management System) is an **open-source,
 WHMCS-style billing & automation platform** for hosting providers:
-client management, product catalog, orders, invoicing (IDR), Duitku payments,
+client management, product catalog, orders, invoicing (IDR), Duitku and WinPay payments,
 automatic cPanel/DirectAdmin provisioning, RDash domain management, support
 tickets, and familiar admin + client areas.
 
@@ -23,7 +23,7 @@ tickets, and familiar admin + client areas.
 - **Catalog** — product groups, per-cycle pricing with setup fees, configurable options with price deltas, panel resource specs, coupons, product duplication.
 - **Orders** — storefront cart for hosting + domains, coupon validation, fraud limits, `on_payment` / `on_order` / `manual` activation.
 - **Billing** — invoices with PDF and proforma mode, taxes, late fees, due reminders, prorated upgrades/downgrades, renewals, credit payments; IDR-only `int64` money.
-- **Payments** — gateways are plugins ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments) and manual bank transfer with admin confirmation.
+- **Payments** — gateways are plugins ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments), WinPay (QRIS and virtual accounts) and manual bank transfer with admin confirmation.
 - **Provisioning** — automatic cPanel/WHM and DirectAdmin accounts: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
 - **Domains** — search, register, transfer, and renew through the RDash registrar module; nameservers, EPP codes, registrant contacts, premium TLD pricing tiers.
 - **Support** — departments, tickets with S3-stored attachments, internal notes, email notifications, per-client email delivery history.
@@ -42,7 +42,7 @@ flowchart LR
     API --> S3[(RustFS / S3)]
     W["worker (asynq jobs + cron)"] --> PG
     W --> RD
-    API -.->|integrations| EXT["Duitku · WHM/cPanel · DirectAdmin · RDash · SMTP"]
+    API -.->|integrations| EXT["Duitku · WinPay · WHM/cPanel · DirectAdmin · RDash · SMTP"]
     W -.-> EXT
     MOCK["mockserver :9090 (dev/E2E)"] -. mocks .-> EXT
 ```
@@ -58,7 +58,7 @@ flowchart LR
 | Object storage | RustFS (S3-compatible) via minio-go — invoice PDFs, ticket attachments |
 | Frontend | SvelteKit 3 + Svelte 5 (runes), TypeScript, Tailwind CSS v4, adapter-node SSR |
 | Auth | JWT (HS256) access 15m + rotating opaque refresh tokens in Redis, Argon2id, TOTP 2FA |
-| Payments | Duitku (mock-first; real MD5 signature verification) |
+| Payments | Duitku, WinPay (plugins; signatures verified against the mockserver in tests) |
 | Provisioning | cPanel/WHM + DirectAdmin modules |
 | Domains | RDash registrar module |
 | Testing | testify (>90% coverage gate), httptest, Playwright E2E, full mockserver |
@@ -75,7 +75,7 @@ Money is **IDR-only**, stored as `int64` whole rupiah.
   /internal/...   domain, ports, services, repositories, integrations, transport, platform
   /migrations     golang-migrate SQL files
 /frontend       SvelteKit 3 app (client area + admin area, BFF pattern)
-/mockserver     Go module "github.com/tsdlamongan/whcms/mockserver" — mock Duitku/WHM/DirectAdmin/RDash + mail capture (:9090)
+/mockserver     Go module "github.com/tsdlamongan/whcms/mockserver" — mock Duitku/WinPay/WHM/DirectAdmin/RDash + mail capture (:9090)
 /deploy         Dockerfiles, docker-compose.yml (dev), docker-compose.prod.yml, env-examples/
 /docs           CONTRACTS.md (binding architecture contract), STACK.md, MODULES.md,
                 WIRING.md, FRONTEND.md, E2E.md, RECONCILE.md, PRD.md (product spec),
@@ -138,7 +138,7 @@ The seeded admin login of the **test** stack is **`admin@e2e.test` /
 To run the pieces by hand instead (config is read from the root `.env` via `ENV_FILE`):
 
 ```bash
-cd mockserver && go run .                        # optional: mocks of Duitku/WHM/DA/RDash + mail capture on :9090
+cd mockserver && go run .                        # optional: mocks of Duitku/WinPay/WHM/DA/RDash + mail capture on :9090
 cd backend && ENV_FILE=../.env go run ./cmd/api  # auto-migrates the DB
 cd backend && ENV_FILE=../.env go run ./cmd/worker
 cd frontend && npm install && npm run dev        # http://localhost:5173 (API_URL defaults to :8080)
@@ -266,8 +266,8 @@ Both platforms import the compose file directly (PRD §14.3):
    pushing a new image tag.
 
 Notes: whitelist the server's egress IP with RDash before go-live, and set the
-production callback URL in the Duitku dashboard to
-`{APP_BASE_URL}/api/v1/webhooks/duitku`.
+production callback URL at your payment gateway to
+`{APP_BASE_URL}/api/v1/webhooks/duitku` or `/winpay`.
 
 ## Contributing
 

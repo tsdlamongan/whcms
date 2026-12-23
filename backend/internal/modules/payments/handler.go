@@ -79,7 +79,7 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	admin.Post("/transactions/:id/confirm", h.mw.RequirePermission("payments"), h.ConfirmManualTransaction)
 }
 
-// Methods returns payable gateway methods for ?invoice_id= (cached 10m per
+// Methods returns payable gateway methods for ?invoice_id= (cached 1m per
 // amount). Clients see only their own invoices; admin/staff any.
 func (h *Handler) Methods(c fiber.Ctx) error {
 	invoiceID, err := strconv.ParseInt(c.Query("invoice_id"), 10, 64)

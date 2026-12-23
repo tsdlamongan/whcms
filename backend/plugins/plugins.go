@@ -5,11 +5,13 @@ package plugins
 import (
 	"github.com/tsdlamongan/whcms/backend/internal/integration/duitku"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/plugins/winpay"
 )
 
 // Gateways are the payment gateways, in the order clients see them.
 func Gateways() []plugin.GatewayPlugin {
 	return []plugin.GatewayPlugin{
 		duitku.Plugin(),
+		winpay.Plugin(),
 	}
 }

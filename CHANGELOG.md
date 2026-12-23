@@ -14,6 +14,11 @@ All notable changes to WHCMS are documented here. The format follows
 - **Breaking (API):** `GET /admin/gateways` returns a list of gateways with
   their fields, and `PUT /admin/gateways` became `PUT /admin/gateways/:id`.
   Saved Duitku settings and the webhook URL stay the same.
+- New gateway plugin: WinPay (SNAP API) with QRIS and virtual accounts. Set it
+  up on **Setup → Payment Gateways** and register
+  `{APP_BASE_URL}/api/v1/webhooks/winpay` as the callback URL at WinPay.
+- A payment that stays unpaid for a day after it expired is closed as `expired`.
+  A payment notification that arrives later still settles it.
 
 ### Added
 - Domain sniper (admin side): background hunts that keep trying to register a

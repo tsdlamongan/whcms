@@ -1335,6 +1335,37 @@ func TestReconcileOneStillPendingNoop(t *testing.T) {
 	assert.Zero(t, h.processPaid)
 }
 
+func TestReconcileClosesLongExpiredButStillAcceptsLatePayment(t *testing.T) {
+	h := newFixture(t, unpaidInvoice())
+	tr := h.addPendingTx("INV-202607-000001-01", 150000)
+	setExpiry := func(at time.Time) {
+		for i := range h.txs {
+			h.txs[i].ExpiresAt = &at
+		}
+	}
+	status := ports.TxStatusPending
+	h.gateway.CheckTransactionFn = func(context.Context, plugin.TxRef) (*ports.TxStatus, error) {
+		return &ports.TxStatus{StatusCode: status, Amount: 150000}, nil
+	}
+
+	setExpiry(h.svc.now().Add(-expiredGrace + time.Minute))
+	require.NoError(t, h.svc.ReconcileOne(context.Background(), tr.ID))
+	assert.Equal(t, domain.TxPending, h.tx(tr.ID).Status, "still inside the grace period")
+
+	setExpiry(h.svc.now().Add(-expiredGrace - time.Minute))
+	require.NoError(t, h.svc.ReconcileOne(context.Background(), tr.ID))
+	assert.Equal(t, domain.TxExpired, h.tx(tr.ID).Status)
+
+	status = ports.TxStatusSuccess
+	h.gateway.ParseWebhookFn = func(context.Context, *http.Request) (*plugin.WebhookEvent, error) {
+		return &plugin.WebhookEvent{MerchantOrderID: "INV-202607-000001-01"}, nil
+	}
+	_, err := h.svc.HandleCallback(context.Background(), "duitku", httptest.NewRequest(http.MethodPost, "/", nil))
+	require.NoError(t, err)
+	assert.Equal(t, domain.TxSuccess, h.tx(tr.ID).Status)
+	assert.Equal(t, domain.InvoicePaid, h.invoice.Status)
+}
+
 func TestReconcileOneNonPendingNoop(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	mo := "INV-202607-000001-01"

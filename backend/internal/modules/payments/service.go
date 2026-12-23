@@ -6,7 +6,7 @@
 //
 // Route table (mounted on the /api/v1 group by the composition root):
 //
-//	GET  /payments/methods?invoice_id=   payable methods for an invoice (cached 10m per amount)  [auth]
+//	GET  /payments/methods?invoice_id=   payable methods for an invoice (cached 1m per amount)  [auth]
 //	POST /invoices/:id/pay               {method} start a Duitku payment or pay with credit      [auth+client]
 //	POST /webhooks/duitku                Duitku callback (form-urlencoded, signature-verified)   [public]
 //	GET  /payments/return                ?merchantOrderId= redirect back to the frontend invoice [auth, rate-limited, own invoice only]
@@ -46,11 +46,14 @@ const (
 	// defaultExpiryMinutes is the payment expiry passed to the gateway when
 	// the method has no specific override (24h).
 	defaultExpiryMinutes = 1440
-	// methodsCacheTTL is how long payment-method lists are cached per amount.
-	methodsCacheTTL = 10 * time.Minute
+	// methodsCacheTTL is how long payment-method lists are cached per amount. Short,
+	// so a change on the admin gateways page reaches clients soon.
+	methodsCacheTTL = time.Minute
 	// reconcileMinAge is how old a pending transaction must be before the
 	// reconciliation cron re-checks it.
 	reconcileMinAge = 5 * time.Minute
+	// expiredGrace is how long after its expiry an unpaid transaction is still polled.
+	expiredGrace = 24 * time.Hour
 )
 
 // CreditLedger is the narrow consumer-side interface onto the clients module.
@@ -169,7 +172,7 @@ func invoicePayable(status domain.InvoiceStatus) bool {
 
 // GetPaymentMethods returns the payment channels available for the
 // invoice's remaining amount, aggregated across every registered gateway
-// (in Deps.GatewayOrder) and cached 10 minutes per amount. clientID 0 =
+// (in Deps.GatewayOrder) and cached 1 minute per amount. clientID 0 =
 // admin/staff. A failing gateway is left out so checkout still works with the
 // others; its error is returned only when no gateway has a method to offer.
 func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int64) ([]ports.PaymentMethod, error) {
@@ -380,6 +383,7 @@ func (s *Service) payWithGateway(ctx context.Context, actorUserID int64, inv *do
 		PaymentURL:      res.PaymentURL,
 		VANumber:        res.VANumber,
 		QRString:        res.QRString,
+		QRImageURL:      res.QRImageURL,
 		BankAccounts:    res.BankAccounts,
 		Note:            res.Note,
 		Amount:          grossAmount,
@@ -679,7 +683,13 @@ func (s *Service) confirm(ctx context.Context, gw ports.PaymentGateway, t *domai
 			PaidAt:           s.now(),
 		})
 	case ports.TxStatusPending:
-		return nil
+		if t.Status != domain.TxPending || t.ExpiresAt == nil || s.now().Before(t.ExpiresAt.Add(expiredGrace)) {
+			return nil
+		}
+		// Some gateways call an expired payment unpaid forever. A late webhook
+		// still settles the closed row.
+		t.Status = domain.TxExpired
+		return s.d.Transactions.Update(ctx, t)
 	case ports.TxStatusCancelled:
 		if t.Status != domain.TxPending {
 			return nil

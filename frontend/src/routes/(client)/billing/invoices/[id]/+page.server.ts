@@ -120,7 +120,7 @@ export const actions: Actions = {
 		// channels with none of the above (credit card, e-wallets, retail
 		// outlets, paylater) still fall back to the redirect.
 		const hasInstructions = Boolean(
-			payment.vaNumber || payment.qrString || payment.bankAccounts.length > 0
+			payment.vaNumber || payment.qrString || payment.qrImageUrl || payment.bankAccounts.length > 0
 		);
 		if (!hasInstructions && payment.paymentUrl) {
 			redirect(303, payment.paymentUrl, { external: true });
