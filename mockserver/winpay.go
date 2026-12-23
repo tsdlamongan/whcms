@@ -296,13 +296,16 @@ func (s *Server) handleWinpayPay(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]any{"callback_status": status, "callback_reply": reply})
 }
 
+// sendWinpayCallback appends a path to the registered URL and signs the result, like the real API.
 func (s *Server) sendWinpayCallback(m *winpayMerchant, tx winpayTx) (int, json.RawMessage, error) {
+	target := m.CallbackURL + "/v1.0/transfer-va/payment"
 	payload := map[string]any{
 		"virtualAccountNo": tx.VANumber, "trxId": tx.TrxID, "paymentRequestId": tx.ContractID,
 		"paidAmount":     winpayMoney{Value: tx.Amount, Currency: "IDR"},
 		"additionalInfo": map[string]string{"contractId": tx.ContractID, "channel": tx.Channel},
 	}
 	if tx.Channel == "QRIS" {
+		target = m.CallbackURL + "/v1.0/qr/qr-mpm-notify"
 		payload = map[string]any{
 			"originalReferenceNo": tx.ContractID, "originalPartnerReferenceNo": tx.TrxID, "latestTransactionStatus": "00",
 			"amount":         winpayMoney{Value: strings.TrimSuffix(tx.Amount, ".00"), Currency: "IDR"},
@@ -313,7 +316,7 @@ func (s *Server) sendWinpayCallback(m *winpayMerchant, tx winpayTx) (int, json.R
 	if err != nil {
 		return 0, nil, err
 	}
-	callback, err := url.Parse(m.CallbackURL)
+	callback, err := url.Parse(target)
 	if err != nil {
 		return 0, nil, err
 	}
@@ -322,7 +325,7 @@ func (s *Server) sendWinpayCallback(m *winpayMerchant, tx winpayTx) (int, json.R
 	if err != nil {
 		return 0, nil, err
 	}
-	req, err := http.NewRequest(http.MethodPost, m.CallbackURL, bytes.NewReader(body))
+	req, err := http.NewRequest(http.MethodPost, target, bytes.NewReader(body))
 	if err != nil {
 		return 0, nil, err
 	}

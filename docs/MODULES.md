@@ -160,7 +160,7 @@ existing tx for invoice +1); CreateTransaction (details from client profile, cal
 pending (raw response, `Gateway` = the routed gateway code); return {payment_url, va_number, qr_string, qr_image_url,
 bank_accounts, note, reference, amount, expires_at} (bank_accounts/note: manual gateway only). method="credit" →
 PayWithCredit: tx: lock invoice, guard deposit-items, DeductCredit(total - credit_applied?) full remaining, then
-ApplyPayment(gateway credit). Webhook POST /webhooks/:gateway (public, rate-limited 120/min/IP, body
+ApplyPayment(gateway credit). Webhook POST /webhooks/:gateway/* (public, rate-limited 120/min/IP, body
 capped 16KB before parsing → 413): ParseWebhook of that gateway → ErrBadSignature → 400 + integration log; find
 tx by merchantOrderId (unknown, or of another gateway → 404); CheckTransaction always decides, never the webhook
 itself: 00 → ApplyPayment; 01 → leave pending; 02 → mark failed. Always 200 + the gateway's reply ("OK" by

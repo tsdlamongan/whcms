@@ -283,6 +283,20 @@ func TestWebhookPassesRequestToTheGateway(t *testing.T) {
 	assert.JSONEq(t, `{"responseCode":"2002500"}`, rec.Body.String())
 }
 
+func TestWebhookKeepsAppendedPath(t *testing.T) {
+	var got string
+	svc := &fakeService{
+		HandleCallbackFn: func(ctx context.Context, gateway string, r *http.Request) (any, error) {
+			got = gateway + " " + r.URL.Path
+			return nil, nil
+		},
+	}
+	resp, err := newApp(svc, httpx.AuthIdentity{}).Test(httptest.NewRequest("POST", "/api/v1/webhooks/winpay/v1.0/qr/qr-mpm-notify", nil))
+	require.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.Equal(t, "winpay /api/v1/webhooks/winpay/v1.0/qr/qr-mpm-notify", got)
+}
+
 func TestWebhookBadSignature400(t *testing.T) {
 	svc := &fakeService{
 		HandleCallbackFn: func(ctx context.Context, gateway string, r *http.Request) (any, error) {

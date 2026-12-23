@@ -32,7 +32,7 @@ func TestWinpayVirtualAccountLifecycle(t *testing.T) {
 		body, _ := io.ReadAll(r.Body)
 		sig, _ := base64.StdEncoding.DecodeString(r.Header.Get("X-Signature"))
 		callbackOK = rsa.VerifyPKCS1v15(winpayKey, crypto.SHA256,
-			winpayDigest("POST", "/hook", body, r.Header.Get("X-Timestamp")), sig) == nil
+			winpayDigest("POST", "/hook/v1.0/transfer-va/payment", body, r.Header.Get("X-Timestamp")), sig) == nil
 		writeJSON(w, http.StatusOK, map[string]string{"responseCode": "2002500"})
 	}))
 	defer merchant.Close()

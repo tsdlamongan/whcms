@@ -269,7 +269,8 @@ func paid(tx plugin.TxRef, m money, message string) (*plugin.TxStatus, error) {
 	}, nil
 }
 
-// ParseWebhook handles the VA and QRIS payment notifications, which share one URL.
+// ParseWebhook handles the VA and QRIS payment notifications. WinPay appends
+// /v1.0/transfer-va/payment or /v1.0/qr/qr-mpm-notify to the registered URL.
 func (g *gateway) ParseWebhook(ctx context.Context, r *http.Request) (*plugin.WebhookEvent, error) {
 	v, err := g.config(ctx)
 	if err != nil {
@@ -283,12 +284,13 @@ func (g *gateway) ParseWebhook(ctx context.Context, r *http.Request) (*plugin.We
 	if err != nil {
 		return nil, err
 	}
-	// WinPay signs the path it was given, which a proxy may have changed.
+	// WinPay signs the public path, whose start a proxy may have changed.
 	callback, err := url.Parse(g.host.CallbackURL)
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	if !verify(key, http.MethodPost, callback.Path, body, r.Header.Get("X-Timestamp"), r.Header.Get("X-Signature")) {
+	_, appended, _ := strings.Cut(r.URL.Path, "/webhooks/"+id)
+	if !verify(key, http.MethodPost, callback.Path+appended, body, r.Header.Get("X-Timestamp"), r.Header.Get("X-Signature")) {
 		return nil, plugin.ErrBadSignature
 	}
 

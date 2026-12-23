@@ -89,10 +89,12 @@ func TestParseWebhookQRISAndRejections(t *testing.T) {
 	pub, err := x509.MarshalPKIXPublicKey(&key.PublicKey)
 	require.NoError(t, err)
 	gw, _ := newGateway(plugin.Values{"public_key": base64.StdEncoding.EncodeToString(pub)}, "https://billing.example/api/v1/webhooks/winpay")
+	received := "/api/v1/webhooks/winpay"
 	send := func(path, body string) (*plugin.WebhookEvent, error) {
 		sig, err := sign(key, http.MethodPost, path, []byte(body), docsTimestamp)
 		require.NoError(t, err)
 		r := docsWebhook(body)
+		r.URL.Path = received
 		r.Header.Set("X-Signature", sig)
 		return gw.ParseWebhook(context.Background(), r)
 	}
@@ -102,6 +104,14 @@ func TestParseWebhookQRISAndRejections(t *testing.T) {
 	assert.Equal(t, "INV-1-01", ev.MerchantOrderID)
 	assert.Equal(t, qris, ev.Method)
 	assert.Equal(t, map[string]string{"responseCode": "2005200", "responseMessage": "success"}, ev.Reply)
+
+	received = "/behind-a-proxy/webhooks/winpay/v1.0/transfer-va/payment"
+	ev, err = send("/api/v1/webhooks/winpay/v1.0/transfer-va/payment", `{"trxId":"INV-2-01","additionalInfo":{"channel":"BNI"}}`)
+	require.NoError(t, err, "WinPay signs the path it appended")
+	assert.Equal(t, "INV-2-01", ev.MerchantOrderID)
+	_, err = send("/api/v1/webhooks/winpay", `{"trxId":"INV-2-01"}`)
+	require.ErrorIs(t, err, plugin.ErrBadSignature, "signed without the appended path")
+	received = "/api/v1/webhooks/winpay"
 
 	_, err = send("/some/other/path", `{"trxId":"INV-1-01"}`)
 	require.ErrorIs(t, err, plugin.ErrBadSignature, "signed for another URL")

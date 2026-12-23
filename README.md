@@ -272,7 +272,8 @@ Both platforms import the compose file directly (PRD §14.3):
 
 Notes: whitelist the server's egress IP with RDash before go-live, and set the
 production callback URL at your payment gateway to
-`{APP_BASE_URL}/api/v1/webhooks/duitku` or `/winpay`.
+`{APP_BASE_URL}/api/v1/webhooks/duitku` or `/winpay` (WinPay appends its own
+path, such as `/v1.0/qr/qr-mpm-notify`; do not register that part).
 
 ## Contributing
 

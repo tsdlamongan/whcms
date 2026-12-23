@@ -68,7 +68,8 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	// so it's rate-limited (per source IP, same mechanism as every other
 	// public endpoint below/in auth) to blunt scripted signature-guessing -
 	// generous enough to never throttle a gateway's own retries.
-	r.Post("/webhooks/:gateway", h.mw.RateLimit("webhooks", 120, time.Minute), h.Webhook)
+	// The wildcard also matches nothing; WinPay appends its own path to the URL.
+	r.Post("/webhooks/:gateway/*", h.mw.RateLimit("webhooks", 120, time.Minute), h.Webhook)
 	// Requires auth: merchantOrderId is sequential/guessable, so callers must
 	// be identified and are only shown invoices they own (staff/admin see
 	// any, like Methods below) - see Return's doc comment.

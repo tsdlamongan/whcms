@@ -75,8 +75,8 @@ func Gateways() []plugin.GatewayPlugin {
 
 The order in this list is the order clients see. No migration, route, admin page
 or frontend change is needed. Webhooks arrive at
-`{APP_BASE_URL}/api/v1/webhooks/acmepay`; read the URL from
-`Host.CallbackURL`.
+`{APP_BASE_URL}/api/v1/webhooks/acmepay`, or any path below it if the gateway
+appends one; read the URL from `Host.CallbackURL`.
 
 ### 4. Test it
 
