@@ -5,10 +5,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	id: {
 		orderfe: {
 			nav: {
-				products: 'Produk',
-				domains: 'Domain',
-				cart: 'Keranjang',
-				clientArea: 'Area Klien'
+				cart: 'Keranjang'
 			},
 			cycle: {
 				one_time: 'Sekali Bayar',
@@ -21,9 +18,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 			catalog: {
 				title: 'Pesan Layanan',
 				subtitle: 'Pilih paket hosting dan layanan yang sesuai dengan kebutuhan Anda.',
-				allGroups: 'Semua Produk',
 				startingFrom: 'Mulai dari',
-				setupFee: 'Biaya setup {amount}',
 				orderNow: 'Pesan Sekarang',
 				noPricing: 'Hubungi kami',
 				empty: 'Belum ada produk tersedia',
@@ -186,10 +181,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	en: {
 		orderfe: {
 			nav: {
-				products: 'Products',
-				domains: 'Domains',
-				cart: 'Cart',
-				clientArea: 'Client Area'
+				cart: 'Cart'
 			},
 			cycle: {
 				one_time: 'One-Time',
@@ -202,9 +194,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 			catalog: {
 				title: 'Order Services',
 				subtitle: 'Choose the hosting plan and services that fit your needs.',
-				allGroups: 'All Products',
 				startingFrom: 'Starting from',
-				setupFee: '{amount} setup fee',
 				orderNow: 'Order Now',
 				noPricing: 'Contact us',
 				empty: 'No products available yet',

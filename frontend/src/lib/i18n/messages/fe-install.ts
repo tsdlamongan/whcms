@@ -71,10 +71,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				submit: 'Simpan & selesai',
 				submitting: 'Menyimpan…',
 				skip: 'Lewati, lakukan nanti'
-			},
-			errors: {
-				invalidBody: 'Permintaan tidak valid',
-				generic: 'Terjadi kesalahan, silakan coba lagi'
 			}
 		}
 	},
@@ -148,10 +144,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				submit: 'Save & finish',
 				submitting: 'Saving…',
 				skip: 'Skip, do this later'
-			},
-			errors: {
-				invalidBody: 'Invalid request',
-				generic: 'Something went wrong, please try again'
 			}
 		}
 	}

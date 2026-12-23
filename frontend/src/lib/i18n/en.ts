@@ -5,14 +5,11 @@ const en: typeof id = {
 	common: {
 		loading: 'Loading…',
 		search: 'Search',
-		searchPlaceholder: 'Search clients, invoices, domains…',
 		noResults: 'No results',
 		all: 'All',
 		yes: 'Yes',
 		no: 'No',
 		optional: 'optional',
-		required: 'required',
-		language: 'Language',
 		welcome: 'Welcome, {name}'
 	},
 	nav: {
@@ -20,38 +17,11 @@ const en: typeof id = {
 		dashboard: 'Dashboard',
 		services: 'Services',
 		domains: 'Domains',
-		billing: 'Billing',
-		support: 'Support',
-		account: 'Account',
-		clients: 'Clients',
-		orders: 'Orders',
-		invoices: 'Invoices',
-		tickets: 'Tickets',
-		products: 'Products',
-		productGroups: 'Product Groups',
-		coupons: 'Coupons',
-		servers: 'Servers',
-		serverGroups: 'Server Groups',
-		registrars: 'Registrars',
-		gateways: 'Payment Gateways',
-		emailTemplates: 'Email Templates',
-		settings: 'Settings',
-		staff: 'Staff',
-		reports: 'Reports',
-		reportRevenue: 'Revenue',
-		reportOrders: 'Orders',
-		reportServices: 'Services',
-		logs: 'Logs',
-		logAudit: 'Audit',
-		logEmail: 'Email',
-		logIntegration: 'Integration',
-		setup: 'Setup',
-		utilities: 'Utilities'
+		support: 'Support'
 	},
 	auth: {
 		login: 'Sign In',
 		loginTitle: 'Sign in to your account',
-		logout: 'Sign Out',
 		register: 'Register',
 		email: 'Email address',
 		password: 'Password',
@@ -64,32 +34,22 @@ const en: typeof id = {
 		noAccount: "Don't have an account?",
 		haveAccount: 'Already have an account?',
 		fillAllFields: 'Email and password are required.',
-		invalidCredentials: 'Invalid email or password.',
-		sessionExpired: 'Your session has expired, please sign in again.'
+		invalidCredentials: 'Invalid email or password.'
 	},
 	billing: {
 		invoice: 'Invoice',
-		invoices: 'Invoices',
 		invoiceNumber: 'Invoice #',
 		dueDate: 'Due date',
 		issuedDate: 'Issued date',
 		paidAt: 'Paid at',
 		subtotal: 'Subtotal',
 		discount: 'Discount',
-		tax: 'Tax',
-		credit: 'Credit',
 		creditBalance: 'Credit balance',
 		total: 'Total',
 		amount: 'Amount',
 		payNow: 'Pay Now',
-		paymentMethod: 'Payment method',
-		transactions: 'Transactions',
-		deposit: 'Deposit',
 		addFunds: 'Add Funds',
-		downloadPdf: 'Download PDF',
-		cycle: 'Billing cycle',
-		nextDueDate: 'Next due date',
-		recurringAmount: 'Recurring amount'
+		downloadPdf: 'Download PDF'
 	},
 	status: {
 		active: 'Active',
@@ -123,31 +83,21 @@ const en: typeof id = {
 		confirm: 'Confirm',
 		delete: 'Delete',
 		edit: 'Edit',
-		create: 'Create',
-		add: 'Add',
-		view: 'View',
-		back: 'Back',
 		next: 'Next',
 		previous: 'Previous',
-		submit: 'Submit',
 		filter: 'Filter',
-		reset: 'Reset',
-		download: 'Download',
-		retry: 'Retry',
-		refresh: 'Refresh'
+		retry: 'Retry'
 	},
 	table: {
 		empty: 'No data to display yet.',
 		showing: 'Showing {from}–{to} of {total}',
-		perPage: 'per page',
-		page: 'Page {page}'
+		perPage: 'per page'
 	},
 	confirm: {
 		title: 'Are you sure?',
 		message: 'This action cannot be undone.'
 	},
 	toast: {
-		saved: 'Changes saved successfully.',
 		error: 'Something went wrong. Please try again.'
 	},
 	footer: {

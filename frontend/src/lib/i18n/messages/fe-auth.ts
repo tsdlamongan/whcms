@@ -34,7 +34,6 @@ const messages = {
 				resendFailed: 'Gagal mengirim ulang email verifikasi. Silakan coba lagi.'
 			},
 			verify: {
-				verifying: 'Memverifikasi email Anda…',
 				successTitle: 'Email terverifikasi',
 				successBody: 'Email Anda berhasil diverifikasi. Silakan masuk untuk melanjutkan.',
 				goLogin: 'Masuk sekarang',
@@ -96,7 +95,6 @@ const messages = {
 				resendFailed: 'Failed to resend the verification email. Please try again.'
 			},
 			verify: {
-				verifying: 'Verifying your email…',
 				successTitle: 'Email verified',
 				successBody: 'Your email has been verified successfully. Please log in to continue.',
 				goLogin: 'Log in now',

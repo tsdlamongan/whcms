@@ -3,14 +3,11 @@ const id = {
 	common: {
 		loading: 'Memuat…',
 		search: 'Cari',
-		searchPlaceholder: 'Cari client, invoice, domain…',
 		noResults: 'Tidak ada data',
 		all: 'Semua',
 		yes: 'Ya',
 		no: 'Tidak',
 		optional: 'opsional',
-		required: 'wajib diisi',
-		language: 'Bahasa',
 		welcome: 'Selamat datang, {name}'
 	},
 	nav: {
@@ -18,38 +15,11 @@ const id = {
 		dashboard: 'Dashboard',
 		services: 'Layanan',
 		domains: 'Domain',
-		billing: 'Tagihan',
-		support: 'Bantuan',
-		account: 'Akun',
-		clients: 'Client',
-		orders: 'Order',
-		invoices: 'Invoice',
-		tickets: 'Tiket',
-		products: 'Produk',
-		productGroups: 'Grup Produk',
-		coupons: 'Kupon',
-		servers: 'Server',
-		serverGroups: 'Grup Server',
-		registrars: 'Registrar',
-		gateways: 'Payment Gateway',
-		emailTemplates: 'Template Email',
-		settings: 'Pengaturan',
-		staff: 'Staff',
-		reports: 'Laporan',
-		reportRevenue: 'Pendapatan',
-		reportOrders: 'Order',
-		reportServices: 'Layanan',
-		logs: 'Log',
-		logAudit: 'Audit',
-		logEmail: 'Email',
-		logIntegration: 'Integrasi',
-		setup: 'Setup',
-		utilities: 'Utilitas'
+		support: 'Bantuan'
 	},
 	auth: {
 		login: 'Masuk',
 		loginTitle: 'Login',
-		logout: 'Keluar',
 		register: 'Daftar',
 		email: 'Alamat email',
 		password: 'Kata sandi',
@@ -62,32 +32,22 @@ const id = {
 		noAccount: 'Belum punya akun?',
 		haveAccount: 'Sudah punya akun?',
 		fillAllFields: 'Email dan kata sandi wajib diisi.',
-		invalidCredentials: 'Email atau kata sandi salah.',
-		sessionExpired: 'Sesi Anda berakhir, silakan masuk kembali.'
+		invalidCredentials: 'Email atau kata sandi salah.'
 	},
 	billing: {
 		invoice: 'Invoice',
-		invoices: 'Invoice',
 		invoiceNumber: 'No. Invoice',
 		dueDate: 'Jatuh tempo',
 		issuedDate: 'Tanggal terbit',
 		paidAt: 'Dibayar pada',
 		subtotal: 'Subtotal',
 		discount: 'Diskon',
-		tax: 'Pajak',
-		credit: 'Kredit',
 		creditBalance: 'Saldo kredit',
 		total: 'Total',
 		amount: 'Jumlah',
 		payNow: 'Bayar Sekarang',
-		paymentMethod: 'Metode pembayaran',
-		transactions: 'Transaksi',
-		deposit: 'Deposit',
 		addFunds: 'Tambah Saldo',
-		downloadPdf: 'Unduh PDF',
-		cycle: 'Siklus tagihan',
-		nextDueDate: 'Jatuh tempo berikutnya',
-		recurringAmount: 'Biaya berulang'
+		downloadPdf: 'Unduh PDF'
 	},
 	status: {
 		active: 'Aktif',
@@ -121,31 +81,21 @@ const id = {
 		confirm: 'Konfirmasi',
 		delete: 'Hapus',
 		edit: 'Ubah',
-		create: 'Buat',
-		add: 'Tambah',
-		view: 'Lihat',
-		back: 'Kembali',
 		next: 'Berikutnya',
 		previous: 'Sebelumnya',
-		submit: 'Kirim',
 		filter: 'Filter',
-		reset: 'Reset',
-		download: 'Unduh',
-		retry: 'Coba lagi',
-		refresh: 'Muat ulang'
+		retry: 'Coba lagi'
 	},
 	table: {
 		empty: 'Belum ada data untuk ditampilkan.',
 		showing: 'Menampilkan {from}–{to} dari {total}',
-		perPage: 'per halaman',
-		page: 'Halaman {page}'
+		perPage: 'per halaman'
 	},
 	confirm: {
 		title: 'Apakah Anda yakin?',
 		message: 'Tindakan ini tidak dapat dibatalkan.'
 	},
 	toast: {
-		saved: 'Perubahan berhasil disimpan.',
 		error: 'Terjadi kesalahan. Silakan coba lagi.'
 	},
 	footer: {

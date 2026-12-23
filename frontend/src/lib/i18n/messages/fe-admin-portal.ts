@@ -15,12 +15,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	id: {
 		adminPortal: {
 			announcements: {
-				title: 'Pengumuman',
-				subtitle: 'Kelola pengumuman & berita portal yang tampil untuk klien.',
-				create: 'Pengumuman Baru',
-				searchPlaceholder: 'Cari judul pengumuman…',
-				published: 'Terbit',
-				draft: 'Draf',
 				fillRequired: 'Judul wajib diisi.',
 				saveFailed: 'Gagal menyimpan pengumuman.',
 				deleteFailed: 'Gagal menghapus pengumuman.',
@@ -28,14 +22,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				deleted: 'Pengumuman berhasil dihapus.'
 			},
 			kb: {
-				categoriesTitle: 'Kategori Basis Pengetahuan',
-				categoriesSubtitle: 'Kelola kategori yang mengelompokkan artikel basis pengetahuan.',
-				articlesTitle: 'Artikel Basis Pengetahuan',
-				articlesSubtitle: 'Kelola artikel bantuan yang tampil di portal klien.',
-				createCategory: 'Kategori Baru',
-				createArticle: 'Artikel Baru',
 				categoryFillRequired: 'Nama kategori wajib diisi.',
-				categorySaveFailed: 'Gagal menyimpan kategori.',
 				categoryDeleteFailed: 'Gagal menghapus kategori.',
 				categoryHasArticles: 'Kategori masih memiliki artikel dan tidak dapat dihapus.',
 				categorySaved: 'Kategori berhasil disimpan.',
@@ -47,10 +34,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				articleDeleted: 'Artikel berhasil dihapus.'
 			},
 			network: {
-				title: 'Status Jaringan',
-				subtitle: 'Kelola pemeliharaan terjadwal, gangguan, dan pemadaman.',
-				create: 'Entri Baru',
-				searchPlaceholder: 'Cari judul entri…',
 				fillRequired: 'Judul wajib diisi.',
 				saveFailed: 'Gagal menyimpan entri status jaringan.',
 				deleteFailed: 'Gagal menghapus entri status jaringan.',
@@ -62,12 +45,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	en: {
 		adminPortal: {
 			announcements: {
-				title: 'Announcements',
-				subtitle: 'Manage portal announcements & news shown to clients.',
-				create: 'New Announcement',
-				searchPlaceholder: 'Search announcement title…',
-				published: 'Published',
-				draft: 'Draft',
 				fillRequired: 'Title is required.',
 				saveFailed: 'Failed to save the announcement.',
 				deleteFailed: 'Failed to delete the announcement.',
@@ -75,14 +52,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				deleted: 'Announcement deleted successfully.'
 			},
 			kb: {
-				categoriesTitle: 'Knowledgebase Categories',
-				categoriesSubtitle: 'Manage the categories that group knowledgebase articles.',
-				articlesTitle: 'Knowledgebase Articles',
-				articlesSubtitle: 'Manage the help articles shown in the client portal.',
-				createCategory: 'New Category',
-				createArticle: 'New Article',
 				categoryFillRequired: 'Category name is required.',
-				categorySaveFailed: 'Failed to save the category.',
 				categoryDeleteFailed: 'Failed to delete the category.',
 				categoryHasArticles: 'This category still has articles and cannot be deleted.',
 				categorySaved: 'Category saved successfully.',
@@ -94,10 +64,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				articleDeleted: 'Article deleted successfully.'
 			},
 			network: {
-				title: 'Network Status',
-				subtitle: 'Manage scheduled maintenance, issues and outages.',
-				create: 'New Entry',
-				searchPlaceholder: 'Search entry title…',
 				fillRequired: 'Title is required.',
 				saveFailed: 'Failed to save the network status entry.',
 				deleteFailed: 'Failed to delete the network status entry.',
