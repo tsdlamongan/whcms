@@ -27,9 +27,9 @@ export interface VerificationDeadlines {
 	delete_on?: string;
 }
 
-/** Matches what the registrar actually accepts (no TXT/NS/SRV/CAA; SPF is its
- *  own legacy record type there, not folded into TXT). */
-export const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'SPF'] as const;
+/** The types the registrar documents (no NS/CAA/etc.), same set as the backend's
+ *  `DNSRecordInput`. SPF is an obsolete type kept for zones that already use it. */
+export const DNS_TYPES = ['A', 'AAAA', 'CNAME', 'MX', 'TXT', 'SRV', 'SPF'] as const;
 
 /** Mirrors backend `domain.Domain` JSON tags (entities.go). */
 export interface DomainRow {

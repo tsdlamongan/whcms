@@ -869,15 +869,19 @@ func TestGetDNSRecords(t *testing.T) {
 				{"prefix": "@", "type": "A", "content": "1.1.1.1", "ttl": 3600},
 				{"prefix": "@", "type": "MX", "content": "10 mail.example.com", "ttl": 3600},
 				{"prefix": "@", "type": "MX", "content": "malformed-no-space", "ttl": 3600},
+				{"prefix": "_sip._tcp", "type": "SRV", "content": "10 5 443 sip.example.com.", "ttl": 3600},
+				{"prefix": "@", "type": "TXT", "content": "10 looks like a priority", "ttl": 3600},
 			})
 		},
 	}))
 	recs, err := f.client.GetDNSRecords(context.Background(), "x.id")
 	require.NoError(t, err)
-	require.Len(t, recs, 3)
+	require.Len(t, recs, 5)
 	assert.Equal(t, ports.DNSRecord{Type: "A", Host: "@", Value: "1.1.1.1", TTL: 3600}, recs[0])
 	assert.Equal(t, ports.DNSRecord{Type: "MX", Host: "@", Value: "mail.example.com", TTL: 3600, Prio: 10}, recs[1])
 	assert.Equal(t, ports.DNSRecord{Type: "MX", Host: "@", Value: "malformed-no-space", TTL: 3600}, recs[2])
+	assert.Equal(t, ports.DNSRecord{Type: "SRV", Host: "_sip._tcp", Value: "5 443 sip.example.com.", TTL: 3600, Prio: 10}, recs[3])
+	assert.Equal(t, ports.DNSRecord{Type: "TXT", Host: "@", Value: "10 looks like a priority", TTL: 3600}, recs[4])
 }
 
 func TestUpdateDNSRecords(t *testing.T) {
@@ -894,12 +898,18 @@ func TestUpdateDNSRecords(t *testing.T) {
 			assert.Equal(t, "@", form.Get("records[1][name]"))
 			assert.Equal(t, "MX", form.Get("records[1][type]"))
 			assert.Equal(t, "10 mail.example.com", form.Get("records[1][content]"))
+			assert.Equal(t, "SRV", form.Get("records[2][type]"))
+			assert.Equal(t, "10 5 443 sip.example.com.", form.Get("records[2][content]"))
+			assert.Equal(t, "TXT", form.Get("records[3][type]"))
+			assert.Equal(t, "v=spf1 -all", form.Get("records[3][content]"))
 			writeEnv(w, http.StatusOK, "Records added successfully", "")
 		},
 	}))
 	err := f.client.UpdateDNSRecords(context.Background(), "x.id", []ports.DNSRecord{
 		{Type: "cname", Host: "www", Value: "example.com.", TTL: 0},
 		{Type: "mx", Host: "@", Value: "mail.example.com", TTL: 3600, Prio: 10},
+		{Type: "SRV", Host: "_sip._tcp", Value: "5 443 sip.example.com.", TTL: 3600, Prio: 10},
+		{Type: "TXT", Host: "@", Value: "v=spf1 -all", TTL: 3600, Prio: 10},
 	})
 	require.NoError(t, err)
 }

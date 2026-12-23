@@ -216,6 +216,8 @@ export const actions: Actions = {
 			}
 			if (typeof host !== 'string' || !host.trim()) return rowFail();
 			if (typeof value !== 'string' || !value.trim()) return rowFail();
+			// "weight port target"; the priority has its own field.
+			if (type === 'SRV' && !/^\d+ \d+ \S+$/.test(value.trim())) return rowFail();
 			if (!Number.isInteger(ttl) || ttl < 0 || ttl > 604800) return rowFail();
 			if (!Number.isInteger(prio) || prio < 0 || prio > 65535) return rowFail();
 
