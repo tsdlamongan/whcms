@@ -12,6 +12,8 @@ All notable changes to WHCMS are documented here. The format follows
   default. See `docs/THEMES.md`.
 - `docs/DESIGN.md` describes the project's own look and replaces the two specs
   that were written to copy WHMCS. The client stylesheet is now `client.css`.
+- Darker badge, alert, default button and muted text colours in the client area,
+  so that all text reaches a contrast of 4.5:1.
 - The client area header shows the company name and logo from **Setup → General
   Settings**. `PUBLIC_APP_NAME` still wins when it is set. The setting
   `company.logo_key`, which was never shown, became `company.logo_url`.

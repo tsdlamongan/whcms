@@ -196,7 +196,7 @@ The `(public)/**` and `(client)/**` areas share one look ([`DESIGN.md`](DESIGN.m
 HostPanel theme. It replaces the earlier "client/public stay Tailwind" guidance (§0/§1).
 
 - **Theme CSS** `frontend/src/lib/styles/client.css` — all rules scoped under `.ca` (tokens on that class;
-  primary `#336699`, success `#218739`, body `#F1F1F1`, radius `3.5px`, container `1140px`, Open Sans; mobile-first
+  primary `#336699`, success `#1C7431`, body `#F1F1F1`, radius `3.5px`, container `1140px`, Open Sans; mobile-first
   576/768/992/1200). It re-tints the reused shared components by overriding `--color-*`/`font-family` inside `.ca`
   only — **do not edit the shared components' internals** (admin relies on their untouched Tailwind globals).
 - **Themes** `frontend/src/themes/<name>/`, picked at build time with `THEME`: override the `--ca-*` tokens and optionally the

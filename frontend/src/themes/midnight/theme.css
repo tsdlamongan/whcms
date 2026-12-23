@@ -32,7 +32,4 @@
 	--ca-breadcrumb-bg: #1d242c;
 	--ca-footer-bg: #0e1216;
 	--ca-footer-text: #c3ccd5;
-
-	--color-warning: var(--ca-warning);
-	--color-info: var(--ca-info);
 }
