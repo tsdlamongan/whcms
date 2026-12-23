@@ -25,6 +25,7 @@
 <ProductForm
 	groups={data.groups}
 	serverGroups={data.serverGroups}
+	modules={data.modules}
 	templateKeys={data.templateKeys}
 	{errorText}
 	errorKey={form?.errorKey}

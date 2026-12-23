@@ -197,6 +197,10 @@ func (f *fakeService) TestConnection(ctx context.Context, in TestConnectionInput
 	return nil, nil
 }
 
+func (f *fakeService) ListModules() []ServerModuleInfo {
+	return []ServerModuleInfo{{ID: "cpanel", Name: "cPanel/WHM", Port: 2087}}
+}
+
 func (f *fakeService) ListGroups(ctx context.Context) ([]domain.ServerGroup, error) {
 	if f.listGroups != nil {
 		return f.listGroups(ctx)
@@ -576,6 +580,15 @@ func TestHandlerServerCRUD(t *testing.T) {
 	resp, err = app.Test(req)
 	require.NoError(t, err)
 	assert.Equal(t, 422, resp.StatusCode)
+}
+
+func TestHandlerListModules(t *testing.T) {
+	resp, err := newApp(&fakeService{}, adminIdentity()).Test(httptest.NewRequest("GET", "/api/v1/admin/server-modules", nil))
+	require.NoError(t, err)
+	assert.Equal(t, 200, resp.StatusCode)
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Contains(t, string(body), `"data":[{"id":"cpanel","name":"cPanel/WHM","port":2087}]`)
 }
 
 func TestHandlerServerGroupCRUD(t *testing.T) {

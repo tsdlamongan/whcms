@@ -13,8 +13,14 @@ export type Cycle = (typeof CYCLES)[number];
 export const PRODUCT_TYPES = ['shared_hosting', 'reseller_hosting', 'domain', 'other'] as const;
 export type ProductType = (typeof PRODUCT_TYPES)[number];
 
-export const MODULES = ['none', 'cpanel', 'directadmin'] as const;
 export const AUTO_SETUPS = ['on_payment', 'on_order', 'manual'] as const;
+
+/** A control-panel plugin compiled into the API (provisioning.ServerModuleInfo). */
+export interface ServerModuleRow {
+	id: string;
+	name: string;
+	port: number;
+}
 
 /** domain.Product JSON tags. */
 export interface ProductRow {

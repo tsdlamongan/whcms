@@ -17,6 +17,9 @@ All notable changes to WHCMS are documented here. The format follows
 - New gateway plugin: WinPay (SNAP API) with QRIS and virtual accounts. Set it
   up on **Setup → Payment Gateways** and register
   `{APP_BASE_URL}/api/v1/webhooks/winpay` as the callback URL at WinPay.
+- Control panels are plugins too: cPanel and DirectAdmin are registered in
+  `plugins.go`, and a third panel needs no migration, route or frontend change.
+  `GET /admin/server-modules` lists the installed panels.
 - A payment that stays unpaid for a day after it expired is closed as `expired`.
   A payment notification that arrives later still settles it.
 

@@ -86,17 +86,17 @@ func TestBuild_Success(t *testing.T) {
 	assert.NotNil(t, app.Enqueuer)
 }
 
-func TestValidateGateways(t *testing.T) {
-	if err := validateGateways(plugins.Gateways()); err != nil {
-		t.Fatalf("shipped plugins: %v", err)
-	}
+func TestValidatePlugins(t *testing.T) {
+	require.NoError(t, validatePlugins(plugins.Gateways(), plugins.Servers()))
+	require.NoError(t, validatePlugins([]plugin.GatewayPlugin{{ID: "acme"}}, []plugin.ServerPlugin{{ID: "acme"}}),
+		"a gateway and a panel may share a name")
 	for _, ids := range [][]string{{"acme", "acme"}, {"manual"}, {"credit"}, {"Acme"}, {"a/b"}, {""}} {
 		var list []plugin.GatewayPlugin
 		for _, id := range ids {
 			list = append(list, plugin.GatewayPlugin{ID: id})
 		}
-		if validateGateways(list) == nil {
-			t.Errorf("%q must be rejected", ids)
-		}
+		assert.Error(t, validatePlugins(list, nil), "%q", ids)
 	}
+	assert.Error(t, validatePlugins(nil, []plugin.ServerPlugin{{ID: "none"}}))
+	assert.Error(t, validatePlugins(nil, []plugin.ServerPlugin{{ID: "acme"}, {ID: "acme"}}))
 }

@@ -35,6 +35,7 @@
 			action="?/save"
 			testAction="?/test"
 			groups={data.groups}
+			modules={data.modules}
 			successKey="adminops.servers.saveSuccess"
 		/>
 	</div>

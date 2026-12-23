@@ -11,7 +11,7 @@
 
 	const server = $derived(data.server);
 
-	const moduleLabels: Record<string, string> = { cpanel: 'cPanel', directadmin: 'DirectAdmin' };
+	const moduleLabels = $derived(Object.fromEntries(data.modules.map((m) => [m.id, m.name])));
 
 	let deleteOpen = $state(false);
 	let deleteLoading = $state(false);
@@ -91,6 +91,7 @@
 				action="?/save"
 				testAction="?/test"
 				groups={data.groups}
+				modules={data.modules}
 				initial={server}
 				successKey="adminops.servers.saveSuccess"
 				submitLabel="Save Changes"

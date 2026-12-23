@@ -15,8 +15,6 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/cpanel"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/directadmin"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/manual"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/rdash"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/turnstile"
@@ -148,8 +146,8 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 
 	pluginConfig := &pluginconfig.Store{Settings: settingsRepo, Encryptor: encryptor, Env: cfg.Env}
-	gatewayPlugins := plugins.Gateways()
-	if err := validateGateways(gatewayPlugins); err != nil {
+	gatewayPlugins, serverPlugins := plugins.Gateways(), plugins.Servers()
+	if err := validatePlugins(gatewayPlugins, serverPlugins); err != nil {
 		return nil, err
 	}
 	gateways := make(map[string]ports.PaymentGateway, len(gatewayPlugins)+1)
@@ -176,8 +174,12 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	}
 	gateways[string(domain.GatewayManual)] = manual.New(resolveManualGatewayConfig)
 	gatewayOrder = append(gatewayOrder, string(domain.GatewayManual))
-	cpanelAdapter := cpanel.New(cpanel.Config{TLSInsecureSkipVerify: cfg.PanelTLSInsecureSkipVerify}, httpClient, integrationLogger, clk)
-	directadminAdapter := directadmin.New(directadmin.Config{TLSInsecureSkipVerify: cfg.PanelTLSInsecureSkipVerify}, httpClient, integrationLogger, clk)
+	serverModules := make(map[string]ports.ServerModule, len(serverPlugins))
+	moduleIDs := make([]string, 0, len(serverPlugins))
+	for _, p := range serverPlugins {
+		serverModules[p.ID] = p.New(plugin.Host{Log: integrationLogger, Clock: clk, SkipTLSVerify: cfg.PanelTLSInsecureSkipVerify})
+		moduleIDs = append(moduleIDs, p.ID)
+	}
 	// resolveRDashCredentials reads the registrar row on every call, so an admin can
 	// rotate the key or base URL without a restart; blank fields use the env value.
 	resolveRDashCredentials := func(ctx context.Context) (rdash.Credentials, error) {
@@ -295,6 +297,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Options:  catalogRepo,
 		Specs:    catalogRepo,
 		Coupons:  catalogRepo.CouponRepo(),
+		Modules:  moduleIDs,
 		Tx:       txManager,
 		Cache:    cache.New(rdb),
 		Audit:    auditLogger,
@@ -389,10 +392,8 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Users:    authUsersRepo,
 		Invoices: billingRepo,
 		Renewals: billingRepo,
-		Modules: map[string]ports.ServerModule{
-			"cpanel":      cpanelAdapter,
-			"directadmin": directadminAdapter,
-		},
+		Modules:  serverModules,
+		Panels:   serverPlugins,
 		Crypt:    encryptor,
 		Queue:    enqueuer,
 		Notify:   notifyFwd,
@@ -590,17 +591,31 @@ const (
 	snipeLogMaxQuiet      = 30 * time.Second
 )
 
-var gatewayID = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
+var pluginID = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
 
-// validateGateways rejects a plugin list that would mix up transactions or
-// settings between gateways.
-func validateGateways(list []plugin.GatewayPlugin) error {
-	seen := map[string]bool{string(domain.GatewayManual): true, string(domain.GatewayCredit): true}
-	for _, p := range list {
-		if !gatewayID.MatchString(p.ID) || seen[p.ID] {
-			return fmt.Errorf("gateway plugin %q: ID must be unique, lowercase and not credit or manual", p.ID)
+// validatePlugins rejects a plugin list that would mix up stored rows or
+// settings between two plugins.
+func validatePlugins(gateways []plugin.GatewayPlugin, servers []plugin.ServerPlugin) error {
+	seen := map[string]bool{
+		"gateway " + string(domain.GatewayManual): true, "gateway " + string(domain.GatewayCredit): true,
+		"server " + string(domain.ModuleNone): true,
+	}
+	check := func(kind, id string) error {
+		if !pluginID.MatchString(id) || seen[kind+" "+id] {
+			return fmt.Errorf("%s plugin %q: ID must be unique, lowercase and not credit, manual or none", kind, id)
 		}
-		seen[p.ID] = true
+		seen[kind+" "+id] = true
+		return nil
+	}
+	for _, p := range gateways {
+		if err := check("gateway", p.ID); err != nil {
+			return err
+		}
+	}
+	for _, p := range servers {
+		if err := check("server", p.ID); err != nil {
+			return err
+		}
 	}
 	return nil
 }

@@ -33,7 +33,7 @@ type ProductInput struct {
 	Slug                 string `json:"slug" validate:"omitempty,min=2,max=150"`
 	Description          string `json:"description"`
 	Type                 string `json:"type" validate:"required,oneof=shared_hosting reseller_hosting domain other"`
-	Module               string `json:"module" validate:"omitempty,oneof=cpanel directadmin none"`
+	Module               string `json:"module" validate:"omitempty,max=50"`
 	ServerGroupID        *int64 `json:"server_group_id" validate:"omitempty,min=1"`
 	PackageName          string `json:"package_name" validate:"max=100"`
 	AutoSetup            string `json:"auto_setup" validate:"omitempty,oneof=on_payment on_order manual"`
@@ -56,7 +56,7 @@ type ProductUpdateInput struct {
 	Slug                 *string `json:"slug" validate:"omitempty,min=2,max=150"`
 	Description          *string `json:"description"`
 	Type                 *string `json:"type" validate:"omitempty,oneof=shared_hosting reseller_hosting domain other"`
-	Module               *string `json:"module" validate:"omitempty,oneof=cpanel directadmin none"`
+	Module               *string `json:"module" validate:"omitempty,max=50"`
 	ServerGroupID        *int64  `json:"server_group_id" validate:"omitempty,min=0"` // 0 clears the binding
 	PackageName          *string `json:"package_name" validate:"omitempty,max=100"`
 	AutoSetup            *string `json:"auto_setup" validate:"omitempty,oneof=on_payment on_order manual"`

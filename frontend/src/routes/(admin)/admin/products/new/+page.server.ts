@@ -6,14 +6,16 @@ import {
 	type EmailTemplateRow,
 	type ProductGroupRow,
 	type ProductRow,
-	type ServerGroupRow
+	type ServerGroupRow,
+	type ServerModuleRow
 } from '../catalog';
 import { syncProductPricing } from '../pricing-sync.server';
 
 export const load: PageServerLoad = async (event) => {
-	const [groupsRes, serverGroupsRes, templatesRes] = await Promise.all([
+	const [groupsRes, serverGroupsRes, modulesRes, templatesRes] = await Promise.all([
 		apiFetch<ProductGroupRow[]>(event, '/api/v1/admin/product-groups'),
 		apiFetch<ServerGroupRow[]>(event, '/api/v1/admin/server-groups'),
+		apiFetch<ServerModuleRow[]>(event, '/api/v1/admin/server-modules'),
 		apiFetch<EmailTemplateRow[]>(event, '/api/v1/admin/email-templates')
 	]);
 
@@ -23,6 +25,7 @@ export const load: PageServerLoad = async (event) => {
 		groups: groupsRes.data ?? [],
 		groupsError: groupsRes.error ? groupsRes.error.message : null,
 		serverGroups: serverGroupsRes.data ?? [],
+		modules: modulesRes.data ?? [],
 		templateKeys
 	};
 };

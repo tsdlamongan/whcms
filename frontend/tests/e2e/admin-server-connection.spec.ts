@@ -66,6 +66,33 @@ test.describe('admin server Test Connection + edit form', () => {
 		);
 	});
 
+	test('the forms offer the panels the API was built with', async ({ page, request }) => {
+		const token = await adminToken(request);
+		const res = await request.get(`${API_BASE}/api/v1/admin/server-modules`, {
+			headers: { Authorization: `Bearer ${token}` }
+		});
+		const panels = ((await res.json()) as Envelope<{ id: string; name: string; port: number }[]>).data ?? [];
+		expect(panels.map((p) => p.id)).toEqual(['cpanel', 'directadmin']);
+
+		await uiLogin(page);
+		await page.goto('/admin/servers/new');
+		const select = page.locator('[data-testid="server-field-module"]');
+		await expect(select.locator('option')).toHaveText(panels.map((p) => p.name));
+		for (const p of panels) {
+			await select.selectOption(p.id);
+			await expect(page.locator('[data-testid="server-field-port"]')).toHaveValue(String(p.port));
+		}
+
+		await page.goto('/admin/products/new');
+		await expect(page.locator('#field-module option')).toHaveText(['No module (manual)', ...panels.map((p) => p.name)]);
+
+		const unknown = await request.post(`${API_BASE}/api/v1/admin/servers`, {
+			headers: { Authorization: `Bearer ${token}` },
+			data: { name: 'Nope', module: 'nope', hostname: 'localhost', username: 'x', password: 'y' }
+		});
+		expect(unknown.status(), 'a panel that is not installed is refused').toBe(422);
+	});
+
 	test('Test Connection works with username + password (HTTP Basic auth)', async ({ page }) => {
 		await uiLogin(page);
 		await page.goto('/admin/servers/new');

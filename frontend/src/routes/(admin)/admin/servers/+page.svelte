@@ -29,11 +29,7 @@
 	);
 	const groupFrom = $derived(groupTotal === 0 ? 0 : (groupPage - 1) * groupPerPage + 1);
 	const groupTo = $derived(Math.min(groupPage * groupPerPage, groupTotal));
-	const moduleLabels: Record<string, string> = {
-		cpanel: 'cPanel',
-		directadmin: 'DirectAdmin',
-		none: 'None'
-	};
+	const moduleLabels = $derived(Object.fromEntries(data.modules.map((m) => [m.id, m.name])));
 
 	let testingId = $state<number | null>(null);
 

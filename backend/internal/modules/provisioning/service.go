@@ -49,6 +49,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +58,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/platform/validate"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // Settings keys and defaults used by the automation crons.
@@ -167,7 +169,8 @@ type Deps struct {
 	Users    UserStore                     // users repo (auth module)
 	Invoices InvoiceStore                  // invoice repo (billing module)
 	Renewals ports.RenewalInvoiceChecker   // invoice repo (billing module)
-	Modules  map[string]ports.ServerModule // keyed by module name: "cpanel", "directadmin"
+	Modules  map[string]ports.ServerModule // keyed by plugin ID
+	Panels   []plugin.ServerPlugin         // the plugins behind Modules, in display order
 	Crypt    ports.Encryptor
 	Queue    ports.Enqueuer
 	Notify   ports.NotificationSender
@@ -230,6 +233,31 @@ func (s *Service) moduleFor(name domain.ServerModuleName) (ports.ServerModule, e
 		return nil, apperr.Internal(fmt.Errorf("provisioning: server module %q not configured", name))
 	}
 	return m, nil
+}
+
+// panel finds the plugin of a module; false for "none" and unknown names.
+func (s *Service) panel(name domain.ServerModuleName) (plugin.ServerPlugin, bool) {
+	i := slices.IndexFunc(s.d.Panels, func(p plugin.ServerPlugin) bool { return p.ID == string(name) })
+	if i < 0 {
+		return plugin.ServerPlugin{}, false
+	}
+	return s.d.Panels[i], true
+}
+
+func (s *Service) checkModule(name string) error {
+	if _, ok := s.panel(domain.ServerModuleName(name)); ok || name == "" || name == string(domain.ModuleNone) {
+		return nil
+	}
+	return apperr.Validation("invalid server", apperr.FieldError{Field: "module", Message: "unknown server module"})
+}
+
+// ListModules returns the control panels compiled into this build.
+func (s *Service) ListModules() []ServerModuleInfo {
+	out := make([]ServerModuleInfo, len(s.d.Panels))
+	for i, p := range s.d.Panels {
+		out[i] = ServerModuleInfo{ID: p.ID, Name: p.Name, Port: p.Port}
+	}
+	return out
 }
 
 // serverConfig builds the decrypted ports.ServerConfig for a server row.
@@ -407,18 +435,6 @@ func (s *Service) notifyService(ctx context.Context, svc *domain.Service, key st
 	_ = s.d.Notify.SendTemplate(ctx, client.UserID, key, data)
 }
 
-// panelURL builds the customer panel login URL for a server.
-func panelURL(module domain.ServerModuleName, hostname string) string {
-	switch module {
-	case domain.ModuleCpanel:
-		return "https://" + hostname + ":2083"
-	case domain.ModuleDirectAdmin:
-		return "https://" + hostname + ":2222"
-	default:
-		return ""
-	}
-}
-
 // Provision lifecycle (worker + admin sync entrypoints)
 
 // ProvisionCreate creates the hosting account for a pending service.
@@ -561,7 +577,9 @@ func (s *Service) ProvisionCreate(ctx context.Context, serviceID int64) error {
 
 		welcomeData["Username"] = svc.Username
 		welcomeData["Password"] = password
-		welcomeData["PanelURL"] = panelURL(server.Module, server.Hostname)
+		if p, ok := s.panel(server.Module); ok {
+			welcomeData["PanelURL"] = p.ClientURL(server.Hostname)
+		}
 	}
 
 	svc.Status = domain.ServiceActive
@@ -2080,6 +2098,9 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 	if err := s.val.Struct(in); err != nil {
 		return nil, err
 	}
+	if err := s.checkModule(in.Module); err != nil {
+		return nil, err
+	}
 	if in.GroupID != nil {
 		if _, err := s.d.Servers.GetGroupByID(ctx, *in.GroupID); err != nil {
 			return nil, wrap(err)
@@ -2110,7 +2131,8 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 		server.Active = *in.Active
 	}
 	if server.Port == 0 {
-		server.Port = defaultPort(server.Module)
+		p, _ := s.panel(server.Module)
+		server.Port = p.Port
 	}
 	if err := s.encryptServerSecrets(server, in.Password, in.APIToken); err != nil {
 		return nil, err
@@ -2127,6 +2149,9 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 // UpdateServer updates a server; empty secret fields keep the stored values.
 func (s *Service) UpdateServer(ctx context.Context, actorUserID, id int64, in ServerInput) (*domain.Server, error) {
 	if err := s.val.Struct(in); err != nil {
+		return nil, err
+	}
+	if err := s.checkModule(in.Module); err != nil {
 		return nil, err
 	}
 	server, err := s.d.Servers.GetServerByID(ctx, id)
@@ -2195,17 +2220,6 @@ func (s *Service) encryptServerSecrets(server *domain.Server, password, apiToken
 	return nil
 }
 
-func defaultPort(module domain.ServerModuleName) int {
-	switch module {
-	case domain.ModuleCpanel:
-		return 2087
-	case domain.ModuleDirectAdmin:
-		return 2222
-	default:
-		return 0
-	}
-}
-
 // DeleteServer removes a server that hosts no live accounts.
 func (s *Service) DeleteServer(ctx context.Context, actorUserID, id int64) error {
 	server, err := s.d.Servers.GetServerByID(ctx, id)
@@ -2235,6 +2249,9 @@ func (s *Service) DeleteServer(ctx context.Context, actorUserID, id int64) error
 // invalid input / internal faults return an error.
 func (s *Service) TestConnection(ctx context.Context, in TestConnectionInput) (*TestConnectionResult, error) {
 	if err := s.val.Struct(in); err != nil {
+		return nil, err
+	}
+	if err := s.checkModule(in.Module); err != nil {
 		return nil, err
 	}
 	var stored *domain.Server
@@ -2305,7 +2322,8 @@ func (s *Service) mergeTestConfig(in TestConnectionInput, stored *domain.Server)
 		cfg.UseSSL = true
 	}
 	if cfg.Port == 0 {
-		cfg.Port = defaultPort(cfg.Module)
+		p, _ := s.panel(cfg.Module)
+		cfg.Port = p.Port
 	}
 	return cfg, nil
 }

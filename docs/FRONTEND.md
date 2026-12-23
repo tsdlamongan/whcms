@@ -137,7 +137,7 @@ w/ reason/Unsuspend/Terminate/Change Package select/Change Password) each Confir
 /admin/services/:id/<action>, pending_upgrade banner, edit next_due_date/notes. Domains admin: DataTable, detail
 (sync button, renew, NS override, status, a Verification & Refund panel — documents required, verification status, registrar reason,
 deadlines, refund record — and, for rejected/cancelled domains not yet refunded, a confirmed "Refund to Client Credit" form). Servers: list (name, module badge, host, accounts/capacity, active),
-create/edit form (module select cpanel|directadmin, host/port/username/token|password/ssl/nameservers/max),
+create/edit form (module select from `GET /admin/server-modules`, host/port/username/token|password/ssl/nameservers/max),
 test-connection button showing result, server groups CRUD (strategy select, member servers). Registrars: rdash row
 config (non-secret JSONB fields + key-presence), test button.
 

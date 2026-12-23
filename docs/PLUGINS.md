@@ -86,6 +86,47 @@ webhook with a wrong signature, and each status. `make cover` includes
 [`mockserver`](../mockserver) and write a Playwright spec, as
 `frontend/tests/e2e/payments-winpay.spec.ts` does.
 
+## Control panel
+
+[`cpanel`](../backend/internal/integration/cpanel) and
+[`directadmin`](../backend/internal/integration/directadmin) are the examples.
+
+```go
+func Plugin() plugin.ServerPlugin {
+	return plugin.ServerPlugin{
+		ID:        "acmepanel", // stored on every server and product: never change it
+		Name:      "Acme Panel",
+		Port:      8443, // used when the admin leaves the port blank
+		ClientURL: func(host string) string { return "https://" + host + ":8443" },
+		New:       func(h plugin.Host) plugin.ServerModule { return &panel{host: h} },
+	}
+}
+```
+
+Add it to `Servers()` in `plugins.go`. The panel then appears in the server and
+product forms, and orders for its products are provisioned through it.
+
+`plugin.ServerModule` lists the methods. Four things to know:
+
+- Every call gets a `ServerConfig` with the address and the decrypted login of
+  one server. Keep no state per server in the plugin, except behind a lock.
+- `PackageSpec.Limits` holds the limits of a configurable product. A key that is
+  missing means the admin did not set it, and `plugin.Unlimited` means no cap.
+  Skip the keys your panel does not have.
+- Return a clear error. The admin reads it on the service page, and the job runs
+  again later.
+- `Host.SkipTLSVerify` is true when the operator accepts self-signed panel
+  certificates.
+
+`WHM Feature List` and `Template Package` on the product form belong to cPanel
+and DirectAdmin. A panel cannot add its own fields to that form yet.
+
+## Domain registrar
+
+RDash is the only registrar and is not a plugin yet. `plugin.RegistrarModule` is
+the interface it implements. If you need a second registrar, open an issue first:
+the domain and order modules still name RDash directly.
+
 ## Keeping a plugin in your own repository
 
 `backend/pkg/plugin` can be imported from another Go module:

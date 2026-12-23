@@ -40,8 +40,10 @@ type Host struct {
 	// change them without a restart.
 	Config      func(ctx context.Context) (Values, error)
 	CallbackURL string // where the gateway must send its webhooks
-	Log         IntegrationLogger
-	Clock       Clock
+	// SkipTLSVerify is the operator's choice to accept self-signed panel certificates.
+	SkipTLSVerify bool
+	Log           IntegrationLogger
+	Clock         Clock
 }
 
 // IntegrationCall describes one external API call for logging.

@@ -14,6 +14,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // usernameRe enforces cPanel account-name rules: lowercase alphanumeric,
@@ -229,8 +230,20 @@ func (c *Client) PackageInUse(ctx context.Context, s ports.ServerConfig, name st
 	return len(data.Acct) > 0, nil
 }
 
+// limitParams names the addpkg/editpkg parameter of each package limit.
+var limitParams = map[plugin.ProvisionKey]string{
+	plugin.SpecDisk:          "quota",
+	plugin.SpecBandwidth:     "bwlimit",
+	plugin.SpecAddonDomains:  "maxaddon",
+	plugin.SpecSubdomains:    "maxsub",
+	plugin.SpecParkedDomains: "maxpark",
+	plugin.SpecEmailAccounts: "maxpop",
+	plugin.SpecDatabases:     "maxsql",
+	plugin.SpecFTPAccounts:   "maxftp",
+}
+
 // packageParams builds the addpkg/editpkg form values from a PackageSpec,
-// mapping each canonical knob to its WHM parameter via domain.PanelParam.
+// mapping each knob to its WHM parameter.
 func packageParams(spec ports.PackageSpec) url.Values {
 	params := url.Values{}
 	params.Set("name", spec.Name)
@@ -242,7 +255,7 @@ func packageParams(spec ports.PackageSpec) url.Values {
 	params.Set("hasshell", boolToOneZero(spec.ShellAccess))
 	params.Set("cgi", boolToOneZero(spec.CGIAccess))
 	for key, v := range spec.Limits {
-		name, _, ok := domain.PanelParam(domain.ModuleCpanel, key)
+		name, ok := limitParams[key]
 		if !ok {
 			continue
 		}

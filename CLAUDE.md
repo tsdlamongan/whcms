@@ -57,7 +57,7 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
 | Architecture, enums, envelope, ports, DB schema, API surface, settings keys, env vars | — | [`docs/CONTRACTS.md`](docs/CONTRACTS.md) **(binding)** |
 | Pinned stack + versions | — | [`docs/STACK.md`](docs/STACK.md) |
 | Backend module work orders | `backend/internal/modules/*` | [`docs/MODULES.md`](docs/MODULES.md) |
-| Plugins (payment gateways) | `backend/pkg/plugin`, `backend/plugins` | [`docs/PLUGINS.md`](docs/PLUGINS.md) |
+| Plugins (payment gateways, control panels) | `backend/pkg/plugin`, `backend/plugins` | [`docs/PLUGINS.md`](docs/PLUGINS.md) |
 | Composition / DI wiring | `backend/internal/composition` | [`docs/WIRING.md`](docs/WIRING.md) |
 | Frontend routes/components/i18n | `frontend/src` | [`docs/FRONTEND.md`](docs/FRONTEND.md) |
 | Full-stack E2E topology | `scripts/`, `frontend/tests/e2e` | [`docs/E2E.md`](docs/E2E.md) |
@@ -196,6 +196,7 @@ BREAKING CHANGE: products.price is now int64 rupiah only.
 
 ## 8. Gotchas
 
+- **A Fiber group's middleware runs for its whole prefix**, also for routes of modules mounted later. Never put `RequirePermission` on `r.Group("/admin")`; put it on the module's own sub-group.
 - **Fiber v3**: `fiber.Ctx` is an interface; bind with `c.Bind().Body(&x)`; middleware is `func(c fiber.Ctx) error`.
 - Coverage looks low (~80%) if you run unit-only — that's expected; the repository package is only covered by integration tests. Use `make cover` for the real number.
 - **`make up`, `make e2e`/`make test` and `make cover` take over ports on purpose:** `up` frees the api/frontend ports (8080/5173), `e2e`/`test` also 9090 (the specs hardcode them), `cover` 9090 — by killing whatever listens there, including a developer's own `air`/`vite`/worker (which point at their real DB and real SMTP). If someone may have their own stack running, ask before running them.

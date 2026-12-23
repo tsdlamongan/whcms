@@ -3,6 +3,8 @@
 package plugins
 
 import (
+	"github.com/tsdlamongan/whcms/backend/internal/integration/cpanel"
+	"github.com/tsdlamongan/whcms/backend/internal/integration/directadmin"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/duitku"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 	"github.com/tsdlamongan/whcms/backend/plugins/winpay"
@@ -13,5 +15,13 @@ func Gateways() []plugin.GatewayPlugin {
 	return []plugin.GatewayPlugin{
 		duitku.Plugin(),
 		winpay.Plugin(),
+	}
+}
+
+// Servers are the control panels, in the order admins see them.
+func Servers() []plugin.ServerPlugin {
+	return []plugin.ServerPlugin{
+		cpanel.Plugin(),
+		directadmin.Plugin(),
 	}
 }

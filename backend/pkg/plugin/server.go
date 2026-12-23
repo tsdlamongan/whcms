@@ -38,8 +38,7 @@ const Unlimited = domain.UnlimitedQty
 // PackageSpec is the set of resource limits for a control-panel package. Limits
 // is keyed by canonical knob; size values are in MB (already converted from the
 // spec unit), count values are plain counts, and a value equal to Unlimited (-1)
-// means no cap. Each adapter resolves the concrete panel parameter name via
-// PanelParam.
+// means no cap. A plugin skips the knobs its panel does not have.
 type PackageSpec struct {
 	Name            string                 // deterministic package name, e.g. "whcms_s123"
 	FeatureList     string                 // cPanel only; "" defaults to "default"
@@ -81,7 +80,17 @@ type ServerInfo struct {
 	Meta        map[string]any
 }
 
-// ServerModule is implemented by the cpanel and directadmin adapters.
+// ServerPlugin describes a control panel to the core.
+type ServerPlugin struct {
+	ID   string // stored on every server and product: never change it
+	Name string
+	Port int // API port used when the admin leaves it blank
+	// ClientURL is where a client logs in, for the welcome email.
+	ClientURL func(hostname string) string
+	New       func(Host) ServerModule
+}
+
+// ServerModule talks to one kind of control panel.
 type ServerModule interface {
 	Name() string
 	// Create provisions a hosting account. Callers retrying a failed

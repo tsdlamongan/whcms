@@ -38,9 +38,9 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 const providerName = "directadmin"
@@ -332,25 +332,26 @@ func (c *Client) mergedPackageParams(ctx context.Context, s ports.ServerConfig, 
 	return params, nil
 }
 
-// daManagedFields is the set of DirectAdmin package fields (and their
-// u<field> unlimited-flag companions) this app fully owns via
-// domain.ProvisionKey/domain.PanelParam - always derived from the resolved
-// spec.Limits, or entirely omitted when the admin hasn't modeled that
-// resource as a Dynamic Spec, never inherited from a TemplatePackage. Only
-// genuinely unmodeled long-tail fields (Git, WordPress, ClamAV, skin,
-// language, etc.) are meant to pass through from the template untouched.
+// limitFields names the DirectAdmin package field of each package limit.
+var limitFields = map[plugin.ProvisionKey]string{
+	plugin.SpecDisk:          "quota",
+	plugin.SpecBandwidth:     "bandwidth",
+	plugin.SpecAddonDomains:  "vdomains",
+	plugin.SpecSubdomains:    "nsubdomains",
+	plugin.SpecParkedDomains: "domainptr",
+	plugin.SpecEmailAccounts: "nemails",
+	plugin.SpecDatabases:     "mysql",
+	plugin.SpecFTPAccounts:   "ftp",
+}
+
+// daManagedFields is the set of package fields (and their u<field> unlimited
+// flags) this app owns: always taken from spec.Limits, or left out when the
+// admin has not modeled that resource, never inherited from a TemplatePackage.
+// Only fields without a knob (Git, WordPress, ClamAV, skin, language, ...) pass
+// through from the template.
 func daManagedFields() map[string]bool {
-	keys := []domain.ProvisionKey{
-		domain.SpecDisk, domain.SpecBandwidth, domain.SpecAddonDomains,
-		domain.SpecSubdomains, domain.SpecParkedDomains, domain.SpecEmailAccounts,
-		domain.SpecDatabases, domain.SpecFTPAccounts,
-	}
-	out := make(map[string]bool, len(keys)*2)
-	for _, k := range keys {
-		name, _, ok := domain.PanelParam(domain.ModuleDirectAdmin, k)
-		if !ok {
-			continue
-		}
+	out := make(map[string]bool, len(limitFields)*2)
+	for _, name := range limitFields {
 		out[name] = true
 		out["u"+name] = true
 	}
@@ -429,8 +430,7 @@ func (c *Client) PackageInUse(ctx context.Context, s ports.ServerConfig, name st
 }
 
 // daPackageParams builds CMD_API_MANAGE_USER_PACKAGES form values from a
-// PackageSpec, mapping each canonical knob to its DirectAdmin field via
-// domain.PanelParam. Unlimited limits set the paired u<field>=ON flag.
+// PackageSpec, mapping each knob to its DirectAdmin field. Unlimited limits set the paired u<field>=ON flag.
 func daPackageParams(spec ports.PackageSpec, action string) url.Values {
 	params := url.Values{"action": {action}}
 	if action == "create" {
@@ -443,7 +443,7 @@ func daPackageParams(spec ports.PackageSpec, action string) url.Values {
 	// unconfirmed against official docs; it inherits from TemplatePackage
 	// (if any) or the panel's own create-time default.
 	for key, v := range spec.Limits {
-		name, _, ok := domain.PanelParam(domain.ModuleDirectAdmin, key)
+		name, ok := limitFields[key]
 		if !ok {
 			continue
 		}

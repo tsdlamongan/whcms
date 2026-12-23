@@ -8,10 +8,13 @@ import (
 	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
+	"github.com/tsdlamongan/whcms/backend/internal/integration/cpanel"
+	"github.com/tsdlamongan/whcms/backend/internal/integration/directadmin"
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -315,6 +318,7 @@ func newFixture() *fx {
 		Invoices: f.invoices,
 		Renewals: f.renewals,
 		Modules:  map[string]ports.ServerModule{"cpanel": f.cpanel},
+		Panels:   []plugin.ServerPlugin{cpanel.Plugin(), directadmin.Plugin()},
 		Crypt:    f.crypt,
 		Queue:    f.queue,
 		Notify:   f.notify,

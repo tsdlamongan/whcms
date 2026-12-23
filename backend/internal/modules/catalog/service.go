@@ -53,6 +53,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -126,6 +127,7 @@ type Deps struct {
 	Options  OptionStore
 	Specs    SpecStore
 	Coupons  ports.CouponRepo
+	Modules  []string // IDs of the control-panel plugins
 	Tx       ports.TxManager
 	Cache    ports.Cache
 	Audit    ports.AuditLogger
@@ -554,6 +556,13 @@ func (s *Service) GetProduct(ctx context.Context, id int64) (*domain.Product, er
 	return p, nil
 }
 
+func (s *Service) checkModule(name string) error {
+	if name == string(domain.ModuleNone) || slices.Contains(s.d.Modules, name) {
+		return nil
+	}
+	return apperr.Validation("invalid product", apperr.FieldError{Field: "module", Message: "unknown provisioning module"})
+}
+
 // CreateProduct creates a product.
 func (s *Service) CreateProduct(ctx context.Context, actorUserID int64, in ProductInput) (*domain.Product, error) {
 	if err := s.val.Struct(in); err != nil {
@@ -565,6 +574,9 @@ func (s *Service) CreateProduct(ctx context.Context, actorUserID int64, in Produ
 	if in.AutoSetup == "" {
 		in.AutoSetup = string(domain.SetupOnPayment)
 	}
+	if err := s.checkModule(in.Module); err != nil {
+		return nil, err
+	}
 	// Configurable products ignore PackageName entirely - provisioning builds and
 	// manages a per-service package from the chosen specs instead (see
 	// provisioning.Service.buildPackageSpec) - so it's never required here.
@@ -574,7 +586,7 @@ func (s *Service) CreateProduct(ctx context.Context, actorUserID int64, in Produ
 	}
 	if in.Configurable && in.Module == string(domain.ModuleNone) {
 		return nil, apperr.Validation("invalid product",
-			apperr.FieldError{Field: "configurable", Message: "requires a provisioning module (cpanel/directadmin)"})
+			apperr.FieldError{Field: "configurable", Message: "requires a provisioning module"})
 	}
 	if in.FeatureList != "" && in.Module != string(domain.ModuleCpanel) {
 		return nil, apperr.Validation("invalid product",
@@ -705,13 +717,16 @@ func (s *Service) UpdateProduct(ctx context.Context, actorUserID, id int64, in P
 	if in.WelcomeEmailTemplate != nil {
 		p.WelcomeEmailTemplate = *in.WelcomeEmailTemplate
 	}
+	if err := s.checkModule(string(p.Module)); err != nil {
+		return nil, err
+	}
 	if p.Module != domain.ModuleNone && !p.Configurable && p.PackageName == "" {
 		return nil, apperr.Validation("invalid product",
 			apperr.FieldError{Field: "package_name", Message: "is required when a provisioning module is set"})
 	}
 	if p.Configurable && p.Module == domain.ModuleNone {
 		return nil, apperr.Validation("invalid product",
-			apperr.FieldError{Field: "configurable", Message: "requires a provisioning module (cpanel/directadmin)"})
+			apperr.FieldError{Field: "configurable", Message: "requires a provisioning module"})
 	}
 	if p.FeatureList != "" && p.Module != domain.ModuleCpanel {
 		return nil, apperr.Validation("invalid product",

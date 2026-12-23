@@ -97,7 +97,7 @@ CSV export (stream). Client self: profile via auth /me for identity; client-faci
 (/api/v1/account/profile) for address fields.
 
 ### M-CATALOG `internal/modules/catalog`
-FR-PROD-001..007. Product groups CRUD, products CRUD (module binding cpanel|directadmin|none, package_name,
+FR-PROD-001..007. Product groups CRUD, products CRUD (module binding: a control-panel plugin or `none`, package_name,
 server_group_id, auto_setup, stock, welcome template), pricing per cycle CRUD (IDR), configurable option
 groups/options/values CRUD, coupons CRUD + Validate(code, productIDs, subtotal) → discount amount. Public:
 GET /products (grouped, visible only, cached via ports.Cache 10m, invalidate on write), GET /products/:slug,

@@ -137,6 +137,7 @@
 			pricing={data.pricing}
 			groups={data.groups}
 			serverGroups={data.serverGroups}
+			modules={data.modules}
 			templateKeys={data.templateKeys}
 			action="?/save"
 			errorText={productError}
