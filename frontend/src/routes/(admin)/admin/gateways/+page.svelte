@@ -3,29 +3,12 @@
 	import { enhance } from '$app/forms';
 	import { toast } from '$lib/stores/toast.svelte';
 	import { untrack } from 'svelte';
+	import GatewayForm from './GatewayForm.svelte';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
 
-	const duitkuForm = $derived(form?.action === 'duitku' ? form : undefined);
 	const manualForm = $derived(form?.action === 'manual' ? form : undefined);
-
-	let merchantCode = $state(untrack(() => duitkuForm?.merchantCode ?? data.duitku.merchantCode));
-	let mode = $state(untrack(() => duitkuForm?.mode ?? data.duitku.mode));
-	let baseUrl = $state(untrack(() => duitkuForm?.baseUrl ?? data.duitku.baseUrl));
-	let apiKey = $state('');
-	let clearApiKey = $state(false);
-	let submittingDuitku = $state(false);
-
-	const configured = $derived(merchantCode.trim().length > 0);
-
-	const duitkuErrorText = $derived(
-		duitkuForm?.errorKey
-			? duitkuForm.errorKey === 'adminBilling.gateways.errMerchantCode'
-				? 'Merchant code is required'
-				: 'Invalid mode'
-			: (duitkuForm?.errorMessage ?? null)
-	);
 
 	interface AccountRow {
 		bankName: string;
@@ -63,14 +46,9 @@
 
 <h1 class="hp-h1">Payment Gateways</h1>
 
-<div class="hp-info" style="display:flex;align-items:center;justify-content:space-between;gap:12px">
-	<span>
-		Looking to activate a new payment gateway? Visit <b>Apps &amp; Integrations</b> for a full list of
-		gateway integrations.
-	</span>
-	<a class="hp-btn" href="/admin/settings/overview">
-		<i class="fas fa-arrow-right"></i>Visit Apps &amp; Integrations
-	</a>
+<div class="hp-info">
+	Clients see the payment methods of every configured gateway. A new gateway is added as a plugin;
+	see docs/PLUGINS.md in the source code.
 </div>
 
 {#if data.errorMessage}
@@ -78,134 +56,12 @@
 		<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>{data.errorMessage}
 	</div>
 {/if}
-{#if duitkuErrorText}
-	<div class="hp-alert-red">
-		<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>{duitkuErrorText}
-	</div>
-{/if}
+
+{#each data.gateways as gateway (gateway.id)}
+	<GatewayForm {gateway} error={form?.action === gateway.id ? (form.errorMessage ?? null) : null} />
+{/each}
 
 <div class="hp-panel" style="max-width:680px">
-	<div class="hp-panel-hd">
-		<span class="title" style="display:flex;align-items:center;gap:10px">
-			<i class="fas fa-arrows-alt" style="color:#bbb"></i>Duitku
-			<span class={`hp-badge ${configured ? 'active' : 'inactive'}`}>
-				{configured ? 'Configured' : 'Not Configured'}
-			</span>
-		</span>
-		<span data-testid="gateway-apikey-indicator">
-			{#if data.duitku.apiKeySet}
-				<span class="hp-stext green" style="font-size:12px">
-					<i class="fas fa-check" style="margin-right:4px"></i>API Key Set
-				</span>
-			{:else}
-				<span class="hp-stext orange" style="font-size:12px">
-					<i class="fas fa-exclamation-triangle" style="margin-right:4px"></i>API Key Missing
-				</span>
-			{/if}
-		</span>
-	</div>
-
-	<div style="padding:18px">
-		<form
-			method="POST"
-			action="?/duitku"
-			use:enhance={() => {
-				submittingDuitku = true;
-				return async ({ result, update }) => {
-					submittingDuitku = false;
-					if (result.type === 'success') toast.success('Changes saved successfully');
-					await update({ reset: false, navigate: false });
-				};
-			}}
-		>
-			<div class="hp-formrow" data-testid="gateway-merchant-code">
-				<label for="gw-merchant">Merchant Code <span style="color:#d9534f">*</span></label>
-				<div class="hp-field">
-					<input
-						id="gw-merchant"
-						class="hp-input"
-						type="text"
-						name="merchant_code"
-						bind:value={merchantCode}
-						placeholder="DXXXX"
-						required
-					/>
-					<div class="hp-help" style="margin-top:3px">Your Duitku merchant code</div>
-				</div>
-			</div>
-
-			<div class="hp-formrow" data-testid="gateway-mode">
-				<label for="gw-mode">Mode</label>
-				<div class="hp-field">
-					<select id="gw-mode" class="hp-select" name="mode" bind:value={mode} required>
-						<option value="sandbox">Sandbox</option>
-						<option value="production">Production</option>
-					</select>
-				</div>
-			</div>
-
-			<div class="hp-formrow" data-testid="gateway-base-url">
-				<label for="gw-base-url">Base URL</label>
-				<div class="hp-field">
-					<input
-						id="gw-base-url"
-						class="hp-input"
-						type="text"
-						name="base_url"
-						bind:value={baseUrl}
-						placeholder="Auto (derived from Mode)"
-					/>
-					<div class="hp-help" style="margin-top:3px">
-						Custom endpoint — point this gateway at a different base URL (e.g. the local mock
-						server) without restarting anything. Leave blank to derive it from Mode
-						(sandbox.duitku.com / passport.duitku.com).
-					</div>
-				</div>
-			</div>
-
-			<div class="hp-formrow" data-testid="gateway-api-key">
-				<label for="gw-api-key">API Key</label>
-				<div class="hp-field">
-					<input
-						id="gw-api-key"
-						class="hp-input"
-						type="password"
-						name="api_key"
-						autocomplete="off"
-						bind:value={apiKey}
-						disabled={clearApiKey}
-						placeholder={data.duitku.apiKeySet
-							? '•••••••• (leave blank to keep unchanged)'
-							: 'Not set'}
-					/>
-					<div class="hp-help" style="margin-top:3px">
-						Stored encrypted; the DUITKU_API_KEY environment variable is the fallback when left
-						blank.
-					</div>
-					{#if data.duitku.apiKeySet}
-						<label class="hp-checkline" style="margin-top:6px">
-							<input
-								type="checkbox"
-								name="clear_api_key"
-								bind:checked={clearApiKey}
-								data-testid="gateway-clear-api-key"
-							/>
-							Clear stored key
-						</label>
-					{/if}
-				</div>
-			</div>
-
-			<div class="hp-form-actions" style="justify-content:flex-end">
-				<button type="submit" class="hp-btn hp-btn-primary" disabled={submittingDuitku}>
-					<span data-testid="gateway-save">Save Changes</span>
-				</button>
-			</div>
-		</form>
-	</div>
-</div>
-
-<div class="hp-panel" style="max-width:680px;margin-top:18px">
 	<div class="hp-panel-hd">
 		<span class="title" style="display:flex;align-items:center;gap:10px">
 			<i class="fas fa-university" style="color:#bbb"></i>Manual / Bank Transfer

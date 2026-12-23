@@ -6,6 +6,15 @@ All notable changes to WHCMS are documented here. The format follows
 
 ## [Unreleased]
 
+### Plugins
+- Payment gateways are plugins: one Go package that implements
+  `backend/pkg/plugin` and one line in `backend/plugins/plugins.go`. The admin
+  form, encrypted storage, webhook route and reconciliation come from the core.
+  See `docs/PLUGINS.md`.
+- **Breaking (API):** `GET /admin/gateways` returns a list of gateways with
+  their fields, and `PUT /admin/gateways` became `PUT /admin/gateways/:id`.
+  Saved Duitku settings and the webhook URL stay the same.
+
 ### Added
 - Domain sniper (admin side): background hunts that keep trying to register a
   dropping domain until the registrar accepts it. A supervisor in the worker

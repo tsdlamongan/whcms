@@ -6,6 +6,7 @@ import (
 	"errors"
 	"io"
 	"log/slog"
+	"net/http"
 	"net/http/httptest"
 	"net/url"
 	"strings"
@@ -18,6 +19,7 @@ import (
 	transporthttp "github.com/tsdlamongan/whcms/backend/internal/transport/http"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/httpx"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
@@ -46,9 +48,8 @@ func (s fakeMW) RateLimit(string, int, time.Duration) fiber.Handler { return pas
 // fakeService mocks payments.PaymentsService with function fields.
 type fakeService struct {
 	GetPaymentMethodsFn        func(ctx context.Context, clientID, invoiceID int64) ([]ports.PaymentMethod, error)
-	PayInvoiceFn               func(ctx context.Context, actorUserID, clientID, invoiceID int64, method string) (*payments.PaymentInstruction, error)
-	HandleCallbackFn           func(ctx context.Context, p ports.CallbackPayload) error
-	ResolveReturnFn            func(ctx context.Context, merchantOrderID string) string
+	PayInvoiceFn               func(ctx context.Context, actorUserID, clientID, invoiceID int64, gateway, method string) (*payments.PaymentInstruction, error)
+	HandleCallbackFn           func(ctx context.Context, gateway string, r *http.Request) (any, error)
 	ResolveReturnInfoFn        func(ctx context.Context, merchantOrderID string, clientID int64) (*payments.ReturnInfo, error)
 	ListTransactionsFn         func(ctx context.Context, p ports.ListParams) ([]domain.Transaction, int64, error)
 	ListMyTransactionsFn       func(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Transaction, int64, error)
@@ -62,25 +63,18 @@ func (f *fakeService) GetPaymentMethods(ctx context.Context, clientID, invoiceID
 	return nil, nil
 }
 
-func (f *fakeService) PayInvoice(ctx context.Context, actorUserID, clientID, invoiceID int64, method string) (*payments.PaymentInstruction, error) {
+func (f *fakeService) PayInvoice(ctx context.Context, actorUserID, clientID, invoiceID int64, gateway, method string) (*payments.PaymentInstruction, error) {
 	if f.PayInvoiceFn != nil {
-		return f.PayInvoiceFn(ctx, actorUserID, clientID, invoiceID, method)
+		return f.PayInvoiceFn(ctx, actorUserID, clientID, invoiceID, gateway, method)
 	}
 	return &payments.PaymentInstruction{Status: "pending"}, nil
 }
 
-func (f *fakeService) HandleCallback(ctx context.Context, p ports.CallbackPayload) error {
+func (f *fakeService) HandleCallback(ctx context.Context, gateway string, r *http.Request) (any, error) {
 	if f.HandleCallbackFn != nil {
-		return f.HandleCallbackFn(ctx, p)
+		return f.HandleCallbackFn(ctx, gateway, r)
 	}
-	return nil
-}
-
-func (f *fakeService) ResolveReturn(ctx context.Context, merchantOrderID string) string {
-	if f.ResolveReturnFn != nil {
-		return f.ResolveReturnFn(ctx, merchantOrderID)
-	}
-	return "http://front.test/billing"
+	return nil, nil
 }
 
 func (f *fakeService) ResolveReturnInfo(ctx context.Context, merchantOrderID string, clientID int64) (*payments.ReturnInfo, error) {
@@ -181,7 +175,7 @@ func TestPayEndpoint(t *testing.T) {
 	var gotActor, gotClient, gotInvoice int64
 	var gotMethod string
 	svc := &fakeService{
-		PayInvoiceFn: func(ctx context.Context, actorUserID, clientID, invoiceID int64, method string) (*payments.PaymentInstruction, error) {
+		PayInvoiceFn: func(ctx context.Context, actorUserID, clientID, invoiceID int64, gateway, method string) (*payments.PaymentInstruction, error) {
 			gotActor, gotClient, gotInvoice, gotMethod = actorUserID, clientID, invoiceID, method
 			return &payments.PaymentInstruction{
 				Status: "pending", MerchantOrderID: "INV-202607-000001-01",
@@ -231,7 +225,7 @@ func TestPayEndpointMissingMethod(t *testing.T) {
 
 func TestPayEndpointServiceConflict(t *testing.T) {
 	svc := &fakeService{
-		PayInvoiceFn: func(ctx context.Context, a, c, i int64, m string) (*payments.PaymentInstruction, error) {
+		PayInvoiceFn: func(ctx context.Context, a, c, i int64, _, m string) (*payments.PaymentInstruction, error) {
 			return nil, apperr.Conflict("invoice is not payable")
 		},
 	}
@@ -269,12 +263,13 @@ func postForm(t *testing.T, app *fiber.App, form url.Values) *httptest.ResponseR
 	return rec
 }
 
-func TestWebhookParsesFormAndAnswersOK(t *testing.T) {
-	var got ports.CallbackPayload
+func TestWebhookPassesRequestToTheGateway(t *testing.T) {
+	var reply any
 	svc := &fakeService{
-		HandleCallbackFn: func(ctx context.Context, p ports.CallbackPayload) error {
-			got = p
-			return nil
+		HandleCallbackFn: func(ctx context.Context, gateway string, r *http.Request) (any, error) {
+			assert.Equal(t, "duitku", gateway)
+			assert.Equal(t, "INV-202607-000001-01", r.PostFormValue("merchantOrderId"))
+			return reply, nil
 		},
 	}
 	app := newApp(svc, httpx.AuthIdentity{})
@@ -282,17 +277,16 @@ func TestWebhookParsesFormAndAnswersOK(t *testing.T) {
 	rec := postForm(t, app, callbackForm())
 	assert.Equal(t, 200, rec.Code)
 	assert.Equal(t, "OK", rec.Body.String())
-	assert.Equal(t, "DEMO", got.MerchantCode)
-	assert.Equal(t, "150000", got.Amount)
-	assert.Equal(t, "INV-202607-000001-01", got.MerchantOrderID)
-	assert.Equal(t, "00", got.ResultCode)
-	assert.Equal(t, "862f4f3c58f4f6e676038789450a4ffd", got.Signature)
+
+	reply = map[string]string{"responseCode": "2002500"}
+	rec = postForm(t, app, callbackForm())
+	assert.JSONEq(t, `{"responseCode":"2002500"}`, rec.Body.String())
 }
 
 func TestWebhookBadSignature400(t *testing.T) {
 	svc := &fakeService{
-		HandleCallbackFn: func(ctx context.Context, p ports.CallbackPayload) error {
-			return payments.ErrBadSignature
+		HandleCallbackFn: func(ctx context.Context, gateway string, r *http.Request) (any, error) {
+			return nil, plugin.ErrBadSignature
 		},
 	}
 	app := newApp(svc, httpx.AuthIdentity{})
@@ -303,8 +297,8 @@ func TestWebhookBadSignature400(t *testing.T) {
 
 func TestWebhookUnknownOrder404(t *testing.T) {
 	svc := &fakeService{
-		HandleCallbackFn: func(ctx context.Context, p ports.CallbackPayload) error {
-			return apperr.NotFound("transaction")
+		HandleCallbackFn: func(ctx context.Context, gateway string, r *http.Request) (any, error) {
+			return nil, apperr.NotFound("transaction")
 		},
 	}
 	app := newApp(svc, httpx.AuthIdentity{})
@@ -312,19 +306,11 @@ func TestWebhookUnknownOrder404(t *testing.T) {
 	assert.Equal(t, 404, rec.Code)
 }
 
-func TestWebhookMissingMerchantOrderID400(t *testing.T) {
-	app := newApp(&fakeService{}, httpx.AuthIdentity{})
-	form := callbackForm()
-	form.Del("merchantOrderId")
-	rec := postForm(t, app, form)
-	assert.Equal(t, 400, rec.Code)
-}
-
 func TestWebhookOversizedBody413(t *testing.T) {
 	app := newApp(&fakeService{
-		HandleCallbackFn: func(ctx context.Context, p ports.CallbackPayload) error {
+		HandleCallbackFn: func(ctx context.Context, gateway string, r *http.Request) (any, error) {
 			t.Fatal("HandleCallback must not be reached for an oversized body")
-			return nil
+			return nil, nil
 		},
 	}, httpx.AuthIdentity{})
 
@@ -362,18 +348,18 @@ func TestWebhookIsRateLimited(t *testing.T) {
 	app := fiber.New()
 	payments.NewHandler(&fakeService{}, mw).RegisterRoutes(app.Group("/api/v1"))
 
-	require.Len(t, mw.calls, 2, "webhooks:duitku and payments:return each register one RateLimit call")
+	require.Len(t, mw.calls, 2, "webhooks and payments:return each register one RateLimit call")
 	var webhookCall *struct {
 		prefix string
 		limit  int
 		window time.Duration
 	}
 	for i := range mw.calls {
-		if mw.calls[i].prefix == "webhooks:duitku" {
+		if mw.calls[i].prefix == "webhooks" {
 			webhookCall = &mw.calls[i]
 		}
 	}
-	require.NotNil(t, webhookCall, "POST /webhooks/duitku must be rate-limited")
+	require.NotNil(t, webhookCall, "POST /webhooks/:gateway must be rate-limited")
 	assert.Positive(t, webhookCall.limit)
 	assert.Positive(t, webhookCall.window)
 

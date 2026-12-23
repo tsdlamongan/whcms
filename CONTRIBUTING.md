@@ -57,6 +57,9 @@ tests) — the step-by-step recipe is in `CLAUDE.md` §3. Frontend pages pair
 `+page.server.ts` (load + actions via the BFF `apiFetch`) with
 `+page.svelte`.
 
+A new payment gateway is a plugin: one package and one line in
+`backend/plugins/plugins.go`. See [`docs/PLUGINS.md`](docs/PLUGINS.md).
+
 Before opening a PR:
 
 ```bash

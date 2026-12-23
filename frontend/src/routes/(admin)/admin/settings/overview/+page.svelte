@@ -94,7 +94,7 @@
 			title: 'Payment Gateways',
 			href: '/admin/gateways',
 			icon: 'fas fa-credit-card',
-			desc: 'Duitku credentials and mode, plus the manual bank-transfer gateway.',
+			desc: 'Gateway credentials and mode, plus the manual bank-transfer gateway.',
 			category: 'apps',
 			taskKey: 'gateway'
 		},

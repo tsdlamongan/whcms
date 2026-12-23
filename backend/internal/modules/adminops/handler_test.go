@@ -90,7 +90,7 @@ type fakeAdminService struct {
 	DeleteModuleActionFn      func(ctx context.Context, actorUserID int64, queue, id string) error
 	DismissAllModuleActionsFn func(ctx context.Context, actorUserID int64, f ports.ModuleActionFilter) (int, error)
 	GatewaysFn                func(ctx context.Context) (*adminops.GatewaysConfig, error)
-	UpdateGatewaysFn          func(ctx context.Context, actorUserID int64, in adminops.UpdateGatewaysInput) (*adminops.GatewaysConfig, error)
+	UpdateGatewayFn           func(ctx context.Context, actorUserID int64, id string, values map[string]string) (*adminops.GatewayConfig, error)
 	UpdateManualGatewayFn     func(ctx context.Context, actorUserID int64, in adminops.UpdateManualGatewayInput) (*adminops.ManualGatewayConfig, error)
 }
 
@@ -220,11 +220,11 @@ func (f *fakeAdminService) Gateways(ctx context.Context) (*adminops.GatewaysConf
 	return &adminops.GatewaysConfig{}, nil
 }
 
-func (f *fakeAdminService) UpdateGateways(ctx context.Context, actorUserID int64, in adminops.UpdateGatewaysInput) (*adminops.GatewaysConfig, error) {
-	if f.UpdateGatewaysFn != nil {
-		return f.UpdateGatewaysFn(ctx, actorUserID, in)
+func (f *fakeAdminService) UpdateGateway(ctx context.Context, actorUserID int64, id string, values map[string]string) (*adminops.GatewayConfig, error) {
+	if f.UpdateGatewayFn != nil {
+		return f.UpdateGatewayFn(ctx, actorUserID, id, values)
 	}
-	return &adminops.GatewaysConfig{}, nil
+	return &adminops.GatewayConfig{}, nil
 }
 
 func (f *fakeAdminService) UpdateManualGateway(ctx context.Context, actorUserID int64, in adminops.UpdateManualGatewayInput) (*adminops.ManualGatewayConfig, error) {
@@ -794,41 +794,33 @@ func TestLogsRequirePermission(t *testing.T) {
 }
 
 func TestGatewaysEndpoints(t *testing.T) {
+	var gotID string
+	var gotValues map[string]string
 	svc := &fakeAdminService{
 		GatewaysFn: func(context.Context) (*adminops.GatewaysConfig, error) {
-			return &adminops.GatewaysConfig{Duitku: adminops.DuitkuGatewayConfig{
-				MerchantCode: "D1", Mode: "sandbox", BaseURL: "https://sandbox.duitku.com", APIKeySet: true,
-			}}, nil
+			return &adminops.GatewaysConfig{Gateways: []adminops.GatewayConfig{{ID: "duitku", Name: "Duitku"}}}, nil
 		},
-	}
-	var gotIn adminops.UpdateGatewaysInput
-	svc.UpdateGatewaysFn = func(_ context.Context, actor int64, in adminops.UpdateGatewaysInput) (*adminops.GatewaysConfig, error) {
-		gotIn = in
-		return &adminops.GatewaysConfig{Duitku: adminops.DuitkuGatewayConfig{
-			MerchantCode: in.MerchantCode, Mode: in.Mode, BaseURL: in.BaseURL, APIKeySet: true,
-		}}, nil
+		UpdateGatewayFn: func(_ context.Context, _ int64, id string, values map[string]string) (*adminops.GatewayConfig, error) {
+			gotID, gotValues = id, values
+			return &adminops.GatewayConfig{ID: id}, nil
+		},
 	}
 	app := newApp(svc, adminMW())
 
 	resp, err := app.Test(httptest.NewRequest("GET", "/api/v1/admin/gateways", nil))
 	require.NoError(t, err)
 	assert.Equal(t, 200, resp.StatusCode)
-	env := readEnvelope(t, resp.Body)
-	assert.Contains(t, string(env.Data), `"api_key_set":true`)
-	assert.Contains(t, string(env.Data), `"base_url":"https://sandbox.duitku.com"`)
-	assert.NotContains(t, string(env.Data), "api_key\"", "never expose the secret itself")
+	assert.Contains(t, string(readEnvelope(t, resp.Body).Data), `"id":"duitku"`)
 
-	req := httptest.NewRequest("PUT", "/api/v1/admin/gateways",
-		strings.NewReader(`{"merchant_code":"D2","mode":"production","base_url":"http://mockserver:9090"}`))
+	req := httptest.NewRequest("PUT", "/api/v1/admin/gateways/duitku", strings.NewReader(`{"values":{"merchant_code":"D2"}}`))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err = app.Test(req)
 	require.NoError(t, err)
 	assert.Equal(t, 200, resp.StatusCode)
-	assert.Equal(t, "D2", gotIn.MerchantCode)
-	assert.Equal(t, "production", gotIn.Mode)
-	assert.Equal(t, "http://mockserver:9090", gotIn.BaseURL)
+	assert.Equal(t, "duitku", gotID)
+	assert.Equal(t, map[string]string{"merchant_code": "D2"}, gotValues)
 
-	req = httptest.NewRequest("PUT", "/api/v1/admin/gateways", strings.NewReader("nope"))
+	req = httptest.NewRequest("PUT", "/api/v1/admin/gateways/duitku", strings.NewReader("nope"))
 	req.Header.Set("Content-Type", "application/json")
 	resp, err = app.Test(req)
 	require.NoError(t, err)
@@ -894,7 +886,7 @@ func TestHandlersPropagateServiceErrors(t *testing.T) {
 			return nil, 0, boom
 		},
 		GatewaysFn: func(context.Context) (*adminops.GatewaysConfig, error) { return nil, boom },
-		UpdateGatewaysFn: func(context.Context, int64, adminops.UpdateGatewaysInput) (*adminops.GatewaysConfig, error) {
+		UpdateGatewayFn: func(context.Context, int64, string, map[string]string) (*adminops.GatewayConfig, error) {
 			return nil, boom
 		},
 		UpdateManualGatewayFn: func(context.Context, int64, adminops.UpdateManualGatewayInput) (*adminops.ManualGatewayConfig, error) {
@@ -916,7 +908,7 @@ func TestHandlersPropagateServiceErrors(t *testing.T) {
 		{"GET", "/api/v1/admin/logs/email", ""},
 		{"GET", "/api/v1/admin/logs/integration", ""},
 		{"GET", "/api/v1/admin/gateways", ""},
-		{"PUT", "/api/v1/admin/gateways", `{"merchant_code":"D1","mode":"sandbox"}`},
+		{"PUT", "/api/v1/admin/gateways/duitku", `{"values":{}}`},
 		{"PUT", "/api/v1/admin/gateways/manual", `{"enabled":true}`},
 	}
 	for _, tc := range cases {

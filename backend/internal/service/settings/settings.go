@@ -75,12 +75,8 @@ var Spec = map[string]Kind{
 // only the sniper supervisor writes them (a pause is cleared by the supervisor
 // itself once the registrar account is healthy), never an admin edit.
 //
-// gateway.duitku.merchant_code and gateway.duitku.mode are intentionally
-// NOT in Spec: they are already editable (masked) via the dedicated
-// GET/PUT /admin/gateways endpoint (internal/modules/adminops). Whitelisting
-// them here too would open a second, unmasked write path for the same keys
-// through the generic settings endpoint - a confusing duplicate. Keep
-// gateway config edits on the adminops endpoint only.
+// gateway.* keys are not in Spec: /admin/gateways edits them and masks the
+// secrets, which this generic endpoint would not do.
 
 // Service exposes grouped settings reads and validated, audited updates.
 type Service struct {

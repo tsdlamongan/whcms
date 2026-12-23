@@ -104,7 +104,7 @@ type App struct {
 func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.Client, s3 *storage.Client, log *slog.Logger) (*App, error) {
     // 1. repos (any order)
     // 2. 8 forwarders (zero value)
-    // 3. adapters (duitku, cpanel, directadmin, rdash) from cfg
+    // 3. gateway plugins (backend/plugins) + adapters (cpanel, directadmin, rdash)
     // 4. services (any order, using forwarders for the 8 cross-service deps)
     // 5. bind forwarders to the real services
     // 6. return *App
@@ -140,7 +140,7 @@ here — by the time `worker.Deps` is assembled, every field is a real concrete 
 `billingRepo := billing.NewRepo(db)` (satisfies `ports.InvoiceRepo` AND module-local `InvoiceStore` — reuse this ONE instance everywhere billing's repo is needed: `Deps.Invoices` here, `orders.Deps.InvoiceSt`, `provisioning.Deps.Invoices`, `payments.Deps.Invoices`). `billing.New(billing.Deps{Tx, Invoices: billingRepo, Transactions: paymentsRepo, Clients: clientsRepo, Users: authUsersRepo, Services: provisioningRepo, Domains: domainsRepo, Coupons: catalogRepo.CouponRepo(), Settings: settingsRepo, Credit: creditFwd, Payments: paymentApplierFwd, Activator: serviceActivatorFwd, Renewer: serviceRenewerFwd, DomainRenewer: domainRenewerFwd, Notifier: notificationFwd, PDF: pdf.New(), Storage: s3, Enqueuer: enqueuer, Audit, Clock, FrontendURL: cfg.FrontendURL})`. This `*billing.Service` IS both the invoice-creator forwarder target AND the paid-invoice-processor forwarder target — bind both after construction. Handler: `billing.NewHandler(svc, mw).RegisterRoutes(api)`.
 
 ### payments
-`paymentsRepo := payments.NewRepo(db)`. `payments.New(payments.Deps{Tx, Invoices: billingRepo, Transactions: paymentsRepo, Clients: clientsRepo, Users: authUsersRepo, Gateways: map[string]ports.PaymentGateway{"duitku": duitkuAdapter, "manual": manualAdapter}, GatewayOrder: []string{"duitku", "manual"}, DefaultGateway: "duitku", Processor: paidInvoiceProcessorFwd, Credits: creditFwd, Cache: cache.New(rdb), Clock, Audit, IntLog: integrationLogger, Log: log, AppBaseURL: cfg.AppBaseURL, FrontendURL: cfg.FrontendURL})`. `Gateways` is a registry keyed by `domain.Gateway` code — `GetPaymentMethods` aggregates across `GatewayOrder`; `PayInvoice` routes `"credit"` → credit, `payments.ManualMethodBankTransfer` ("bank_transfer") → the `"manual"` entry, anything else → `DefaultGateway` ("duitku", preserving raw Duitku channel codes like "VA"/"OV" unprefixed). `HandleCallback`/`ReconcileOne` stay hardcoded to a fixed `Gateways["duitku"]` lookup (webhook shape + external status polling are inherently Duitku-specific; manual has neither). This `*payments.Service` IS the payment-applier forwarder target — bind after construction. Handler: `payments.NewHandler(svc, mw).RegisterRoutes(api)`.
+`paymentsRepo := payments.NewRepo(db)`. `payments.New(payments.Deps{Tx, Invoices: billingRepo, Transactions: paymentsRepo, Clients: clientsRepo, Users: authUsersRepo, Gateways: gateways, GatewayOrder: gatewayOrder, DefaultGateway: gatewayOrder[0], Processor: paidInvoiceProcessorFwd, Credits: creditFwd, Cache: cache.New(rdb), Clock, Audit, IntLog: integrationLogger, Log: log, AppBaseURL: cfg.AppBaseURL, FrontendURL: cfg.FrontendURL})`. `gateways` holds every plugin from `plugins.Gateways()` by ID, then `"manual"`; `validateGateways` stops the build on a duplicate or reserved ID. This `*payments.Service` IS the payment-applier forwarder target — bind after construction. Handler: `payments.NewHandler(svc, mw).RegisterRoutes(api)`.
 
 ### provisioning
 `provisioningRepo := provisioning.NewRepo(db)` (satisfies `Deps.Services`; use `provisioningRepo.Servers()` for anything needing `ports.ServerRepo`, including `Deps.Servers` itself). `provisioning.New(provisioning.Deps{Services: provisioningRepo, Servers: provisioningRepo, Products: catalogRepo, Clients: clientsRepo, Users: authUsersRepo, Invoices: billingRepo, Modules: map[string]ports.ServerModule{"cpanel": cpanelAdapter, "directadmin": directadminAdapter}, Crypt: encryptor, Queue: enqueuer, Notify: notificationFwd, Billing: invoiceCreatorFwd, Credit: creditFwd, Settings: settingsRepo, Tx, Audit, Clock})`. This `*provisioning.Service` IS the service-renewer forwarder target — bind after construction. Handler: `provisioning.NewHandler(svc, mw).RegisterRoutes(api)`.
@@ -158,40 +158,17 @@ here — by the time `worker.Deps` is assembled, every field is a real concrete 
 `templateRepo := notifications.NewTemplateRepo(db)`. `notifications.New(notifications.Deps{Templates: templateRepo, Logs: repository.NewEmailLogRepo(db), Users: authUsersRepo, Clients: clientsRepo, Settings: settingsRepo, Storage: s3, Mailer: mailerImpl, Enqueuer: enqueuer, Audit, Clock, FrontendURL: cfg.FrontendURL, AdminAlertEmail: cfg.AdminAlertEmail})`. This `*notifications.Service` IS the notification-sender forwarder target — bind after construction (do this EARLY since so many other services' construction just stores the forwarder value, order doesn't matter, but the BIND must happen before `main()` returns / before the server starts accepting traffic). Handler: `notifications.NewHandler(svc, mw).RegisterRoutes(api)`. `mailerImpl, err := mailer.New(cfg, log)`.
 
 ### adminops
-`adminopsRepo := adminops.NewRepo(db)`. `adminops.New(adminops.Deps{Dashboard: adminopsRepo, Logs: adminopsRepo, Staff: adminopsRepo, Users: authUsersRepo, Audit: repository.NewAuditRepo(db), EmailLogs: repository.NewEmailLogRepo(db), Settings: settingsRepo, Cache: cache.New(rdb), Hasher: crypto.NewPasswordHasher(), AuditLog: auditLogger, Clock: clk, Secrets: adminops.GatewaySecrets{DuitkuMerchantCode: cfg.DuitkuMerchantCode, DuitkuMode: cfg.DuitkuEnv, DuitkuBaseURL: cfg.DuitkuBaseURL, DuitkuAPIKeySet: cfg.DuitkuAPIKey != ""}})`. Handler: `adminops.NewHandler(svc, mw).RegisterRoutes(api)`.
+`adminopsRepo := adminops.NewRepo(db)`. `adminops.New(adminops.Deps{Dashboard: adminopsRepo, Logs: adminopsRepo, Staff: adminopsRepo, Users: authUsersRepo, Audit: repository.NewAuditRepo(db), EmailLogs: repository.NewEmailLogRepo(db), Settings: settingsRepo, Cache: cache.New(rdb), Hasher: crypto.NewPasswordHasher(), AuditLog: auditLogger, Clock: clk, Gateways: gatewayPlugins, Config: pluginConfig})`. Handler: `adminops.NewHandler(svc, mw).RegisterRoutes(api)`.
 
 ### adapters (construct before services that need them)
 ```go
 httpClient := &http.Client{Timeout: 30 * time.Second}
 integrationLogger := repository.NewIntegrationLogger(repository.NewIntegrationLogRepo(db), log)
-// resolveDuitkuCredentials re-reads merchant code/mode-or-overridden base
-// URL/API key from settings (env fallback per field) on every call — see
-// resolveRDashCredentials below for a similar pattern. Base URL precedence
-// (resolveDuitkuBaseURL): DB setting override > explicit DUITKU_BASE_URL env
-// pin (e.g. dev/E2E pinning at the mockserver) > live mode-derived
-// sandbox/production URL — the env pin must outrank live mode, or every
-// dev/E2E run would suddenly call real Duitku the moment this wiring landed
-// (a real regression caught by the E2E suite, not just designed on paper).
-resolveDuitkuCredentials := func(ctx context.Context) (duitku.Credentials, error) {
-    merchantCode, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuMerchantCode, cfg.DuitkuMerchantCode)
-    if err != nil { return duitku.Credentials{}, err }
-    mode, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuMode, cfg.DuitkuEnv)
-    if err != nil { return duitku.Credentials{}, err }
-    settingBaseURL, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuBaseURL, "")
-    if err != nil { return duitku.Credentials{}, err }
-    baseURL := resolveDuitkuBaseURL(settingBaseURL, cfg.DuitkuBaseURLExplicit, mode)
-    enc, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuAPIKeyEnc, "")
-    if err != nil { return duitku.Credentials{}, err }
-    apiKey := cfg.DuitkuAPIKey
-    if enc != "" {
-        if apiKey, err = encryptor.Decrypt(enc); err != nil { return duitku.Credentials{}, err }
-    }
-    return duitku.Credentials{MerchantCode: merchantCode, APIKey: apiKey, BaseURL: baseURL}, nil
+// pluginConfig reads and saves plugin settings (env fallback per field).
+pluginConfig := &pluginconfig.Store{Settings: settingsRepo, Encryptor: encryptor, Env: cfg.Env}
+for _, p := range plugins.Gateways() {
+    gateways[p.ID] = p.New(plugin.Host{Config: /* pluginConfig.Values for p */, CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID, Log: integrationLogger, Clock: clk})
 }
-duitkuAdapter := duitku.New(duitku.Config{
-    MerchantCode: cfg.DuitkuMerchantCode, APIKey: cfg.DuitkuAPIKey, BaseURL: cfg.DuitkuBaseURL,
-    CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/duitku", ReturnURL: cfg.FrontendURL + "/payments/return",
-}, resolveDuitkuCredentials, integrationLogger, clk)
 cpanelAdapter := cpanel.New(cpanel.Config{}, httpClient, integrationLogger, clk)
 directadminAdapter := directadmin.New(directadmin.Config{}, httpClient, integrationLogger, clk)
 rdashAdapter := rdash.New(rdash.Config{BaseURL: cfg.RDashBaseURL, ResellerID: cfg.RDashResellerID, APIKey: cfg.RDashAPIKey}, nil, integrationLogger, clk)

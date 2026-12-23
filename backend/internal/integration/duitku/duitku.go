@@ -1,4 +1,4 @@
-// Package duitku implements ports.PaymentGateway against the Duitku V2 API
+// Package duitku is the payment gateway plugin for the Duitku V2 API
 // (mirrored by the local mockserver).
 //
 // Endpoints:
@@ -16,7 +16,7 @@
 //
 // Amounts are whole-IDR integers; Duitku renders response amounts/fees as JSON
 // strings, so decoding accepts both numbers and numeric strings. Every HTTP
-// attempt is recorded through ports.IntegrationLogger with signatures and keys
+// attempt is recorded through plugin.IntegrationLogger with signatures and keys
 // redacted. Read-only calls (getpaymentmethod, transactionStatus) retry up to
 // 2 extra times on 5xx/network errors; inquiry is never auto-retried. A lite
 // circuit breaker fast-fails for 60s after 3 consecutive transport/5xx
@@ -31,14 +31,13 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"log/slog"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 const providerName = "duitku"
@@ -89,25 +88,20 @@ type Client struct {
 	cfg     Config
 	resolve func(ctx context.Context) (Credentials, error)
 	http    *http.Client
-	ilog    ports.IntegrationLogger
-	clock   ports.Clock
+	ilog    plugin.IntegrationLogger
+	clock   plugin.Clock
 	brk     *breaker
 }
 
 // Compile-time interface assertion.
-var _ ports.PaymentGateway = (*Client)(nil)
+var _ plugin.PaymentGateway = (*Client)(nil)
 
 // New builds a Client. A nil httpClient gets a default 30s-timeout client; a
 // caller-provided client without a timeout is shallow-copied and given one.
 //
-// resolve, when non-nil, is consulted on every call to get the *effective*
-// merchant code, API key and base URL for that call - this is what lets
-// admin-configured values (merchant code/mode/base-url settings, API key
-// encrypted at rest) take effect without restarting the process: no
-// caching, just a fresh read each call. If resolve is nil or errors, the
-// static Config values (env-var-sourced) are used instead and the error is
-// logged as a warning, never as a hard failure.
-func New(cfg Config, resolve func(ctx context.Context) (Credentials, error), httpClient *http.Client, ilog ports.IntegrationLogger, clock ports.Clock) *Client {
+// resolve, when non-nil, replaces the static merchant code, API key and base URL
+// and is read on every call, so admin changes apply without a restart.
+func New(cfg Config, resolve func(ctx context.Context) (Credentials, error), httpClient *http.Client, ilog plugin.IntegrationLogger, clock plugin.Clock) *Client {
 	cfg.BaseURL = strings.TrimRight(cfg.BaseURL, "/")
 	hc := &http.Client{Timeout: defaultTimeout}
 	if httpClient != nil {
@@ -120,23 +114,16 @@ func New(cfg Config, resolve func(ctx context.Context) (Credentials, error), htt
 	return &Client{cfg: cfg, resolve: resolve, http: hc, ilog: ilog, clock: clock, brk: newBreaker()}
 }
 
-// resolveCreds returns the effective credentials for one call: resolve's
-// result when it succeeds, otherwise the static (env-sourced) Config values
-// as a whole (per-field env-fallback, e.g. "use the env base URL only if the
-// merchant_code setting itself couldn't be read", is the resolve closure's
-// responsibility, not this method's).
-func (c *Client) resolveCreds(ctx context.Context) Credentials {
-	fallback := Credentials{MerchantCode: c.cfg.MerchantCode, APIKey: c.cfg.APIKey, BaseURL: c.cfg.BaseURL}
+func (c *Client) resolveCreds(ctx context.Context) (Credentials, error) {
 	if c.resolve == nil {
-		return fallback
+		return Credentials{MerchantCode: c.cfg.MerchantCode, APIKey: c.cfg.APIKey, BaseURL: c.cfg.BaseURL}, nil
 	}
 	creds, err := c.resolve(ctx)
 	if err != nil {
-		slog.Default().WarnContext(ctx, "duitku: resolve live credentials failed, using static fallback", "error", err)
-		return fallback
+		return Credentials{}, apperr.Internal(fmt.Errorf("duitku: read settings: %w", err))
 	}
 	creds.BaseURL = strings.TrimRight(creds.BaseURL, "/")
-	return creds
+	return creds, nil
 }
 
 // Wire types
@@ -202,16 +189,19 @@ type statusResponse struct {
 	StatusMessage   string    `json:"statusMessage"`
 }
 
-// ports.PaymentGateway
+// plugin.PaymentGateway
 
 // GetPaymentMethods lists the payment channels available for the given amount
 // (whole IDR), including per-channel fees. Without credentials there are none.
-func (c *Client) GetPaymentMethods(ctx context.Context, amount int64) ([]ports.PaymentMethod, error) {
+func (c *Client) GetPaymentMethods(ctx context.Context, amount int64) ([]plugin.PaymentMethod, error) {
 	if amount <= 0 {
 		return nil, apperr.Validation("amount must be positive",
 			apperr.FieldError{Field: "amount", Message: "must be positive"})
 	}
-	creds := c.resolveCreds(ctx)
+	creds, err := c.resolveCreds(ctx)
+	if err != nil {
+		return nil, err
+	}
 	if creds.MerchantCode == "" || creds.APIKey == "" {
 		return nil, nil
 	}
@@ -239,7 +229,7 @@ func (c *Client) GetPaymentMethods(ctx context.Context, amount int64) ([]ports.P
 		return nil, apperr.Newf(apperr.CodeExternal, "%s error: %s", providerName, out.ResponseMessage).
 			WithCause(fmt.Errorf("getpaymentmethod response code %s: %s", out.ResponseCode, out.ResponseMessage))
 	}
-	methods := make([]ports.PaymentMethod, 0, len(out.PaymentFee))
+	methods := make([]plugin.PaymentMethod, 0, len(out.PaymentFee))
 	for _, m := range out.PaymentFee {
 		// Duitku rejects inquiries below a per-channel floor ("Minimum
 		// Payment 10000 IDR") but getpaymentmethod still lists the channel -
@@ -249,7 +239,7 @@ func (c *Client) GetPaymentMethods(ctx context.Context, amount int64) ([]ports.P
 		if amount < minNonQRISAmount && !isQRISMethod(m.PaymentMethod) {
 			continue
 		}
-		methods = append(methods, ports.PaymentMethod{
+		methods = append(methods, plugin.PaymentMethod{
 			Code:  m.PaymentMethod,
 			Name:  m.PaymentName,
 			Image: m.PaymentImage,
@@ -278,7 +268,7 @@ func isQRISMethod(code string) bool {
 // CreateTransaction opens a payment via the V2 inquiry endpoint. Empty
 // CallbackURL/ReturnURL fall back to the configured defaults. Never
 // auto-retried (it creates a transaction upstream).
-func (c *Client) CreateTransaction(ctx context.Context, req ports.CreateTxRequest) (*ports.CreateTxResult, error) {
+func (c *Client) CreateTransaction(ctx context.Context, req plugin.CreateTxRequest) (*plugin.CreateTxResult, error) {
 	var details []apperr.FieldError
 	if req.MerchantOrderID == "" {
 		details = append(details, apperr.FieldError{Field: "merchant_order_id", Message: "required"})
@@ -293,7 +283,10 @@ func (c *Client) CreateTransaction(ctx context.Context, req ports.CreateTxReques
 		return nil, apperr.Validation("invalid transaction request", details...)
 	}
 
-	creds := c.resolveCreds(ctx)
+	creds, err := c.resolveCreds(ctx)
+	if err != nil {
+		return nil, err
+	}
 	callbackURL := req.CallbackURL
 	if callbackURL == "" {
 		callbackURL = c.cfg.CallbackURL
@@ -336,7 +329,7 @@ func (c *Client) CreateTransaction(ctx context.Context, req ports.CreateTxReques
 		return nil, apperr.Newf(apperr.CodeExternal, "%s error: %s", providerName, out.StatusMessage).
 			WithCause(fmt.Errorf("inquiry status code %s: %s", out.StatusCode, out.StatusMessage))
 	}
-	return &ports.CreateTxResult{
+	return &plugin.CreateTxResult{
 		Reference:  out.Reference,
 		PaymentURL: out.PaymentURL,
 		VANumber:   out.VANumber,
@@ -348,12 +341,16 @@ func (c *Client) CreateTransaction(ctx context.Context, req ports.CreateTxReques
 // CheckTransaction queries the latest status of a merchant order. An unknown
 // merchantOrderId (HTTP 404 upstream) maps to a NOT_FOUND apperr. StatusCode
 // passes through: "00" paid, "01" pending, "02" cancelled/expired.
-func (c *Client) CheckTransaction(ctx context.Context, merchantOrderID string) (*ports.TxStatus, error) {
+func (c *Client) CheckTransaction(ctx context.Context, tx plugin.TxRef) (*plugin.TxStatus, error) {
+	merchantOrderID := tx.MerchantOrderID
 	if merchantOrderID == "" {
 		return nil, apperr.Validation("merchant order id is required",
 			apperr.FieldError{Field: "merchant_order_id", Message: "required"})
 	}
-	creds := c.resolveCreds(ctx)
+	creds, err := c.resolveCreds(ctx)
+	if err != nil {
+		return nil, err
+	}
 	payload := map[string]any{
 		"merchantCode":    creds.MerchantCode,
 		"merchantOrderId": merchantOrderID,
@@ -374,7 +371,7 @@ func (c *Client) CheckTransaction(ctx context.Context, merchantOrderID string) (
 	if err := json.Unmarshal(res.body, &out); err != nil {
 		return nil, apperr.External(providerName, fmt.Errorf("decode transactionStatus response: %w", err))
 	}
-	return &ports.TxStatus{
+	return &plugin.TxStatus{
 		Reference:     out.Reference,
 		Amount:        out.Amount.Value,
 		Fee:           out.Fee.Value,
@@ -383,22 +380,38 @@ func (c *Client) CheckTransaction(ctx context.Context, merchantOrderID string) (
 	}, nil
 }
 
-// VerifyCallbackSignature checks the webhook payload signature:
-// MD5(merchantCode + amount + merchantOrderId + apiKey), hex compared
-// case-insensitively. The payload merchantCode must match the live-resolved
-// one (not just the static config) so a merchant code rotated through the
-// admin UI takes effect for callbacks without a restart, same as outbound
-// calls. No HTTP call, no logging - but the interface (ports.PaymentGateway)
-// takes no context, so the live-credential resolver (if any) runs with
-// context.Background() rather than a caller-scoped context.
-func (c *Client) VerifyCallbackSignature(p ports.CallbackPayload) bool {
-	creds := c.resolveCreds(context.Background())
-	if p.MerchantCode != creds.MerchantCode {
-		return false
+// callback is the form-urlencoded webhook body.
+type callback struct {
+	MerchantCode    string `json:"merchantCode"`
+	Amount          string `json:"amount"`
+	MerchantOrderID string `json:"merchantOrderId"`
+	PaymentCode     string `json:"paymentCode"`
+	ResultCode      string `json:"resultCode"`
+	Reference       string `json:"reference"`
+}
+
+// ParseWebhook verifies MD5(merchantCode + amount + merchantOrderId + apiKey).
+// The signature does not cover resultCode, so anyone who saw one valid callback
+// can forge the outcome; the core re-checks it with CheckTransaction.
+func (c *Client) ParseWebhook(ctx context.Context, r *http.Request) (*plugin.WebhookEvent, error) {
+	creds, err := c.resolveCreds(ctx)
+	if err != nil {
+		return nil, err
+	}
+	p := callback{
+		MerchantCode:    r.PostFormValue("merchantCode"),
+		Amount:          r.PostFormValue("amount"),
+		MerchantOrderID: r.PostFormValue("merchantOrderId"),
+		PaymentCode:     r.PostFormValue("paymentCode"),
+		ResultCode:      r.PostFormValue("resultCode"),
+		Reference:       r.PostFormValue("reference"),
 	}
 	expected := signCallback(creds.MerchantCode, p.Amount, p.MerchantOrderID, creds.APIKey)
-	got := strings.ToLower(strings.TrimSpace(p.Signature))
-	return subtle.ConstantTimeCompare([]byte(expected), []byte(got)) == 1
+	got := strings.ToLower(strings.TrimSpace(r.PostFormValue("signature")))
+	if creds.APIKey == "" || p.MerchantCode != creds.MerchantCode || subtle.ConstantTimeCompare([]byte(expected), []byte(got)) != 1 {
+		return nil, plugin.ErrBadSignature
+	}
+	return &plugin.WebhookEvent{MerchantOrderID: p.MerchantOrderID, Method: p.PaymentCode, Data: p}, nil
 }
 
 // HTTP plumbing
@@ -457,7 +470,7 @@ func (c *Client) do(ctx context.Context, baseURL, path string, payload map[strin
 // doOnce performs one HTTP attempt and records it via the integration logger
 // (request and response redacted).
 func (c *Client) doOnce(ctx context.Context, baseURL, path string, body []byte, payload map[string]any) (*httpResult, error) {
-	call := ports.IntegrationCall{
+	call := plugin.IntegrationCall{
 		Provider: providerName,
 		Endpoint: path,
 		Method:   http.MethodPost,

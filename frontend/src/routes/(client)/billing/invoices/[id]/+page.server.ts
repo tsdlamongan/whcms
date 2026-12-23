@@ -100,7 +100,7 @@ export const actions: Actions = {
 
 		const res = await apiFetch<unknown>(event, `/api/v1/invoices/${id}/pay`, {
 			method: 'POST',
-			body: { method }
+			body: { gateway: String(form.get('gateway') ?? ''), method }
 		});
 
 		if (res.error) {
@@ -112,9 +112,9 @@ export const actions: Actions = {
 
 		const payment = normalizePayResult(res.data);
 
-		// VA/QRIS channels (Duitku) and the manual bank-transfer gateway all
+		// VA/QRIS channels and the manual bank-transfer gateway all
 		// give us something to render ourselves - show it inline instead of
-		// sending the customer to Duitku's hosted page. `reference` alone
+		// sending the customer to the gateway's hosted page. `reference` alone
 		// doesn't count - it's only ever shown as a supplementary detail
 		// alongside these, never as the sole renderable instruction - so
 		// channels with none of the above (credit card, e-wallets, retail

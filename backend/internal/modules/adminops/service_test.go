@@ -11,7 +11,9 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/modules/adminops"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
+	"github.com/tsdlamongan/whcms/backend/internal/service/pluginconfig"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -172,7 +174,7 @@ type fixture struct {
 	hasher    *mocks.MockPasswordHasher
 	auditLog  *mocks.MockAuditLogger
 	presence  *mocks.MockPresenceTracker
-	secrets   adminops.GatewaySecrets
+	gateways  []plugin.GatewayPlugin
 	encryptor *mocks.MockEncryptor
 	jobs      *mocks.MockJobInspector
 	sessions  *fakeSessions
@@ -222,8 +224,8 @@ func (f *fixture) service() *adminops.Service {
 		AuditLog:  f.auditLog,
 		Clock:     &mocks.MockClock{FixedTime: fixedNow},
 		Presence:  f.presence,
-		Secrets:   f.secrets,
-		Encryptor: f.encryptor,
+		Gateways:  f.gateways,
+		Config:    &pluginconfig.Store{Settings: f.settings, Encryptor: f.encryptor, Env: func(string) string { return "" }},
 		Jobs:      f.jobs,
 	})
 }
@@ -1134,271 +1136,51 @@ func TestDismissAllModuleActionsPropagatesError(t *testing.T) {
 
 // Gateways
 
-func TestGatewaysDefaultsFromEnvSecrets(t *testing.T) {
+func TestGatewaysAndUpdateGateway(t *testing.T) {
 	f := newFixture()
-	f.secrets = adminops.GatewaySecrets{
-		DuitkuMerchantCode: "DENV1",
-		DuitkuAPIKeySet:    true,
-	}
-	cfg, err := f.service().Gateways(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, "DENV1", cfg.Duitku.MerchantCode, "env fallback")
-	assert.Equal(t, "sandbox", cfg.Duitku.Mode, "mode defaults to sandbox")
-	assert.True(t, cfg.Duitku.APIKeySet, "secret exposed as presence boolean only")
-}
-
-func TestGatewaysEnvModeFallback(t *testing.T) {
-	f := newFixture()
-	f.secrets = adminops.GatewaySecrets{DuitkuMode: "production"}
-	cfg, err := f.service().Gateways(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, "production", cfg.Duitku.Mode)
-	assert.False(t, cfg.Duitku.APIKeySet)
-}
-
-func TestGatewaysEnvBaseURLFallback(t *testing.T) {
-	f := newFixture()
-	f.secrets = adminops.GatewaySecrets{DuitkuBaseURL: "http://mockserver:9090"}
-	cfg, err := f.service().Gateways(context.Background())
-	require.NoError(t, err)
-	assert.Equal(t, "http://mockserver:9090", cfg.Duitku.BaseURL, "env fallback when no base_url setting is stored")
-}
-
-func TestGatewaysSettingsOverride(t *testing.T) {
-	f := newFixture()
-	f.secrets = adminops.GatewaySecrets{DuitkuMerchantCode: "DENV1"}
+	stored := map[string]string{}
+	f.settings.SetFn = func(_ context.Context, key string, v any) error { stored[key] = v.(string); return nil }
 	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		switch key {
-		case "gateway.duitku.merchant_code":
-			return "D9999", nil
-		case "gateway.duitku.mode":
-			return "production", nil
-		case "gateway.duitku.base_url":
-			return "https://sandbox.duitku.com", nil
+		if v, ok := stored[key]; ok {
+			return v, nil
 		}
 		return def, nil
 	}
-	cfg, err := f.service().Gateways(context.Background())
+	f.gateways = []plugin.GatewayPlugin{{ID: "acme", Name: "Acme Pay", Fields: []plugin.Field{
+		{Key: "merchant", Label: "Merchant", Required: true},
+		{Key: "secret", Label: "Secret", Required: true, Secret: true},
+	}}}
+	f.encryptor.EncryptFn = func(string) (string, error) { return "ciphertext", nil }
+	svc := f.service()
+
+	cfg, err := svc.Gateways(context.Background())
 	require.NoError(t, err)
-	assert.Equal(t, "D9999", cfg.Duitku.MerchantCode)
-	assert.Equal(t, "production", cfg.Duitku.Mode)
-	assert.Equal(t, "https://sandbox.duitku.com", cfg.Duitku.BaseURL, "stored override wins over the env fallback")
+	require.Len(t, cfg.Gateways, 1)
+	assert.Equal(t, "Acme Pay", cfg.Gateways[0].Name)
+	assert.False(t, cfg.Gateways[0].Configured)
+
+	_, err = svc.UpdateGateway(context.Background(), 1, "acme", map[string]string{"merchant": ""})
+	requireCode(t, err, apperr.CodeValidation)
+	_, err = svc.UpdateGateway(context.Background(), 1, "nope", nil)
+	requireCode(t, err, apperr.CodeNotFound)
+
+	const secret = "s3cret-value"
+	g, err := svc.UpdateGateway(context.Background(), 1, "acme", map[string]string{"merchant": "M1", "secret": secret})
+	require.NoError(t, err)
+	assert.True(t, g.Configured)
+	assert.Equal(t, "M1", stored["gateway.acme.merchant"])
+	assert.Equal(t, "ciphertext", stored["gateway.acme.secret_enc"])
+
+	require.Len(t, f.auditLog.Entries, 1)
+	out, _ := json.Marshal([]any{g, f.auditLog.Entries[0]})
+	assert.NotContains(t, string(out), secret)
 }
 
 func TestGatewaysSettingsError(t *testing.T) {
 	f := newFixture()
-	f.settings.GetStringFn = func(_ context.Context, _, def string) (string, error) {
-		return def, errors.New("db down")
-	}
+	f.gateways = []plugin.GatewayPlugin{{ID: "acme", Fields: []plugin.Field{{Key: "merchant"}}}}
+	f.settings.GetStringFn = func(_ context.Context, _, def string) (string, error) { return def, errors.New("db down") }
 	_, err := f.service().Gateways(context.Background())
-	requireCode(t, err, apperr.CodeInternal)
-
-	// error on the second (mode) lookup only
-	f = newFixture()
-	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		if key == "gateway.duitku.mode" {
-			return def, errors.New("db down")
-		}
-		return def, nil
-	}
-	_, err = f.service().Gateways(context.Background())
-	requireCode(t, err, apperr.CodeInternal)
-
-	// error on the third (base_url) lookup only
-	f = newFixture()
-	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		if key == "gateway.duitku.base_url" {
-			return def, errors.New("db down")
-		}
-		return def, nil
-	}
-	_, err = f.service().Gateways(context.Background())
-	requireCode(t, err, apperr.CodeInternal)
-}
-
-func TestUpdateGateways(t *testing.T) {
-	f := newFixture()
-	stored := map[string]any{}
-	f.settings.SetFn = func(_ context.Context, key string, value any) error {
-		stored[key] = value
-		return nil
-	}
-	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		if v, ok := stored[key]; ok {
-			return v.(string), nil
-		}
-		return def, nil
-	}
-
-	cfg, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D7777", Mode: "production", BaseURL: "https://sandbox.duitku.com",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "D7777", cfg.Duitku.MerchantCode)
-	assert.Equal(t, "production", cfg.Duitku.Mode)
-	assert.Equal(t, "https://sandbox.duitku.com", cfg.Duitku.BaseURL)
-	assert.Equal(t, "D7777", stored["gateway.duitku.merchant_code"])
-	assert.Equal(t, "production", stored["gateway.duitku.mode"])
-	assert.Equal(t, "https://sandbox.duitku.com", stored["gateway.duitku.base_url"])
-
-	require.Len(t, f.auditLog.Entries, 1)
-	assert.Equal(t, "gateways.update", f.auditLog.Entries[0].Action)
-}
-
-func TestUpdateGatewaysBaseURLBlankClearsOverride(t *testing.T) {
-	f := newFixture()
-	stored := map[string]any{"gateway.duitku.base_url": "https://sandbox.duitku.com"}
-	f.settings.SetFn = func(_ context.Context, key string, value any) error { stored[key] = value; return nil }
-	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		if v, ok := stored[key]; ok {
-			return v.(string), nil
-		}
-		return def, nil
-	}
-
-	cfg, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox", BaseURL: "  ",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "", stored["gateway.duitku.base_url"], "blank/whitespace base_url clears the override")
-	assert.Equal(t, "", cfg.Duitku.BaseURL)
-}
-
-func TestUpdateGatewaysValidation(t *testing.T) {
-	f := newFixture()
-	_, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "", Mode: "production",
-	})
-	requireCode(t, err, apperr.CodeValidation)
-
-	_, err = f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "staging",
-	})
-	requireCode(t, err, apperr.CodeValidation)
-}
-
-func TestUpdateGatewaysSetError(t *testing.T) {
-	f := newFixture()
-	f.settings.SetFn = func(context.Context, string, any) error { return errors.New("boom") }
-	_, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox",
-	})
-	requireCode(t, err, apperr.CodeInternal)
-
-	// error only on the second key (mode)
-	f = newFixture()
-	f.settings.SetFn = func(_ context.Context, key string, _ any) error {
-		if key == "gateway.duitku.mode" {
-			return errors.New("boom")
-		}
-		return nil
-	}
-	_, err = f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox",
-	})
-	requireCode(t, err, apperr.CodeInternal)
-
-	// error only on the third key (base_url)
-	f = newFixture()
-	f.settings.SetFn = func(_ context.Context, key string, _ any) error {
-		if key == "gateway.duitku.base_url" {
-			return errors.New("boom")
-		}
-		return nil
-	}
-	_, err = f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox",
-	})
-	requireCode(t, err, apperr.CodeInternal)
-}
-
-func TestUpdateGatewaysBeforeSnapshotError(t *testing.T) {
-	f := newFixture()
-	f.settings.GetStringFn = func(_ context.Context, _, def string) (string, error) {
-		return def, errors.New("db down")
-	}
-	_, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox",
-	})
-	requireCode(t, err, apperr.CodeInternal)
-}
-
-// Gateways: dynamic, encrypted, admin-configurable Duitku API key
-
-func TestGatewaysAPIKeySetFromDBOrEnv(t *testing.T) {
-	f := newFixture()
-	f.encryptor.EncryptFn = func(pt string) (string, error) { return "enc:" + pt, nil }
-	stored := map[string]any{}
-	f.settings.SetFn = func(_ context.Context, key string, value any) error { stored[key] = value; return nil }
-	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		if v, ok := stored[key]; ok {
-			return v.(string), nil
-		}
-		return def, nil
-	}
-
-	cfg, err := f.service().Gateways(context.Background())
-	require.NoError(t, err)
-	assert.False(t, cfg.Duitku.APIKeySet, "neither DB nor env has one")
-
-	newKey := "new-duitku-key"
-	_, err = f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox", APIKey: &newKey,
-	})
-	require.NoError(t, err)
-	assert.NotEqual(t, newKey, stored["gateway.duitku.api_key_enc"], "stored value must be ciphertext, not plaintext")
-
-	cfg, err = f.service().Gateways(context.Background())
-	require.NoError(t, err)
-	assert.True(t, cfg.Duitku.APIKeySet, "DB-stored key")
-
-	// Env-only presence, no DB value, also reports set.
-	f2 := newFixture()
-	f2.secrets = adminops.GatewaySecrets{DuitkuAPIKeySet: true}
-	cfg, err = f2.service().Gateways(context.Background())
-	require.NoError(t, err)
-	assert.True(t, cfg.Duitku.APIKeySet)
-}
-
-func TestUpdateGatewaysAPIKeyNilLeavesStoredValueUntouched(t *testing.T) {
-	f := newFixture()
-	setCalls := map[string]int{}
-	f.settings.SetFn = func(_ context.Context, key string, _ any) error { setCalls[key]++; return nil }
-
-	_, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox", // APIKey: nil
-	})
-	require.NoError(t, err)
-	assert.Zero(t, setCalls["gateway.duitku.api_key_enc"], "nil APIKey must not touch the stored key")
-}
-
-func TestUpdateGatewaysAPIKeyClearedByExplicitEmptyString(t *testing.T) {
-	f := newFixture()
-	stored := map[string]any{"gateway.duitku.api_key_enc": "some-ciphertext"}
-	f.settings.SetFn = func(_ context.Context, key string, value any) error { stored[key] = value; return nil }
-	f.settings.GetStringFn = func(_ context.Context, key, def string) (string, error) {
-		if v, ok := stored[key]; ok {
-			return v.(string), nil
-		}
-		return def, nil
-	}
-
-	empty := ""
-	cfg, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox", APIKey: &empty,
-	})
-	require.NoError(t, err)
-	assert.Equal(t, "", stored["gateway.duitku.api_key_enc"])
-	assert.False(t, cfg.Duitku.APIKeySet)
-}
-
-func TestUpdateGatewaysAPIKeyEncryptError(t *testing.T) {
-	f := newFixture()
-	f.encryptor.EncryptFn = func(string) (string, error) { return "", errors.New("boom") }
-	newKey := "new-key"
-	_, err := f.service().UpdateGateways(context.Background(), 1, adminops.UpdateGatewaysInput{
-		MerchantCode: "D1", Mode: "sandbox", APIKey: &newKey,
-	})
 	requireCode(t, err, apperr.CodeInternal)
 }
 

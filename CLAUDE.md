@@ -15,7 +15,7 @@ support tickets, and a WHMCS-style admin + client area. Go API + SvelteKit BFF.
 
 1. **Backend coverage must stay > 90%.** `make cover` enforces it and fails the build below the threshold. New exported functions need tests. (See §5.)
 2. **Money is IDR-only, `int64` whole rupiah**, DB `BIGINT`. Never floats for money. Currency defaults to `'IDR'`.
-3. **Secrets never touch source control, plaintext DB columns, or API responses.** Most module secrets (SMTP, CAPTCHA, etc.) are environment-only. The RDash registrar and Duitku gateway API keys are the exception: admin-configurable dynamically (no restart) via `AES-256-GCM`-encrypted `*_enc` columns/settings (`ports.Encryptor`), decrypted ad-hoc at the call site — env vars remain the fallback for whichever field is left blank, and no endpoint ever echoes back a stored key or its ciphertext, only a `*_present` boolean. The RDash base URL (`registrars.base_url`, a plain non-secret "custom endpoint" override — e.g. to point at the mockserver instead of production without restarting) follows the same dynamic/env-fallback pattern, just unencrypted. See `docs/CONTRACTS.md` §5, §10, §11.
+3. **Secrets never touch source control, plaintext DB columns, or API responses.** Most module secrets (SMTP, CAPTCHA, etc.) are environment-only. The RDash registrar API key and the secret fields of gateway plugins are the exception: admin-configurable dynamically (no restart) via `AES-256-GCM`-encrypted `*_enc` columns/settings (`ports.Encryptor`), decrypted ad-hoc at the call site — env vars remain the fallback for whichever field is left blank, and no endpoint ever echoes back a stored key or its ciphertext, only a `*_present` boolean. The RDash base URL (`registrars.base_url`, a plain non-secret "custom endpoint" override — e.g. to point at the mockserver instead of production without restarting) follows the same dynamic/env-fallback pattern, just unencrypted. See `docs/CONTRACTS.md` §5, §10, §11.
 4. **Respect the ownership/layering map** in [`docs/CONTRACTS.md`](docs/CONTRACTS.md) §1. `docs/CONTRACTS.md` is the **binding architecture contract** — align to it; don't redefine enums, envelopes, or signatures.
 5. **The HTTP envelope is fixed**: success `{"data":…,"meta":…|null,"error":null}`, error `{"data":null,"error":{"code","message","details"}}`. Pagination `?page=&per_page=` (default 1/10, max 1000). Every paginated list in the UI must offer a page-size selector with options 10/25/50/100/500/1000, defaulting to 10.
 6. **Never break the E2E contract, and every new frontend flow ships its own E2E test.** Preserve every `data-testid`, form `action`, and field `name` the Playwright suite depends on (`frontend/tests/e2e/`), and add/extend a spec that drives any new user-facing feature/route/flow (the FE analog of the >90% backend gate — see §5). Run `make e2e` before claiming done on frontend work.
@@ -57,6 +57,7 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
 | Architecture, enums, envelope, ports, DB schema, API surface, settings keys, env vars | — | [`docs/CONTRACTS.md`](docs/CONTRACTS.md) **(binding)** |
 | Pinned stack + versions | — | [`docs/STACK.md`](docs/STACK.md) |
 | Backend module work orders | `backend/internal/modules/*` | [`docs/MODULES.md`](docs/MODULES.md) |
+| Plugins (payment gateways) | `backend/pkg/plugin`, `backend/plugins` | [`docs/PLUGINS.md`](docs/PLUGINS.md) |
 | Composition / DI wiring | `backend/internal/composition` | [`docs/WIRING.md`](docs/WIRING.md) |
 | Frontend routes/components/i18n | `frontend/src` | [`docs/FRONTEND.md`](docs/FRONTEND.md) |
 | Full-stack E2E topology | `scripts/`, `frontend/tests/e2e` | [`docs/E2E.md`](docs/E2E.md) |
@@ -80,6 +81,8 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
   /internal/worker        asynq worker runtime: worker.go, handlers.go, schedules.go (cron/periodic)
   /internal/composition   build.go — the composition root wiring everything
   /pkg/{apperr,httpx}     error codes + response envelope/pagination
+  /pkg/plugin             public plugin contract (aliased in internal/ports)
+  /plugins                plugins.go lists the plugins compiled in
   /migrations             golang-migrate SQL (forward-only; never rewrite applied files)
 /frontend                 SvelteKit 3 + Svelte 5 runes + TS + Tailwind v4 (adapter-node, BFF)
 /mockserver               "whcms-mock": mock Duitku/WHM/DA/RDash + mail capture (:9090)

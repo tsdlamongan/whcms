@@ -6,8 +6,10 @@ package composition
 
 import (
 	"context"
+	"fmt"
 	"log/slog"
 	"net/http"
+	"regexp"
 	"time"
 
 	"github.com/redis/go-redis/v9"
@@ -15,7 +17,6 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/cpanel"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/directadmin"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/duitku"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/manual"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/rdash"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/turnstile"
@@ -54,7 +55,10 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/repository"
 	"github.com/tsdlamongan/whcms/backend/internal/service/authtoken"
 	"github.com/tsdlamongan/whcms/backend/internal/service/captcha"
+	"github.com/tsdlamongan/whcms/backend/internal/service/pluginconfig"
 	settingssvc "github.com/tsdlamongan/whcms/backend/internal/service/settings"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/plugins"
 )
 
 // App holds every constructed service (plus a few infra handles callers
@@ -143,52 +147,26 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	// 3. Adapters.
 	httpClient := &http.Client{Timeout: 30 * time.Second}
 
-	// resolveDuitkuCredentials/resolveRDashCredentials let an admin rotate the
-	// Duitku/RDash merchant code, API key and base URL (a "custom endpoint"
-	// override for pointing at the mock vs the real sandbox/production API)
-	// live (encrypted at rest for secrets) with no process restart:
-	// consulted fresh on every request (no caching - the same "cheap DB read
-	// in front of a much slower external call" tradeoff settings reads
-	// already make elsewhere), falling back to the static env-sourced values
-	// on any read/decrypt error.
-	resolveDuitkuCredentials := func(ctx context.Context) (duitku.Credentials, error) {
-		merchantCode, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuMerchantCode, cfg.DuitkuMerchantCode)
-		if err != nil {
-			return duitku.Credentials{}, err
-		}
-		mode, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuMode, cfg.DuitkuEnv)
-		if err != nil {
-			return duitku.Credentials{}, err
-		}
-		settingBaseURL, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuBaseURL, "")
-		if err != nil {
-			return duitku.Credentials{}, err
-		}
-		baseURL := resolveDuitkuBaseURL(settingBaseURL, cfg.DuitkuBaseURLExplicit, mode)
-		enc, err := settingsRepo.GetString(ctx, adminops.SettingDuitkuAPIKeyEnc, "")
-		if err != nil {
-			return duitku.Credentials{}, err
-		}
-		apiKey := cfg.DuitkuAPIKey
-		if enc != "" {
-			dec, err := encryptor.Decrypt(enc)
-			if err != nil {
-				return duitku.Credentials{}, err
-			}
-			apiKey = dec
-		}
-		return duitku.Credentials{MerchantCode: merchantCode, APIKey: apiKey, BaseURL: baseURL}, nil
+	pluginConfig := &pluginconfig.Store{Settings: settingsRepo, Encryptor: encryptor, Env: cfg.Env}
+	gatewayPlugins := plugins.Gateways()
+	if err := validateGateways(gatewayPlugins); err != nil {
+		return nil, err
 	}
-	duitkuAdapter := duitku.New(duitku.Config{
-		MerchantCode: cfg.DuitkuMerchantCode,
-		APIKey:       cfg.DuitkuAPIKey,
-		BaseURL:      cfg.DuitkuBaseURL,
-		CallbackURL:  cfg.AppBaseURL + "/api/v1/webhooks/duitku",
-		ReturnURL:    cfg.FrontendURL + "/payments/return",
-	}, resolveDuitkuCredentials, nil, integrationLogger, clk)
+	gateways := make(map[string]ports.PaymentGateway, len(gatewayPlugins)+1)
+	gatewayOrder := make([]string, 0, len(gatewayPlugins)+1)
+	for _, p := range gatewayPlugins {
+		gateways[p.ID] = p.New(plugin.Host{
+			Config: func(ctx context.Context) (plugin.Values, error) {
+				return pluginConfig.Values(ctx, adminops.GatewaySettingsPrefix+p.ID, p.Fields)
+			},
+			CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID,
+			Log:         integrationLogger,
+			Clock:       clk,
+		})
+		gatewayOrder = append(gatewayOrder, p.ID)
+	}
 	// resolveManualGatewayConfig re-reads the bank-transfer config fresh on
-	// every call, same live/no-restart pattern as Duitku/RDash - nothing
-	// here is a secret, so no encryptor/env-fallback needed.
+	// every call; nothing here is a secret.
 	resolveManualGatewayConfig := func(ctx context.Context) (manual.Config, error) {
 		var mgc adminops.ManualGatewayConfig
 		if err := settingsRepo.GetJSON(ctx, adminops.SettingManualGatewayConfig, &mgc); err != nil {
@@ -196,9 +174,12 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		}
 		return manual.Config{Enabled: mgc.Enabled, Accounts: mgc.Accounts, Instructions: mgc.Instructions}, nil
 	}
-	manualAdapter := manual.New(resolveManualGatewayConfig)
+	gateways[string(domain.GatewayManual)] = manual.New(resolveManualGatewayConfig)
+	gatewayOrder = append(gatewayOrder, string(domain.GatewayManual))
 	cpanelAdapter := cpanel.New(cpanel.Config{TLSInsecureSkipVerify: cfg.PanelTLSInsecureSkipVerify}, httpClient, integrationLogger, clk)
 	directadminAdapter := directadmin.New(directadmin.Config{TLSInsecureSkipVerify: cfg.PanelTLSInsecureSkipVerify}, httpClient, integrationLogger, clk)
+	// resolveRDashCredentials reads the registrar row on every call, so an admin can
+	// rotate the key or base URL without a restart; blank fields use the env value.
 	resolveRDashCredentials := func(ctx context.Context) (rdash.Credentials, error) {
 		reg, err := domainsRegistrarRepo.GetByName(ctx, "rdash")
 		if err != nil {
@@ -378,17 +359,14 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	pipFwd.inner = billingSvc
 
 	paymentsSvc := payments.New(payments.Deps{
-		Tx:           txManager,
-		Invoices:     billingRepo,
-		Transactions: paymentsRepo,
-		Clients:      clientsRepo,
-		Users:        authUsersRepo,
-		Gateways: map[string]ports.PaymentGateway{
-			string(domain.GatewayDuitku): duitkuAdapter,
-			string(domain.GatewayManual): manualAdapter,
-		},
-		GatewayOrder:   []string{string(domain.GatewayDuitku), string(domain.GatewayManual)},
-		DefaultGateway: string(domain.GatewayDuitku),
+		Tx:             txManager,
+		Invoices:       billingRepo,
+		Transactions:   paymentsRepo,
+		Clients:        clientsRepo,
+		Users:          authUsersRepo,
+		Gateways:       gateways,
+		GatewayOrder:   gatewayOrder,
+		DefaultGateway: gatewayOrder[0],
 		Processor:      pipFwd,
 		Credits:        creditFwd,
 		Notifier:       notifyFwd,
@@ -526,13 +504,8 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Clock:     clk,
 		Presence:  presenceSvc,
 		Jobs:      jobInspector,
-		Secrets: adminops.GatewaySecrets{
-			DuitkuMerchantCode: cfg.DuitkuMerchantCode,
-			DuitkuMode:         cfg.DuitkuEnv,
-			DuitkuBaseURL:      cfg.DuitkuBaseURL,
-			DuitkuAPIKeySet:    cfg.DuitkuAPIKey != "",
-		},
-		Encryptor: encryptor,
+		Gateways:  gatewayPlugins,
+		Config:    pluginConfig,
 	})
 
 	settingsSvc := settingssvc.New(settingsRepo, txManager, auditLogger)
@@ -617,27 +590,17 @@ const (
 	snipeLogMaxQuiet      = 30 * time.Second
 )
 
-// resolveDuitkuBaseURL applies the live Duitku base URL precedence:
-//  1. settingBaseURL - the admin-configured gateway.duitku.base_url setting
-//     (a "custom endpoint" override, e.g. pointing at a mock server) - wins
-//     unconditionally when set.
-//  2. envExplicitBaseURL - the raw DUITKU_BASE_URL env var, when an operator
-//     explicitly pinned it (config.Config.DuitkuBaseURLExplicit; e.g. the
-//     E2E/dev stack pins it at the local mockserver). This is a deliberate
-//     "always use this endpoint" pin and must win over the live mode setting
-//     below, or every dev/E2E run would suddenly start calling real Duitku.
-//  3. Otherwise, derive live from mode (sandbox/production) - this is what
-//     lets an admin flip Sandbox<->Production via the settings UI take effect
-//     immediately, with no restart, as long as neither override above is set.
-func resolveDuitkuBaseURL(settingBaseURL, envExplicitBaseURL, mode string) string {
-	if settingBaseURL != "" {
-		return settingBaseURL
+var gatewayID = regexp.MustCompile(`^[a-z][a-z0-9_]{1,31}$`)
+
+// validateGateways rejects a plugin list that would mix up transactions or
+// settings between gateways.
+func validateGateways(list []plugin.GatewayPlugin) error {
+	seen := map[string]bool{string(domain.GatewayManual): true, string(domain.GatewayCredit): true}
+	for _, p := range list {
+		if !gatewayID.MatchString(p.ID) || seen[p.ID] {
+			return fmt.Errorf("gateway plugin %q: ID must be unique, lowercase and not credit or manual", p.ID)
+		}
+		seen[p.ID] = true
 	}
-	if envExplicitBaseURL != "" {
-		return envExplicitBaseURL
-	}
-	if mode == "production" {
-		return "https://passport.duitku.com"
-	}
-	return "https://sandbox.duitku.com"
+	return nil
 }

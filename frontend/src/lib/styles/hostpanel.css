@@ -516,7 +516,8 @@
 .hp-formrow.top {
 	align-items: flex-start;
 }
-.hp-formrow > label {
+.hp-formrow > label,
+.hp-formrow > .hp-formlabel {
 	width: 280px;
 	text-align: right;
 	color: #555;
@@ -595,7 +596,8 @@
 		align-items: stretch !important;
 		gap: 4px;
 	}
-	.hp-formrow > label {
+	.hp-formrow > label,
+	.hp-formrow > .hp-formlabel {
 		width: auto !important;
 		text-align: left !important;
 	}

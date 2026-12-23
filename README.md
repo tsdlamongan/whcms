@@ -23,7 +23,7 @@ tickets, and familiar admin + client areas.
 - **Catalog** — product groups, per-cycle pricing with setup fees, configurable options with price deltas, panel resource specs, coupons, product duplication.
 - **Orders** — storefront cart for hosting + domains, coupon validation, fraud limits, `on_payment` / `on_order` / `manual` activation.
 - **Billing** — invoices with PDF and proforma mode, taxes, late fees, due reminders, prorated upgrades/downgrades, renewals, credit payments; IDR-only `int64` money.
-- **Payments** — modular gateway registry: Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments) and manual bank transfer with admin confirmation.
+- **Payments** — gateways are plugins ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments) and manual bank transfer with admin confirmation.
 - **Provisioning** — automatic cPanel/WHM and DirectAdmin accounts: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
 - **Domains** — search, register, transfer, and renew through the RDash registrar module; nameservers, EPP codes, registrant contacts, premium TLD pricing tiers.
 - **Support** — departments, tickets with S3-stored attachments, internal notes, email notifications, per-client email delivery history.
@@ -192,7 +192,7 @@ Full annotated lists live in [`deploy/env-examples/`](deploy/env-examples/). Key
 | `PORT` / `ORIGIN` or `PROTOCOL_HEADER`+`HOST_HEADER` | frontend | adapter-node listen port / origin handling behind a proxy |
 
 Most module secrets (SMTP, CAPTCHA, …) come from env **only**. The two
-exceptions are the Duitku gateway and RDash registrar API keys: they may also
+exceptions are the payment gateway keys and the RDash registrar API key: they may also
 be set live from the admin settings UI, stored **AES-256-GCM-encrypted** in
 the database (never echoed back by any endpoint), with the env vars as
 fallback for whichever field is left blank — see `docs/CONTRACTS.md` §10–§11.
@@ -257,7 +257,7 @@ Both platforms import the compose file directly (PRD §14.3):
    those service blocks and set `DATABASE_URL` / `REDIS_ADDR` /
    `RUSTFS_ENDPOINT` accordingly (comments in the compose file).
 4. **Domains & TLS**: attach your domain to `frontend` (:3000) and, if the
-   Duitku webhook needs a direct hostname, to `api` (:8080). The platform's
+   payment webhooks need a direct hostname, to `api` (:8080). The platform's
    Traefik terminates TLS and injects labels; the apps honor `X-Forwarded-*`.
 5. **Deploy**. Migrations run idempotently on API startup; `/healthz` and
    `/readyz` drive platform health checks; rolling deploys are safe because

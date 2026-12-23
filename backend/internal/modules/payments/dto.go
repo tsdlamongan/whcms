@@ -8,9 +8,11 @@ import (
 
 // PayInvoiceRequest is the POST /invoices/:id/pay body.
 type PayInvoiceRequest struct {
-	// Method is a Duitku payment method code (e.g. "VA", "OV", "SP"),
-	// ManualMethodBankTransfer ("bank_transfer"), or "credit" to pay from the
-	// client's credit balance.
+	// Gateway is the gateway field of the chosen method. Optional: without it
+	// the method goes to the first gateway plugin.
+	Gateway string `json:"gateway" validate:"max=32"`
+	// Method is a method code of that gateway, ManualMethodBankTransfer
+	// ("bank_transfer"), or "credit" to pay from the credit balance.
 	Method string `json:"method" validate:"required,min=1,max=32"`
 }
 

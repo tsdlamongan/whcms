@@ -8,6 +8,7 @@ import (
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/internal/service/pluginconfig"
 )
 
 // Dashboard
@@ -202,44 +203,24 @@ type IntegrationLogFilter struct {
 
 // Gateways
 
-// UpdateGatewaysInput updates the duitku gateway config. APIKey is an
-// admin-configurable dynamic credential (encrypted at rest, env var as
-// fallback when unset) - nil means "don't touch", tri-state like
-// domains.UpdateRegistrarRequest.APIKey: nil = unchanged, "" = clear the
-// stored key (only ever sent when the admin explicitly checks "Clear stored
-// key"), non-empty = encrypt and store. BaseURL is a non-secret "custom
-// endpoint" override (blank = derive from Mode), same idea as
-// domains.UpdateRegistrarRequest.BaseURL.
-type UpdateGatewaysInput struct {
-	MerchantCode string  `json:"merchant_code" validate:"required"`
-	Mode         string  `json:"mode" validate:"required,oneof=sandbox production"`
-	BaseURL      string  `json:"base_url"`
-	APIKey       *string `json:"api_key"`
+// UpdateGatewayInput updates one gateway plugin. Keys left out keep their value;
+// a blank secret clears it.
+type UpdateGatewayInput struct {
+	Values map[string]string `json:"values"`
 }
 
-// DuitkuGatewayConfig is the duitku gateway config exposed to admins.
-// The API key itself never leaves the server: only whether one is set
-// (from the DB or the environment) is exposed (APIKeySet).
-type DuitkuGatewayConfig struct {
-	MerchantCode string `json:"merchant_code"`
-	Mode         string `json:"mode"`
-	BaseURL      string `json:"base_url"`
-	APIKeySet    bool   `json:"api_key_set"`
+// GatewayConfig is one gateway plugin as admins see it.
+type GatewayConfig struct {
+	ID         string                    `json:"id"`
+	Name       string                    `json:"name"`
+	Configured bool                      `json:"configured"`
+	Fields     []pluginconfig.FieldState `json:"fields"`
 }
 
 // GatewaysConfig is the payload of GET /admin/gateways.
 type GatewaysConfig struct {
-	Duitku DuitkuGatewayConfig `json:"duitku"`
-	Manual ManualGatewayConfig `json:"manual"`
-}
-
-// GatewaySecrets carries ENV-derived gateway values into the service:
-// non-secret fallbacks plus presence booleans for the secrets themselves.
-type GatewaySecrets struct {
-	DuitkuMerchantCode string // ENV fallback for the merchant code (non-secret)
-	DuitkuMode         string // ENV fallback for the mode (sandbox|production)
-	DuitkuBaseURL      string // ENV fallback for the base URL override (non-secret)
-	DuitkuAPIKeySet    bool   // whether DUITKU_API_KEY is set (never the value)
+	Gateways []GatewayConfig     `json:"gateways"`
+	Manual   ManualGatewayConfig `json:"manual"`
 }
 
 // BankAccountInput is one bank-transfer destination in an admin request -
@@ -252,7 +233,7 @@ type BankAccountInput struct {
 }
 
 // UpdateManualGatewayInput updates the manual bank-transfer gateway config.
-// Unlike Duitku's API key, nothing here is secret - bank account numbers are
+// Nothing here is secret: bank account numbers are
 // display instructions, not credentials - so the full config round-trips.
 type UpdateManualGatewayInput struct {
 	Enabled      bool               `json:"enabled"`

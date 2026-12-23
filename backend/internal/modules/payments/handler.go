@@ -3,6 +3,7 @@ package payments
 import (
 	"context"
 	"errors"
+	"net/http"
 	"strconv"
 	"time"
 
@@ -12,8 +13,10 @@ import (
 	transporthttp "github.com/tsdlamongan/whcms/backend/internal/transport/http"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/httpx"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/gofiber/fiber/v3"
+	"github.com/gofiber/fiber/v3/middleware/adaptor"
 )
 
 // Middlewares is the narrow middleware surface the handler needs; satisfied
@@ -32,9 +35,8 @@ var _ Middlewares = (*transporthttp.Middleware)(nil)
 // (implemented by *Service).
 type PaymentsService interface {
 	GetPaymentMethods(ctx context.Context, clientID, invoiceID int64) ([]ports.PaymentMethod, error)
-	PayInvoice(ctx context.Context, actorUserID, clientID, invoiceID int64, method string) (*PaymentInstruction, error)
-	HandleCallback(ctx context.Context, p ports.CallbackPayload) error
-	ResolveReturn(ctx context.Context, merchantOrderID string) string
+	PayInvoice(ctx context.Context, actorUserID, clientID, invoiceID int64, gateway, method string) (*PaymentInstruction, error)
+	HandleCallback(ctx context.Context, gateway string, r *http.Request) (any, error)
 	ResolveReturnInfo(ctx context.Context, merchantOrderID string, clientID int64) (*ReturnInfo, error)
 	ListTransactions(ctx context.Context, p ports.ListParams) ([]domain.Transaction, int64, error)
 	ListMyTransactions(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Transaction, int64, error)
@@ -65,8 +67,8 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	// Public gateway endpoint: the signed webhook has no user session at all,
 	// so it's rate-limited (per source IP, same mechanism as every other
 	// public endpoint below/in auth) to blunt scripted signature-guessing -
-	// generous enough to never throttle Duitku's own legitimate retries.
-	r.Post("/webhooks/duitku", h.mw.RateLimit("webhooks:duitku", 120, time.Minute), h.Webhook)
+	// generous enough to never throttle a gateway's own retries.
+	r.Post("/webhooks/:gateway", h.mw.RateLimit("webhooks", 120, time.Minute), h.Webhook)
 	// Requires auth: merchantOrderId is sequential/guessable, so callers must
 	// be identified and are only shown invoices they own (staff/admin see
 	// any, like Methods below) - see Return's doc comment.
@@ -108,39 +110,39 @@ func (h *Handler) Pay(c fiber.Ctx) error {
 		return err
 	}
 	id := httpx.MustIdentity(c)
-	res, err := h.svc.PayInvoice(c.Context(), id.UserID, id.ClientID, invoiceID, in.Method)
+	res, err := h.svc.PayInvoice(c.Context(), id.UserID, id.ClientID, invoiceID, in.Gateway, in.Method)
 	if err != nil {
 		return err
 	}
 	return httpx.OK(c, res)
 }
 
-// maxWebhookBodyBytes caps the Duitku callback body well above any real
-// payload (a form-encoded CallbackPayload is a few hundred bytes) but far
+// maxWebhookBodyBytes caps the webhook body well above any real payload but far
 // below Fiber's app-wide default (4MiB) - this route has no session/CSRF
 // protection to fall back on, so an oversized body is rejected before
 // parsing rather than relying solely on the global limit.
 const maxWebhookBodyBytes = 16 * 1024
 
-// Webhook receives the Duitku callback (form-urlencoded, no auth). Oversized
-// body -> 413; bad signature -> 400; unknown merchantOrderId -> 404; every
-// processed (or idempotently re-delivered) callback -> 200 "OK".
+// Webhook receives a gateway's callback (no auth). Oversized body -> 413; bad
+// signature -> 400; unknown gateway or order -> 404; every processed or
+// re-delivered callback -> 200 with the gateway's own reply, "OK" by default.
 func (h *Handler) Webhook(c fiber.Ctx) error {
 	if len(c.Body()) > maxWebhookBodyBytes {
 		return fiber.NewError(fiber.StatusRequestEntityTooLarge, "request body too large")
 	}
-	var p ports.CallbackPayload
-	if err := c.Bind().Form(&p); err != nil {
-		return fiber.NewError(fiber.StatusBadRequest, "invalid callback payload")
+	req, err := adaptor.ConvertRequest(c, false)
+	if err != nil {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid webhook request")
 	}
-	if p.MerchantOrderID == "" {
-		return fiber.NewError(fiber.StatusBadRequest, "missing merchantOrderId")
+	reply, err := h.svc.HandleCallback(c.Context(), c.Params("gateway"), req)
+	if errors.Is(err, plugin.ErrBadSignature) {
+		return fiber.NewError(fiber.StatusBadRequest, "invalid signature")
 	}
-	if err := h.svc.HandleCallback(c.Context(), p); err != nil {
-		if errors.Is(err, ErrBadSignature) {
-			return fiber.NewError(fiber.StatusBadRequest, "invalid signature")
-		}
+	if err != nil {
 		return err
+	}
+	if reply != nil {
+		return c.JSON(reply)
 	}
 	return c.SendString("OK")
 }

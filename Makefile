@@ -56,7 +56,7 @@ cover: $(TEST_ENV) ## Run backend tests and show coverage, enforcing the >=90% g
 	echo "==> go build + go vet"; \
 	$(RUN_TEST) bash -c 'go build ./... && go vet ./...'; \
 	echo "==> go test (unit + integration, race detector)"; \
-	$(RUN_TEST) go test -race -covermode=atomic -tags integration -coverprofile=coverage.out ./internal/... ./pkg/...; \
+	$(RUN_TEST) go test -race -covermode=atomic -tags integration -coverprofile=coverage.out ./internal/... ./pkg/... ./plugins/...; \
 	go tool cover -html=coverage.out -o coverage.html; \
 	total="$$(go tool cover -func=coverage.out | awk '/^total:/ {gsub(/%/,"",$$3); print $$3}')"; \
 	if [ -z "$$total" ]; then echo "FAIL: could not read total coverage from coverage.out"; exit 1; fi; \

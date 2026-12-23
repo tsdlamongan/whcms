@@ -7,6 +7,8 @@ import (
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
+	"strings"
 	"sync"
 	"testing"
 	"time"
@@ -17,6 +19,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // fixedUTC is 2026-07-03 03:00:00 UTC == 2026-07-03 10:00:00 WIB, matching
@@ -426,7 +429,7 @@ func TestCheckTransactionStatuses(t *testing.T) {
 				})
 			})
 
-			st, err := c.CheckTransaction(context.Background(), vecOrderID)
+			st, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: vecOrderID})
 			require.NoError(t, err)
 			assert.Equal(t, vecMerchantCode, gotReq["merchantCode"])
 			assert.Equal(t, vecOrderID, gotReq["merchantOrderId"])
@@ -445,7 +448,7 @@ func TestCheckTransactionUnknownOrderMapsTo404(t *testing.T) {
 	c, ilog := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, http.StatusNotFound, map[string]any{"statusCode": "XX", "statusMessage": "transaction not found"})
 	})
-	_, err := c.CheckTransaction(context.Background(), "UNKNOWN-1")
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: "UNKNOWN-1"})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
 	require.Len(t, ilog.Calls, 1, "404 is not retried")
@@ -453,7 +456,7 @@ func TestCheckTransactionUnknownOrderMapsTo404(t *testing.T) {
 
 func TestCheckTransactionEmptyOrderID(t *testing.T) {
 	c := New(testConfig("http://unused.invalid"), nil, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
-	_, err := c.CheckTransaction(context.Background(), "")
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: ""})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeValidation, apperr.From(err).Code)
 }
@@ -467,7 +470,7 @@ func TestCheckTransactionRetriesThenFails(t *testing.T) {
 		mu.Unlock()
 		w.WriteHeader(http.StatusServiceUnavailable)
 	})
-	_, err := c.CheckTransaction(context.Background(), vecOrderID)
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: vecOrderID})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeExternal, apperr.From(err).Code)
 	assert.Equal(t, 3, hits, "1 attempt + 2 retries")
@@ -477,7 +480,7 @@ func TestCheckTransactionHTTP400(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, http.StatusBadRequest, map[string]any{"statusCode": "XX", "statusMessage": "invalid signature"})
 	})
-	_, err := c.CheckTransaction(context.Background(), vecOrderID)
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: vecOrderID})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeExternal, apperr.From(err).Code)
 	assert.Contains(t, err.Error(), "invalid signature")
@@ -504,7 +507,7 @@ func TestCheckTransactionMalformedJSON(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("[]{"))
 	})
-	_, err := c.CheckTransaction(context.Background(), vecOrderID)
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: vecOrderID})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeExternal, apperr.From(err).Code)
 }
@@ -516,7 +519,7 @@ func TestNetworkErrorMapsToExternal(t *testing.T) {
 	ilog := &mocks.MockIntegrationLogger{}
 	c := New(testConfig(url), nil, nil, ilog, &mocks.MockClock{FixedTime: fixedUTC})
 
-	_, err := c.CheckTransaction(context.Background(), vecOrderID)
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: vecOrderID})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeExternal, apperr.From(err).Code)
 	require.Len(t, ilog.Calls, 3, "network errors are retried and each attempt logged")
@@ -530,7 +533,7 @@ func TestContextCancelledDuringRetry(t *testing.T) {
 		cancel() // fail the first attempt, then the retry loop sees ctx.Done
 		w.WriteHeader(http.StatusInternalServerError)
 	})
-	_, err := c.CheckTransaction(ctx, vecOrderID)
+	_, err := c.CheckTransaction(ctx, plugin.TxRef{MerchantOrderID: vecOrderID})
 	require.Error(t, err)
 	e := apperr.From(err)
 	assert.Equal(t, apperr.CodeExternal, e.Code)
@@ -549,58 +552,59 @@ func TestBadBaseURLRequestCreationError(t *testing.T) {
 	require.Len(t, ilog.Calls, 1, "failed request creation is still logged")
 }
 
-// VerifyCallbackSignature
+// ParseWebhook
 
-func TestVerifyCallbackSignature(t *testing.T) {
-	c := New(testConfig("http://unused.invalid"), nil, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
+func webhook(values url.Values) *http.Request {
+	r := httptest.NewRequest(http.MethodPost, "/api/v1/webhooks/duitku", strings.NewReader(values.Encode()))
+	r.Header.Set("Content-Type", "application/x-www-form-urlencoded")
+	return r
+}
 
-	valid := ports.CallbackPayload{
-		MerchantCode:    vecMerchantCode,
-		Amount:          vecAmount,
-		MerchantOrderID: vecOrderID,
-		ResultCode:      "00",
-		Reference:       "MOCKREF-1",
-		Signature:       vecSigCallback,
+func TestParseWebhook(t *testing.T) {
+	static := testConfig("http://unused.invalid")
+	for name, tc := range map[string]struct {
+		cfg   Config
+		field string
+		value string
+		ok    bool
+	}{
+		"valid":                     {cfg: static, ok: true},
+		"uppercase hex":             {static, "signature", strings.ToUpper(vecSigCallback), true},
+		"surrounding whitespace":    {static, "signature", " " + vecSigCallback + " ", true},
+		"result code is not signed": {static, "resultCode", "01", true},
+		"tampered amount":           {static, "amount", "999999", false},
+		"tampered order id":         {static, "merchantOrderId", "INV-202607-000002-01", false},
+		"wrong merchant code":       {static, "merchantCode", "OTHER", false},
+		"wrong signature":           {static, "signature", "deadbeefdeadbeefdeadbeefdeadbeef", false},
+		"empty signature":           {static, "signature", "", false},
+	} {
+		t.Run(name, func(t *testing.T) {
+			form := url.Values{
+				"merchantCode": {vecMerchantCode}, "amount": {vecAmount}, "merchantOrderId": {vecOrderID},
+				"resultCode": {"00"}, "paymentCode": {"BC"}, "signature": {vecSigCallback},
+			}
+			if tc.field != "" {
+				form.Set(tc.field, tc.value)
+			}
+			c := New(tc.cfg, nil, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
+			ev, err := c.ParseWebhook(context.Background(), webhook(form))
+			if !tc.ok {
+				require.ErrorIs(t, err, plugin.ErrBadSignature)
+				return
+			}
+			require.NoError(t, err)
+			assert.Equal(t, vecOrderID, ev.MerchantOrderID)
+			assert.Equal(t, "BC", ev.Method)
+			data, _ := json.Marshal(ev.Data)
+			assert.NotContains(t, string(data), vecSigCallback)
+		})
 	}
+}
 
-	t.Run("valid", func(t *testing.T) {
-		assert.True(t, c.VerifyCallbackSignature(valid))
-	})
-	t.Run("uppercase hex accepted", func(t *testing.T) {
-		p := valid
-		p.Signature = "862F4F3C58F4F6E676038789450A4FFD"
-		assert.True(t, c.VerifyCallbackSignature(p))
-	})
-	t.Run("surrounding whitespace tolerated", func(t *testing.T) {
-		p := valid
-		p.Signature = " " + vecSigCallback + " "
-		assert.True(t, c.VerifyCallbackSignature(p))
-	})
-	t.Run("tampered amount", func(t *testing.T) {
-		p := valid
-		p.Amount = "999999"
-		assert.False(t, c.VerifyCallbackSignature(p))
-	})
-	t.Run("tampered order id", func(t *testing.T) {
-		p := valid
-		p.MerchantOrderID = "INV-202607-000002-01"
-		assert.False(t, c.VerifyCallbackSignature(p))
-	})
-	t.Run("wrong merchant code", func(t *testing.T) {
-		p := valid
-		p.MerchantCode = "OTHER"
-		assert.False(t, c.VerifyCallbackSignature(p))
-	})
-	t.Run("wrong signature", func(t *testing.T) {
-		p := valid
-		p.Signature = "deadbeefdeadbeefdeadbeefdeadbeef"
-		assert.False(t, c.VerifyCallbackSignature(p))
-	})
-	t.Run("empty signature", func(t *testing.T) {
-		p := valid
-		p.Signature = ""
-		assert.False(t, c.VerifyCallbackSignature(p))
-	})
+func TestParseWebhookWithoutCredentialsRejects(t *testing.T) {
+	c := New(Config{}, nil, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
+	_, err := c.ParseWebhook(context.Background(), webhook(url.Values{"signature": {signCallback("", "", "", "")}}))
+	require.ErrorIs(t, err, plugin.ErrBadSignature)
 }
 
 // Circuit breaker
@@ -823,59 +827,53 @@ func TestResolveCredsUsesResolverWhenSet(t *testing.T) {
 		return Credentials{MerchantCode: "LIVE001", APIKey: "live-key", BaseURL: srv.URL}, nil
 	}, srv.Client(), &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
 
-	_, err := c.CheckTransaction(context.Background(), vecOrderID)
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: vecOrderID})
 	require.NoError(t, err, "request must actually reach the resolver's BaseURL, not the static one")
 	assert.Equal(t, "LIVE001", gotReq["merchantCode"])
 	assert.Equal(t, signCheckTransaction("LIVE001", vecOrderID, "live-key"), gotReq["signature"])
 	assert.NotEqual(t, vecSigCheck, gotReq["signature"], "must differ from the static-key vector")
 }
 
-func TestResolveCredsFallsBackToStaticConfigOnError(t *testing.T) {
-	var gotReq map[string]any
-	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		gotReq = decodeReq(t, r)
-		writeJSON(t, w, http.StatusOK, map[string]any{
-			"merchantOrderId": vecOrderID, "reference": "MOCKREF-1", "amount": "150000", "fee": "0",
-			"statusCode": "00", "statusMessage": "SUCCESS",
-		})
-	}))
-	t.Cleanup(srv.Close)
-	c := New(testConfig(srv.URL), func(ctx context.Context) (Credentials, error) {
-		return Credentials{}, errBoom
-	}, srv.Client(), &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
-
-	_, err := c.CheckTransaction(context.Background(), vecOrderID)
+// Every setting is read per call, so a rotated merchant code or key applies to
+// webhooks and requests without a restart.
+func TestPluginReadsLiveSettings(t *testing.T) {
+	values := plugin.Values{"merchant_code": "LIVE001", "api_key": "live-key", "mode": "sandbox"}
+	var readErr error
+	c := Plugin().New(plugin.Host{
+		Config: func(context.Context) (plugin.Values, error) { return values, readErr },
+		Log:    &mocks.MockIntegrationLogger{},
+		Clock:  &mocks.MockClock{FixedTime: fixedUTC},
+	})
+	form := url.Values{
+		"merchantCode": {"LIVE001"}, "amount": {"150000"}, "merchantOrderId": {vecOrderID},
+		"signature": {signCallback("LIVE001", "150000", vecOrderID, "live-key")},
+	}
+	_, err := c.ParseWebhook(context.Background(), webhook(form))
 	require.NoError(t, err)
-	assert.Equal(t, vecMerchantCode, gotReq["merchantCode"])
-	assert.Equal(t, vecSigCheck, gotReq["signature"], "resolver error falls back to the static/env config values")
+
+	values["api_key"] = "rotated"
+	_, err = c.ParseWebhook(context.Background(), webhook(form))
+	require.ErrorIs(t, err, plugin.ErrBadSignature)
+
+	// An unreadable setting is our problem, not a forged webhook: answer 500 so
+	// Duitku sends it again.
+	readErr = errBoom
+	_, err = c.ParseWebhook(context.Background(), webhook(form))
+	assert.Equal(t, apperr.CodeInternal, apperr.From(err).Code)
+	_, err = c.GetPaymentMethods(context.Background(), 150000)
+	require.Error(t, err)
+	_, err = c.CheckTransaction(context.Background(), plugin.TxRef{MerchantOrderID: "X"})
+	require.Error(t, err)
+	_, err = c.CreateTransaction(context.Background(), plugin.CreateTxRequest{MerchantOrderID: "X", Amount: 1, Method: "BC"})
+	require.Error(t, err)
 }
 
-func TestResolveCredsNilResolverUsesStaticConfig(t *testing.T) {
-	c := &Client{cfg: Config{MerchantCode: "STATIC1", APIKey: "static-key", BaseURL: "http://static.example"}}
-	assert.Equal(t,
-		Credentials{MerchantCode: "STATIC1", APIKey: "static-key", BaseURL: "http://static.example"},
-		c.resolveCreds(context.Background()))
-}
-
-func TestVerifyCallbackSignatureUsesResolver(t *testing.T) {
-	c := New(testConfig("http://unused.invalid"), func(ctx context.Context) (Credentials, error) {
-		return Credentials{MerchantCode: "LIVE001", APIKey: "live-key", BaseURL: "http://unused.invalid"}, nil
-	}, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
-
-	p := ports.CallbackPayload{
-		MerchantCode: "LIVE001", Amount: "150000", MerchantOrderID: vecOrderID,
-		Signature: signCallback("LIVE001", "150000", vecOrderID, "live-key"),
+func TestBaseURL(t *testing.T) {
+	for _, tc := range []struct{ custom, mode, want string }{
+		{"http://localhost:9090", "production", "http://localhost:9090"},
+		{"", "production", "https://passport.duitku.com"},
+		{"", "sandbox", "https://sandbox.duitku.com"},
+	} {
+		assert.Equal(t, tc.want, baseURL(plugin.Values{"base_url": tc.custom, "mode": tc.mode}))
 	}
-	assert.True(t, c.VerifyCallbackSignature(p))
-	// The static-key vector signature must NOT verify once a resolver is set.
-	p.Signature = vecSigCallback
-	assert.False(t, c.VerifyCallbackSignature(p))
-	// A callback claiming the STATIC/stale merchant code (rather than the
-	// live-resolved one) must also be rejected - this is the regression test
-	// for the bug where a rotated merchant code still 400'd every webhook
-	// until restart.
-	p2 := ports.CallbackPayload{
-		MerchantCode: vecMerchantCode, Amount: "150000", MerchantOrderID: vecOrderID, Signature: vecSigCallback,
-	}
-	assert.False(t, c.VerifyCallbackSignature(p2))
 }

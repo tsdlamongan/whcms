@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"os"
 	"strings"
 	"testing"
@@ -19,6 +20,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // TestAgainstLiveMockserver drives the adapter end-to-end against the real
@@ -39,20 +41,10 @@ func TestAgainstLiveMockserver(t *testing.T) {
 	}
 
 	// Local sink that captures the signed callback the mockserver delivers.
-	callbackCh := make(chan ports.CallbackPayload, 1)
+	callbackCh := make(chan url.Values, 1)
 	sink := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		require.NoError(t, r.ParseForm())
-		callbackCh <- ports.CallbackPayload{
-			MerchantCode:    r.FormValue("merchantCode"),
-			Amount:          r.FormValue("amount"),
-			MerchantOrderID: r.FormValue("merchantOrderId"),
-			ProductDetail:   r.FormValue("productDetail"),
-			AdditionalParam: r.FormValue("additionalParam"),
-			PaymentCode:     r.FormValue("paymentCode"),
-			ResultCode:      r.FormValue("resultCode"),
-			Reference:       r.FormValue("reference"),
-			Signature:       r.FormValue("signature"),
-		}
+		callbackCh <- r.PostForm
 		_, _ = w.Write([]byte("OK"))
 	}))
 	defer sink.Close()
@@ -97,7 +89,7 @@ func TestAgainstLiveMockserver(t *testing.T) {
 	assert.NotEmpty(t, res.VANumber)
 
 	// 3. Status is pending before payment.
-	st, err := c.CheckTransaction(ctx, orderID)
+	st, err := c.CheckTransaction(ctx, plugin.TxRef{MerchantOrderID: orderID})
 	require.NoError(t, err)
 	assert.Equal(t, ports.TxStatusPending, st.StatusCode)
 
@@ -108,25 +100,26 @@ func TestAgainstLiveMockserver(t *testing.T) {
 	require.Equal(t, http.StatusOK, payResp.StatusCode)
 
 	select {
-	case p := <-callbackCh:
-		assert.Equal(t, orderID, p.MerchantOrderID)
-		assert.Equal(t, "00", p.ResultCode)
-		assert.True(t, c.VerifyCallbackSignature(p), "mockserver callback signature must verify")
-		p.Amount = "1"
-		assert.False(t, c.VerifyCallbackSignature(p), "tampered callback must fail")
+	case form := <-callbackCh:
+		ev, err := c.ParseWebhook(ctx, webhook(form))
+		require.NoError(t, err, "mockserver callback signature must verify")
+		assert.Equal(t, orderID, ev.MerchantOrderID)
+		form.Set("amount", "1")
+		_, err = c.ParseWebhook(ctx, webhook(form))
+		assert.ErrorIs(t, err, plugin.ErrBadSignature, "tampered callback must fail")
 	case <-time.After(5 * time.Second):
 		t.Fatal("callback not delivered by mockserver")
 	}
 
 	// 5. Status is paid after payment.
-	st, err = c.CheckTransaction(ctx, orderID)
+	st, err = c.CheckTransaction(ctx, plugin.TxRef{MerchantOrderID: orderID})
 	require.NoError(t, err)
 	assert.Equal(t, ports.TxStatusSuccess, st.StatusCode)
 	assert.Equal(t, int64(150000), st.Amount)
 	assert.Equal(t, res.Reference, st.Reference)
 
 	// 6. Unknown merchantOrderId maps HTTP 404 -> NOT_FOUND.
-	_, err = c.CheckTransaction(ctx, "UNKNOWN-"+uuid.NewString())
+	_, err = c.CheckTransaction(ctx, plugin.TxRef{MerchantOrderID: "UNKNOWN-" + uuid.NewString()})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
 

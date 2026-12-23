@@ -11,7 +11,7 @@
 	let viewerOpen = $state(false);
 	let viewerRow = $state<IntegrationLogRow | null>(null);
 
-	const PROVIDERS = ['duitku', 'cpanel', 'directadmin', 'rdash'];
+	const PROVIDERS = ['duitku', 'winpay', 'cpanel', 'directadmin', 'rdash'];
 
 	const total = $derived(data.meta?.total ?? data.logs.length);
 	const curPage = $derived(data.meta?.page ?? data.page);
@@ -58,13 +58,21 @@
 
 <form method="get" class="hp-filter" data-testid="integration-filter-form">
 	<div style="flex:0 0 200px">
-		<div class="hp-field-label">Provider</div>
-		<select class="hp-select" name="provider" data-testid="integration-provider-filter">
-			<option value="" selected={data.filters.provider === ''}>All — Provider</option>
+		<label class="hp-field-label" for="log-provider">Provider</label>
+		<input
+			id="log-provider"
+			class="hp-input"
+			name="provider"
+			value={data.filters.provider}
+			list="log-providers"
+			placeholder="All"
+			data-testid="integration-provider-filter"
+		/>
+		<datalist id="log-providers">
 			{#each PROVIDERS as p (p)}
-				<option value={p} selected={data.filters.provider === p}>{p}</option>
+				<option value={p}></option>
 			{/each}
-		</select>
+		</datalist>
 	</div>
 	<div style="flex:0 0 180px">
 		<div class="hp-field-label">Result</div>

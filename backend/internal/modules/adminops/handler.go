@@ -45,7 +45,7 @@ type AdminService interface {
 	DeleteModuleAction(ctx context.Context, actorUserID int64, queue, id string) error
 	DismissAllModuleActions(ctx context.Context, actorUserID int64, f ports.ModuleActionFilter) (int, error)
 	Gateways(ctx context.Context) (*GatewaysConfig, error)
-	UpdateGateways(ctx context.Context, actorUserID int64, in UpdateGatewaysInput) (*GatewaysConfig, error)
+	UpdateGateway(ctx context.Context, actorUserID int64, id string, values map[string]string) (*GatewayConfig, error)
 	UpdateManualGateway(ctx context.Context, actorUserID int64, in UpdateManualGatewayInput) (*ManualGatewayConfig, error)
 }
 
@@ -97,8 +97,8 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 
 	gateways := admin.Group("/gateways", h.mw.RequireRole("admin"))
 	gateways.Get("/", h.Gateways)
-	gateways.Put("/", h.UpdateGateways)
 	gateways.Put("/manual", h.UpdateManualGateway)
+	gateways.Put("/:id", h.UpdateGateway)
 }
 
 // Helpers
@@ -426,14 +426,14 @@ func (h *Handler) Gateways(c fiber.Ctx) error {
 	return httpx.OK(c, cfg)
 }
 
-// UpdateGateways updates the non-secret gateway configuration.
-func (h *Handler) UpdateGateways(c fiber.Ctx) error {
-	var in UpdateGatewaysInput
+// UpdateGateway updates the settings of one gateway plugin.
+func (h *Handler) UpdateGateway(c fiber.Ctx) error {
+	var in UpdateGatewayInput
 	if err := c.Bind().Body(&in); err != nil {
 		return apperr.Validation("invalid request body")
 	}
 	id := httpx.MustIdentity(c)
-	cfg, err := h.svc.UpdateGateways(c.Context(), id.UserID, in)
+	cfg, err := h.svc.UpdateGateway(c.Context(), id.UserID, c.Params("id"), in.Values)
 	if err != nil {
 		return err
 	}

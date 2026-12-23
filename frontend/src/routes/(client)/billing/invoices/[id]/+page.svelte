@@ -44,9 +44,9 @@
 		if (formPayment) switchingMethod = false;
 	});
 
-	// Rendered client-side (no network call) from the raw qrString Duitku
-	// returns for QRIS channels, so the customer can scan it directly instead
-	// of visiting Duitku's hosted page.
+	// Rendered client-side (no network call) from the raw qrString a
+	// gateway returns for QRIS channels, so the customer can scan it directly instead
+	// of visiting a hosted page.
 	let qrImageUrl = $state('');
 	$effect(() => {
 		const qrString = payment?.qrString;
@@ -76,11 +76,11 @@
 	// outlet, paylater...) as one flat list, which reads as a very long
 	// scrolling wall of buttons. Surface only the most commonly used ones by
 	// default (major VA banks + QRIS) and tuck the rest behind a toggle.
-	// Non-Duitku gateways (e.g. manual bank transfer) are never collapsed -
+	// Other gateways (e.g. manual bank transfer) are never collapsed -
 	// this only thins out Duitku's own long channel catalog.
 	const POPULAR_DUITKU_CODES = ['BC', 'M2', 'BR', 'I1', 'SP', 'LQ', 'NQ'];
-	const manualMethods = $derived((data.methods ?? []).filter((m) => m.gateway === 'manual'));
-	const duitkuMethods = $derived((data.methods ?? []).filter((m) => m.gateway !== 'manual'));
+	const shortMethods = $derived((data.methods ?? []).filter((m) => m.gateway !== 'duitku'));
+	const duitkuMethods = $derived((data.methods ?? []).filter((m) => m.gateway === 'duitku'));
 	const popularMethods = $derived(
 		[...duitkuMethods]
 			.filter((m) => POPULAR_DUITKU_CODES.includes(m.code))
@@ -90,7 +90,15 @@
 		duitkuMethods.filter((m) => !POPULAR_DUITKU_CODES.includes(m.code))
 	);
 
+	// Two gateways can use the same method code, so a choice is both parts.
 	let selectedMethod = $state('');
+	let selectedGateway = $state('');
+	const isSelected = (method: { code: string; gateway?: string }) =>
+		selectedMethod === method.code && selectedGateway === (method.gateway ?? '');
+	function select(method: { code: string; gateway?: string }) {
+		selectedMethod = method.code;
+		selectedGateway = method.gateway ?? '';
+	}
 	let showMoreMethods = $state(false);
 	let paying = $state(false);
 	let copiedKey = $state('');
@@ -594,17 +602,18 @@
 									name: string;
 									image?: string;
 									fee: number;
+									gateway?: string;
 								})}
 									<button
 										type="button"
 										class={`flex items-center justify-between gap-3 rounded-md border p-3 text-left text-sm transition ${
-											selectedMethod === method.code
+											isSelected(method)
 												? 'border-primary bg-primary/5 ring-1 ring-primary'
 												: 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
 										}`}
-										aria-pressed={selectedMethod === method.code}
+										aria-pressed={isSelected(method)}
 										data-testid={`payment-method-${method.code}`}
-										onclick={() => (selectedMethod = method.code)}
+										onclick={() => select(method)}
 									>
 										<span class="flex items-center gap-2">
 											{#if method.image}
@@ -630,7 +639,7 @@
 											}`}
 											aria-pressed={selectedMethod === 'credit'}
 											data-testid="payment-method-credit"
-											onclick={() => (selectedMethod = 'credit')}
+											onclick={() => select({ code: 'credit' })}
 										>
 											<span>
 												<span class="block font-semibold text-gray-800">
@@ -649,10 +658,10 @@
 											</span>
 										</button>
 									{/if}
-									{#each manualMethods as method (method.code)}
+									{#each shortMethods as method (`${method.gateway}/${method.code}`)}
 										{@render methodButton(method)}
 									{/each}
-									{#each popularMethods as method (method.code)}
+									{#each popularMethods as method (`${method.gateway}/${method.code}`)}
 										{@render methodButton(method)}
 									{/each}
 									{#if otherMethods.length > 0}
@@ -671,7 +680,7 @@
 										</button>
 									{/if}
 									{#if showMoreMethods}
-										{#each otherMethods as method (method.code)}
+										{#each otherMethods as method (`${method.gateway}/${method.code}`)}
 											{@render methodButton(method)}
 										{/each}
 									{/if}
@@ -695,6 +704,7 @@
 										};
 									}}
 								>
+									<input type="hidden" name="gateway" value={selectedGateway} />
 									<input type="hidden" name="method" value={selectedMethod} />
 									<div data-testid="pay-button">
 										<LoadingButton

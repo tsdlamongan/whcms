@@ -12,7 +12,7 @@
 #   * No host port publishing — the platform's built-in Traefik proxy routes
 #     traffic and terminates TLS (REQ-DEPLOY-004). Point the platform at:
 #       frontend :3000 (public site)  and  api :8080 (if the API needs its own
-#       domain for /api/v1/webhooks/duitku; otherwise proxy /api via frontend
+#       domain for /api/v1/webhooks/*; otherwise proxy /api via frontend
 #       domain to the api service).
 #     Traefik labels are injected by Coolify/Dokploy automatically — do not
 #     hand-write them here. The apps respect X-Forwarded-* headers; see the

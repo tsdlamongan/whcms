@@ -128,7 +128,7 @@ func run() error {
 	// The API is never reachable directly from the public internet - the
 	// container only `expose`s :8080 (deploy/docker-compose*.yml) - so the
 	// only path in is the frontend's internal-network hop (or the platform
-	// edge proxy for the Duitku webhook route), both of which land on a
+	// edge proxy for the webhook routes), both of which land on a
 	// private/loopback peer address. Trust exactly that hop to read the real
 	// client IP from X-Forwarded-For; otherwise c.IP() (used by RateLimit and
 	// the login lockout key, see transport/http/middleware.go) always

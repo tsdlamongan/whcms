@@ -12,6 +12,7 @@ import (
 	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // Transactions
@@ -527,92 +528,48 @@ type NetworkStatusRepo interface {
 
 // Integration ports
 
-// PaymentMethod is one gateway payment channel.
-type PaymentMethod struct {
-	Code  string `json:"code"`
-	Name  string `json:"name"`
-	Image string `json:"image"`
-	Fee   int64  `json:"fee"`
-	// Gateway identifies which registered ports.PaymentGateway this method
-	// belongs to (e.g. "duitku", "manual") - filled in by payments.Service
-	// when aggregating across the registry, not by the adapter itself.
-	Gateway string `json:"gateway"`
-}
-
-// CreateTxRequest asks the gateway to open a payment.
-type CreateTxRequest struct {
-	MerchantOrderID string
-	Amount          int64
-	Method          string
-	ProductDetails  string
-	Email           string
-	Phone           string
-	CustomerName    string
-	ReturnURL       string
-	CallbackURL     string
-	ExpiryMinutes   int
-}
-
-// BankAccount is one manual-transfer destination account (non-secret -
-// account numbers here are display instructions, not credentials).
-type BankAccount struct {
-	BankName      string `json:"bank_name"`
-	AccountNumber string `json:"account_number"`
-	AccountHolder string `json:"account_holder"`
-}
-
-// CreateTxResult is the gateway response to CreateTransaction. BankAccounts/
-// Note are only ever populated by the manual gateway (empty for Duitku).
-type CreateTxResult struct {
-	Reference    string
-	PaymentURL   string
-	VANumber     string
-	QRString     string
-	Amount       int64
-	BankAccounts []BankAccount
-	Note         string
-}
-
-// TxStatus is the gateway's view of a transaction.
-type TxStatus struct {
-	Reference string
-	// Amount is the gross amount the gateway settled - for a channel whose
-	// fee is passed on to the customer, this already includes Fee (Duitku
-	// reports both directly; we never recompute the fee ourselves).
-	Amount        int64
-	Fee           int64
-	StatusCode    string // "00" success, "01" pending, "02" cancelled/failed
-	StatusMessage string
-}
-
-// Duitku transaction status codes.
-const (
-	TxStatusSuccess   = "00"
-	TxStatusPending   = "01"
-	TxStatusCancelled = "02"
+// The plugin contracts live in pkg/plugin; these aliases keep one name for them
+// inside the core.
+type (
+	PaymentMethod          = plugin.PaymentMethod
+	CreateTxRequest        = plugin.CreateTxRequest
+	BankAccount            = plugin.BankAccount
+	CreateTxResult         = plugin.CreateTxResult
+	TxStatus               = plugin.TxStatus
+	TxRef                  = plugin.TxRef
+	WebhookEvent           = plugin.WebhookEvent
+	PaymentGateway         = plugin.PaymentGateway
+	GatewayPlugin          = plugin.GatewayPlugin
+	ServerConfig           = plugin.ServerConfig
+	CreateAccountParams    = plugin.CreateAccountParams
+	PackageSpec            = plugin.PackageSpec
+	AccountResult          = plugin.AccountResult
+	AccountInfo            = plugin.AccountInfo
+	ServerInfo             = plugin.ServerInfo
+	ServerModule           = plugin.ServerModule
+	DomainAvailability     = plugin.DomainAvailability
+	RegistrantContact      = plugin.RegistrantContact
+	RegisterDomainRequest  = plugin.RegisterDomainRequest
+	TransferDomainRequest  = plugin.TransferDomainRequest
+	DomainVerificationInfo = plugin.DomainVerificationInfo
+	DomainResult           = plugin.DomainResult
+	DNSRecord              = plugin.DNSRecord
+	DomainSyncInfo         = plugin.DomainSyncInfo
+	RegistrarAccountInfo   = plugin.RegistrarAccountInfo
+	RegistrarCatalogPrice  = plugin.RegistrarCatalogPrice
+	RegistrarModule        = plugin.RegistrarModule
+	IntegrationCall        = plugin.IntegrationCall
+	IntegrationLogger      = plugin.IntegrationLogger
+	Clock                  = plugin.Clock
 )
 
-// CallbackPayload is the form-urlencoded webhook body from the gateway.
-type CallbackPayload struct {
-	MerchantCode    string `form:"merchantCode" json:"merchantCode"`
-	Amount          string `form:"amount" json:"amount"`
-	MerchantOrderID string `form:"merchantOrderId" json:"merchantOrderId"`
-	ProductDetail   string `form:"productDetail" json:"productDetail"`
-	AdditionalParam string `form:"additionalParam" json:"additionalParam"`
-	PaymentCode     string `form:"paymentCode" json:"paymentCode"`
-	ResultCode      string `form:"resultCode" json:"resultCode"`
-	Reference       string `form:"reference" json:"reference"`
-	Signature       string `form:"signature" json:"signature"`
-}
+const (
+	Unlimited = plugin.Unlimited
 
-// PaymentGateway is implemented by the duitku adapter.
-type PaymentGateway interface {
-	GetPaymentMethods(ctx context.Context, amount int64) ([]PaymentMethod, error)
-	CreateTransaction(ctx context.Context, req CreateTxRequest) (*CreateTxResult, error)
-	CheckTransaction(ctx context.Context, merchantOrderID string) (*TxStatus, error)
-	// VerifyCallbackSignature checks MD5(merchantCode+amount+merchantOrderId+apiKey).
-	VerifyCallbackSignature(p CallbackPayload) bool
-}
+	TxStatusSuccess   = plugin.TxStatusSuccess
+	TxStatusPending   = plugin.TxStatusPending
+	TxStatusCancelled = plugin.TxStatusCancelled
+)
 
 // CaptchaVerifier verifies a client-side CAPTCHA token with the provider
 // (Cloudflare Turnstile). Implemented by the turnstile adapter. remoteIP is the
@@ -621,267 +578,6 @@ type PaymentGateway interface {
 // response) as opposed to a plain "token invalid" (ok=false, err=nil).
 type CaptchaVerifier interface {
 	Verify(ctx context.Context, token, remoteIP string) (ok bool, err error)
-}
-
-// ServerConfig is the decrypted connection info for one provisioning server.
-type ServerConfig struct {
-	ID          int64
-	Name        string
-	Module      domain.ServerModuleName
-	Hostname    string
-	Port        int
-	Username    string
-	Password    string // decrypted
-	APIToken    string // decrypted
-	UseSSL      bool
-	Nameserver1 string
-	Nameserver2 string
-}
-
-// CreateAccountParams are the inputs for creating a hosting account.
-type CreateAccountParams struct {
-	Username string
-	Domain   string
-	Password string
-	Package  string
-	Email    string
-	IP       string
-}
-
-// Unlimited is the sentinel value for a PackageSpec limit meaning "no cap". Each
-// adapter renders it in its own dialect (cPanel "unlimited", DirectAdmin u<field>=ON).
-const Unlimited = domain.UnlimitedQty
-
-// PackageSpec is the set of resource limits for a control-panel package. Limits
-// is keyed by canonical knob; size values are in MB (already converted from the
-// spec unit), count values are plain counts, and a value equal to Unlimited (-1)
-// means no cap. Each adapter resolves the concrete panel parameter name via
-// domain.PanelParam.
-type PackageSpec struct {
-	Name            string                        // deterministic package name, e.g. "whcms_s123"
-	FeatureList     string                        // cPanel only; "" defaults to "default"
-	ShellAccess     bool                          // cPanel hasshell / DA ssh
-	CGIAccess       bool                          // cPanel cgi / DA cgi
-	TemplatePackage string                        // DirectAdmin only; existing DA package cloned for unmodeled long-tail fields (Git, WordPress, ClamAV, etc.) - cPanel needs no equivalent since FeatureList is a live WHM reference
-	Limits          map[domain.ProvisionKey]int64 // MB for size keys, count otherwise
-}
-
-// AccountResult is returned by ServerModule.Create.
-type AccountResult struct {
-	Username string
-	Domain   string
-	IP       string
-	Meta     map[string]any
-}
-
-// AccountInfo is returned by ServerModule.AccountInfo.
-type AccountInfo struct {
-	Username  string
-	Domain    string
-	Package   string
-	Suspended bool
-	DiskUsed  int64 // MB
-	DiskLimit int64 // MB
-	Meta      map[string]any
-}
-
-// ServerInfo is the read-only server metadata returned by
-// ServerModule.TestConnection. It validates connectivity and credentials
-// WITHOUT touching a specific hosting account, and carries values the admin UI
-// can auto-populate (nameservers, and - informationally - the panel version and
-// server-reported hostname). Any field may be empty when the panel does not
-// report it or the credentials lack the privilege to read it.
-type ServerInfo struct {
-	Version     string   // control-panel software version (e.g. WHM "11.134.0.45")
-	Hostname    string   // server-reported hostname
-	Nameservers []string // configured nameservers, in order (may be empty)
-	Meta        map[string]any
-}
-
-// ServerModule is implemented by the cpanel and directadmin adapters.
-type ServerModule interface {
-	Name() string
-	// Create provisions a hosting account. Callers retrying a failed
-	// provisioning job MUST treat a CONFLICT (account already exists) as
-	// possibly the already-completed step of a prior attempt - call
-	// AccountInfo and compare Domain before deciding whether it's safe to
-	// proceed, since Create itself is not required to de-duplicate by domain.
-	Create(ctx context.Context, s ServerConfig, a CreateAccountParams) (*AccountResult, error)
-	Suspend(ctx context.Context, s ServerConfig, username, reason string) error
-	Unsuspend(ctx context.Context, s ServerConfig, username string) error
-	Terminate(ctx context.Context, s ServerConfig, username string) error
-	ChangePackage(ctx context.Context, s ServerConfig, username, pkg string) error
-	ChangePassword(ctx context.Context, s ServerConfig, username, password string) error
-	// EnsurePackage creates the package if absent or updates it to match spec.
-	// It MUST be idempotent so provisioning jobs are safe to retry.
-	EnsurePackage(ctx context.Context, s ServerConfig, spec PackageSpec) error
-	// DeletePackage removes a package by name. A missing package is not an error.
-	DeletePackage(ctx context.Context, s ServerConfig, name string) error
-	// PackageInUse reports whether any hosting account currently on the panel
-	// still uses the named package (cPanel `listaccts` searchtype=package;
-	// DirectAdmin `CMD_API_SHOW_USERS` + per-user `CMD_API_SHOW_USER_CONFIG`).
-	// Read-only, no side effects. It is the panel-side guard consulted before
-	// DeletePackage: the DB-side sibling count cannot see accounts created
-	// outside this app - or the same physical host registered as a second
-	// servers row - so a shared dynamic package is only deleted once the panel
-	// itself confirms no account references it.
-	PackageInUse(ctx context.Context, s ServerConfig, name string) (bool, error)
-	// ListPackages returns the hosting packages/plans currently defined on the
-	// panel (cpanel `listpkgs`; DA `CMD_API_MANAGE_USER_PACKAGES` GET), so the
-	// admin product form can pick an existing name instead of free-typing one.
-	// Read-only, no side effects.
-	ListPackages(ctx context.Context, s ServerConfig) ([]string, error)
-	AccountInfo(ctx context.Context, s ServerConfig, username string) (*AccountInfo, error)
-	// TestConnection verifies connectivity and credentials with a read-only
-	// call that does NOT require an existing hosting account (WHM `version`;
-	// DirectAdmin user listing) and returns server metadata for
-	// auto-population. A non-nil error means the connection/credentials failed.
-	TestConnection(ctx context.Context, s ServerConfig) (*ServerInfo, error)
-	// SSOURL returns a one-time login URL (cPanel create_user_session; DA
-	// login key URL) or an Unsupported error.
-	SSOURL(ctx context.Context, s ServerConfig, username string) (string, error)
-}
-
-// DomainAvailability is one result of a bulk availability check.
-type DomainAvailability struct {
-	Name      string `json:"name"`
-	Available bool   `json:"available"`
-	Premium   bool   `json:"premium"`
-	Price     int64  `json:"price"` // register price for a 1-year term
-	// Sellable: the extension has an ACTIVE row in Domain Pricing, i.e. the
-	// shop actually sells it. An extension that is not on sale is shown as
-	// such (no price, no add-to-cart) and checkout refuses it; Price is only
-	// meaningful when Sellable.
-	Sellable bool `json:"sellable"`
-	// DocumentRequired: the extension needs identity/legal documents after
-	// registration (.co.id, .or.id, .ac.id, .sch.id, .ponpes.id) - shown at
-	// checkout so the client is not surprised by the upload step.
-	DocumentRequired bool `json:"document_required"`
-	// RegisterPrices is the full year-1..10 register price matrix, set only
-	// when Price was sourced from an active TLDPricing row (the one pricing
-	// source that isn't a flat annual rate - see domains.overlayPricing).
-	// Premium-domain/length-tier overrides and the live-registrar-quote
-	// fallback ARE flat annual rates, so callers can safely assume
-	// Price * years for those and only need this map otherwise - nil when
-	// unavailable.
-	RegisterPrices map[string]int64 `json:"register_prices,omitempty"`
-}
-
-// RegistrantContact is a domain registrant/admin contact.
-type RegistrantContact struct {
-	FirstName string `json:"first_name"`
-	LastName  string `json:"last_name"`
-	Company   string `json:"company"`
-	Email     string `json:"email"`
-	Phone     string `json:"phone"`
-	Address1  string `json:"address1"`
-	City      string `json:"city"`
-	State     string `json:"state"`
-	Postcode  string `json:"postcode"`
-	Country   string `json:"country"`
-}
-
-// RegisterDomainRequest asks the registrar to register a domain.
-type RegisterDomainRequest struct {
-	Name    string
-	Years   int
-	NS      []string
-	Contact RegistrantContact
-}
-
-// TransferDomainRequest asks the registrar to transfer a domain in.
-type TransferDomainRequest struct {
-	Name    string
-	Years   int
-	NS      []string
-	Contact RegistrantContact
-	EPPCode string
-}
-
-// DomainVerificationInfo is the registrar's document/verification and refund
-// view of a domain (RDash `is_required_document`, `verification_status`,
-// `status_reason`, `is_refundable`). It rides along on every register,
-// transfer and sync result.
-type DomainVerificationInfo struct {
-	DocumentRequired bool
-	Verification     domain.DomainVerification // "" when the registrar did not report one
-	StatusReason     string
-	Refundable       bool
-}
-
-// DomainResult is returned by register/transfer/renew calls.
-type DomainResult struct {
-	Name       string
-	Status     string
-	ExpiryDate time.Time
-	OrderID    string // registrar-side order/reference id
-	DomainVerificationInfo
-}
-
-// DNSRecord is one DNS record at the registrar.
-type DNSRecord struct {
-	Type  string `json:"type"`
-	Host  string `json:"host"`
-	Value string `json:"value"`
-	TTL   int    `json:"ttl"`
-	Prio  int    `json:"prio"`
-}
-
-// DomainSyncInfo is the registrar's current view of a domain.
-type DomainSyncInfo struct {
-	Status     string
-	ExpiryDate time.Time
-	NS         []string
-	DomainVerificationInfo
-}
-
-// RegistrarAccountInfo is the reseller account profile/balance used for a
-// registrar connectivity/health check (admin registrar "Test" action).
-type RegistrarAccountInfo struct {
-	AccountID string
-	Name      string
-	Currency  string
-	Balance   int64 // whole IDR
-}
-
-// RegistrarCatalogPrice is one TLD's full registrar-side cost pricing, as
-// returned by ListCatalogPrices - the registrar's source-of-truth pricelist
-// used to seed/import TLDPricing rows instead of hand-typing every TLD.
-type RegistrarCatalogPrice struct {
-	Extension      string // e.g. ".co.id" (leading dot, lowercase)
-	Currency       string
-	RegisterPrices map[string]int64 // year "1".."10" -> registrar cost
-	RenewPrices    map[string]int64 // year "1".."10" -> registrar cost
-	TransferPrice  int64
-	RestorePrice   int64
-}
-
-// RegistrarModule is implemented by the rdash adapter.
-type RegistrarModule interface {
-	CheckAvailability(ctx context.Context, names []string) ([]DomainAvailability, error)
-	Register(ctx context.Context, req RegisterDomainRequest) (*DomainResult, error)
-	Transfer(ctx context.Context, req TransferDomainRequest) (*DomainResult, error)
-	Renew(ctx context.Context, name string, years int) (*DomainResult, error)
-	GetNameservers(ctx context.Context, name string) ([]string, error)
-	UpdateNameservers(ctx context.Context, name string, ns []string) error
-	GetContact(ctx context.Context, name string) (*RegistrantContact, error)
-	UpdateContact(ctx context.Context, name string, c RegistrantContact) error
-	GetEPPCode(ctx context.Context, name string) (string, error)
-	GetDNSRecords(ctx context.Context, name string) ([]DNSRecord, error)
-	UpdateDNSRecords(ctx context.Context, name string, recs []DNSRecord) error
-	SyncDomain(ctx context.Context, name string) (*DomainSyncInfo, error)
-	AccountInfo(ctx context.Context) (*RegistrarAccountInfo, error)
-	// ListCatalogPrices returns the registrar's full TLD pricelist
-	// (paginating through every page). Read-only, no side effects - feeds
-	// the admin TLD Pricing "Import from Registrar" flow.
-	ListCatalogPrices(ctx context.Context) ([]RegistrarCatalogPrice, error)
-	// DocumentUploadLink returns the registrar-hosted page where the
-	// registrant uploads the documents a domain requires. The registrar has no
-	// upload API - the link is the only way in, and it is a bearer secret:
-	// fetch it on demand, never persist or log it.
-	DocumentUploadLink(ctx context.Context, name string) (string, error)
-	// ResendVerification re-sends the registrant's domain verification email.
-	ResendVerification(ctx context.Context, name string) error
 }
 
 // Infra ports
@@ -1047,29 +743,6 @@ type PresenceTracker interface {
 // AuditLogger records sensitive actions (implemented over AuditRepo).
 type AuditLogger interface {
 	Log(ctx context.Context, actorUserID int64, action, entity string, entityID int64, before, after any)
-}
-
-// IntegrationCall describes one external API call for logging.
-type IntegrationCall struct {
-	Provider   string
-	Endpoint   string
-	Method     string
-	StatusCode int
-	Success    bool
-	LatencyMS  int64
-	Request    any // redacted before persist
-	Response   any // redacted before persist
-	Error      string
-}
-
-// IntegrationLogger records external API calls (implemented over IntegrationLogRepo).
-type IntegrationLogger interface {
-	Log(ctx context.Context, call IntegrationCall)
-}
-
-// Clock abstracts time.Now for testability. Inject everywhere time matters.
-type Clock interface {
-	Now() time.Time
 }
 
 // ModuleAction is one queued/failed provisioning or domain-registrar job

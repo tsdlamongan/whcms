@@ -8,7 +8,6 @@
 export type InvoiceStatus = 'draft' | 'unpaid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
 export type TransactionStatus =
 	'pending' | 'success' | 'failed' | 'expired' | 'refunded' | 'credited';
-export type Gateway = 'duitku' | 'credit' | 'manual';
 
 export const INVOICE_STATUSES: InvoiceStatus[] = [
 	'draft',
@@ -27,8 +26,6 @@ export const TRANSACTION_STATUSES: TransactionStatus[] = [
 	'refunded',
 	'credited'
 ];
-
-export const GATEWAYS: Gateway[] = ['duitku', 'credit', 'manual'];
 
 export interface AdminInvoiceItem {
 	id: number;
@@ -86,7 +83,7 @@ export interface AdminInvoice {
 export interface AdminTransaction {
 	id: number;
 	invoice_id: number;
-	gateway: Gateway;
+	gateway: string;
 	method_code: string;
 	merchant_order_id: string | null;
 	gateway_reference: string;

@@ -21,6 +21,8 @@ import (
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/plugins"
 )
 
 func testDB(t *testing.T) *db.DB {
@@ -37,23 +39,20 @@ func testDB(t *testing.T) *db.DB {
 
 func validConfig() config.Config {
 	return config.Config{
-		AppEnv:             "test",
-		AppPort:            8080,
-		AppBaseURL:         "http://localhost:8080",
-		FrontendURL:        "http://localhost:5173",
-		JWTSecret:          "test-jwt-secret",
-		EncryptionKey:      make([]byte, 32), // 32 zero bytes: valid AES-256 key length
-		DatabaseURL:        "postgres://root:postgres@localhost:5432/whmcs_e2e?sslmode=disable",
-		RedisAddr:          "localhost:6379",
-		DuitkuMerchantCode: "MC1",
-		DuitkuAPIKey:       "key",
-		DuitkuEnv:          "sandbox",
-		RDashResellerID:    "reseller",
-		RDashAPIKey:        "key",
-		RDashBaseURL:       "https://api.rdash.id/v1",
-		MailDriver:         "log",
-		WorkerConcurrency:  10,
-		AdminAlertEmail:    "admin@example.com",
+		AppEnv:            "test",
+		AppPort:           8080,
+		AppBaseURL:        "http://localhost:8080",
+		FrontendURL:       "http://localhost:5173",
+		JWTSecret:         "test-jwt-secret",
+		EncryptionKey:     make([]byte, 32), // 32 zero bytes: valid AES-256 key length
+		DatabaseURL:       "postgres://root:postgres@localhost:5432/whmcs_e2e?sslmode=disable",
+		RedisAddr:         "localhost:6379",
+		RDashResellerID:   "reseller",
+		RDashAPIKey:       "key",
+		RDashBaseURL:      "https://api.rdash.id/v1",
+		MailDriver:        "log",
+		WorkerConcurrency: 10,
+		AdminAlertEmail:   "admin@example.com",
 	}
 }
 
@@ -85,4 +84,19 @@ func TestBuild_Success(t *testing.T) {
 	assert.NotNil(t, app.AuthUsersRepo)
 	assert.NotNil(t, app.Tokens)
 	assert.NotNil(t, app.Enqueuer)
+}
+
+func TestValidateGateways(t *testing.T) {
+	if err := validateGateways(plugins.Gateways()); err != nil {
+		t.Fatalf("shipped plugins: %v", err)
+	}
+	for _, ids := range [][]string{{"acme", "acme"}, {"manual"}, {"credit"}, {"Acme"}, {"a/b"}, {""}} {
+		var list []plugin.GatewayPlugin
+		for _, id := range ids {
+			list = append(list, plugin.GatewayPlugin{ID: id})
+		}
+		if validateGateways(list) == nil {
+			t.Errorf("%q must be rejected", ids)
+		}
+	}
 }

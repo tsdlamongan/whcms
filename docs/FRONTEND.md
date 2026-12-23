@@ -128,8 +128,8 @@ Invoices: DataTable (filters status/date/client), detail (invoice view + items e
 payment modal {amount, method}, refund modal, cancel, edit due date/notes, download PDF), create manual invoice
 (client select — searchable via /admin/clients?search=, items rows, due date). Transactions: DataTable w/ filters.
 Reports: revenue (date range, group day|month, SVG/CSS bar chart + totals table + gateway split, CSV export link),
-orders report, services report (by product/status). Gateways: Duitku config display (merchant code editable,
-mode select, API-key-presence indicator), save.
+orders report, services report (by product/status). Gateways: one form per gateway plugin, built from its
+`fields` (`GatewayForm.svelte`), plus the manual bank-transfer form.
 
 ### FE-ADMIN-OPS — `/admin/services/**`, `/admin/domains/**`, `/admin/servers/**`, `/admin/registrars`
 Services: DataTable (filters status/product/server), detail: overview + lifecycle action buttons (Create/Suspend

@@ -39,20 +39,6 @@ type Config struct {
 	RustFSBucket    string
 	RustFSUseSSL    bool
 
-	// Duitku
-	DuitkuMerchantCode string
-	DuitkuAPIKey       string
-	DuitkuEnv          string // sandbox|production
-	DuitkuBaseURL      string // final/effective value: DUITKU_BASE_URL if set, else derived from DuitkuEnv
-	// DuitkuBaseURLExplicit is the RAW DUITKU_BASE_URL env var, before the
-	// mode-derivation above collapses it - empty means "no explicit env
-	// override was configured." Kept separate from DuitkuBaseURL so the live
-	// resolver (internal/composition/build.go) can tell "an operator
-	// explicitly pinned this (e.g. to the local mockserver) - that must win
-	// over the mode setting" apart from "nothing was configured - the mode
-	// setting should drive it live, no restart needed."
-	DuitkuBaseURLExplicit string
-
 	// RDash
 	RDashResellerID string
 	RDashAPIKey     string
@@ -103,6 +89,17 @@ type Config struct {
 	// AdminAlertWebhookURL, if set, receives a JSON POST {"subject","message"}
 	// alongside every admin_alert email (FR-NOTIF-005). Optional; empty disables it.
 	AdminAlertWebhookURL string
+
+	lookup Lookup
+}
+
+// Env returns an environment variable that a plugin names in Field.Env.
+func (c Config) Env(key string) string {
+	if c.lookup == nil {
+		return ""
+	}
+	v, _ := c.lookup(key)
+	return v
 }
 
 // wellKnownDevSecrets are the JWT/encryption values committed to this
@@ -165,6 +162,7 @@ func LoadFrom(lookup Lookup) (Config, error) {
 	}
 
 	c := Config{
+		lookup:      lookup,
 		AppEnv:      get("APP_ENV", "development"),
 		AppPort:     getInt("APP_PORT", 8080),
 		InstallCode: get("INSTALL_CODE", ""),
@@ -184,12 +182,6 @@ func LoadFrom(lookup Lookup) (Config, error) {
 		RustFSSecretKey: get("RUSTFS_SECRET_KEY", ""),
 		RustFSBucket:    get("RUSTFS_BUCKET", "whmcs"),
 		RustFSUseSSL:    getBool("RUSTFS_USE_SSL", false),
-
-		DuitkuMerchantCode:    get("DUITKU_MERCHANT_CODE", ""),
-		DuitkuAPIKey:          get("DUITKU_API_KEY", ""),
-		DuitkuEnv:             get("DUITKU_ENV", "sandbox"),
-		DuitkuBaseURL:         get("DUITKU_BASE_URL", ""),
-		DuitkuBaseURLExplicit: get("DUITKU_BASE_URL", ""),
 
 		RDashResellerID: get("RDASH_RESELLER_ID", ""),
 		RDashAPIKey:     get("RDASH_API_KEY", ""),
@@ -212,15 +204,6 @@ func LoadFrom(lookup Lookup) (Config, error) {
 		WorkerConcurrency:    getInt("WORKER_CONCURRENCY", 10),
 		AdminAlertEmail:      get("ADMIN_ALERT_EMAIL", "admin@example.com"),
 		AdminAlertWebhookURL: get("ADMIN_ALERT_WEBHOOK_URL", ""),
-	}
-
-	// Duitku base URL derives from env when unset.
-	if c.DuitkuBaseURL == "" {
-		if c.DuitkuEnv == "production" {
-			c.DuitkuBaseURL = "https://passport.duitku.com"
-		} else {
-			c.DuitkuBaseURL = "https://sandbox.duitku.com"
-		}
 	}
 
 	c.PanelTLSInsecureSkipVerify = getBool("PANEL_TLS_INSECURE_SKIP_VERIFY", false)
