@@ -168,7 +168,7 @@ mark cancelled. Always 200 "OK" for valid-signature callbacks (idempotent re-del
 webhook (HandleCallback) and ReconcileOne look up a FIXED `Gateways["duitku"]` entry, never dispatching on a
 transaction's own Gateway field — a manual (or any future non-polled) gateway has neither a webhook shape nor an
 external status to poll. ApplyPayment (THE idempotent core, gateway-agnostic): WithinTx: InvoiceRepo.GetForUpdate;
-if paid/refunded → nil; validate amount >= remaining (log mismatch, still accept if >= total-credit_applied; short
+money for a paid/refunded/cancelled invoice → tx `credited` + clients.AddCredit + admin alert (re-delivery → nil); validate amount >= remaining (log mismatch, still accept if >= total-credit_applied; short
 → apperr CONFLICT); upsert tx success (merchant_order_id match or create for credit/manual), invoice →
 paid(paid_at), then billing.ProcessPaid(ctx) same tx. GET /payments/return?merchantOrderId= → lookup tx → redirect
 FRONTEND_URL/billing/invoices/<id>?paid=<status>. ReconcilePending: Duitku tx pending older than 5m →

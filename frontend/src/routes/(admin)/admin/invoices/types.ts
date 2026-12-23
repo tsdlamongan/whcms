@@ -6,7 +6,8 @@
  */
 
 export type InvoiceStatus = 'draft' | 'unpaid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
-export type TransactionStatus = 'pending' | 'success' | 'failed' | 'expired' | 'refunded';
+export type TransactionStatus =
+	'pending' | 'success' | 'failed' | 'expired' | 'refunded' | 'credited';
 export type Gateway = 'duitku' | 'credit' | 'manual';
 
 export const INVOICE_STATUSES: InvoiceStatus[] = [
@@ -23,7 +24,8 @@ export const TRANSACTION_STATUSES: TransactionStatus[] = [
 	'success',
 	'failed',
 	'expired',
-	'refunded'
+	'refunded',
+	'credited'
 ];
 
 export const GATEWAYS: Gateway[] = ['duitku', 'credit', 'manual'];

@@ -34,7 +34,7 @@
 	const to = $derived(Math.min(data.page * data.perPage, data.total));
 
 	function statusClass(s: string): string {
-		if (s === 'success') return 'green';
+		if (s === 'success' || s === 'credited') return 'green';
 		if (s === 'failed' || s === 'expired') return 'red';
 		if (s === 'pending') return 'orange';
 		return 'gray';

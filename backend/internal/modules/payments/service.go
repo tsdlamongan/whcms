@@ -58,11 +58,11 @@ const (
 // does not verify; the handler maps it to HTTP 400.
 var ErrBadSignature = errors.New("invalid callback signature")
 
-// CreditDeducter is the narrow consumer-side interface onto the clients
-// module (MODULES.md §2 exact signature; satisfied by the clients service at
-// wiring time). It must fail with a CONFLICT/VALIDATION apperr when the
-// client's balance is insufficient.
-type CreditDeducter interface {
+// CreditLedger is the narrow consumer-side interface onto the clients module.
+// DeductCredit must fail with a CONFLICT/VALIDATION apperr when the client's
+// balance is insufficient.
+type CreditLedger interface {
+	AddCredit(ctx context.Context, clientID int64, delta int64, reason string, relatedInvoiceID int64) error
 	DeductCredit(ctx context.Context, clientID int64, amount int64, reason string, relatedInvoiceID int64) error
 }
 
@@ -90,7 +90,8 @@ type Deps struct {
 	GatewayOrder   []string
 	DefaultGateway string
 	Processor      ports.PaidInvoiceProcessor
-	Credits        CreditDeducter
+	Credits        CreditLedger
+	Notifier       ports.NotificationSender
 	Cache          ports.Cache
 	Clock          ports.Clock
 	Audit          ports.AuditLogger
@@ -444,20 +445,56 @@ func (s *Service) payWithCredit(ctx context.Context, actorUserID, invoiceID int6
 // ApplyPayment - THE idempotent core (ports.PaymentApplier)
 
 // ApplyPayment marks an invoice paid exactly once. Inside one DB transaction
-// it row-locks the invoice; already paid/refunded invoices are a silent
-// no-op (safe webhook re-delivery). Otherwise it validates the amount covers
-// the remaining total (short -> CONFLICT, overpay -> logged and accepted),
-// upserts the success transaction (matching merchant_order_id, or a new row
-// for credit/manual), transitions the invoice to paid via the domain state
-// machine, and dispatches billing.ProcessPaid in the SAME transaction.
+// it row-locks the invoice, validates the amount covers the remaining total
+// (short -> CONFLICT, overpay -> logged and accepted), upserts the success
+// transaction (matching merchant_order_id, or a new row for credit/manual),
+// transitions the invoice to paid via the domain state machine, and
+// dispatches billing.ProcessPaid in the SAME transaction.
+//
+// Money that arrives for an invoice that is already paid, refunded or
+// cancelled goes to the client's credit balance instead (creditStrayPayment).
+// Re-deliveries of a settled transaction are a silent no-op.
 func (s *Service) ApplyPayment(ctx context.Context, invoiceID int64, tx ports.ApplyTx) error {
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	var credited int64
+	var invoiceNumber string
+	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		inv, err := s.d.Invoices.GetByIDForUpdate(ctx, invoiceID)
 		if err != nil {
 			return err
 		}
 		if inv == nil {
 			return apperr.NotFound("invoice")
+		}
+		invoiceNumber = inv.InvoiceNumber
+
+		var existing *domain.Transaction
+		if tx.MerchantOrderID != "" {
+			existing, err = s.d.Transactions.GetByMerchantOrderID(ctx, tx.MerchantOrderID)
+			if err != nil && !isNotFound(err) {
+				return err
+			}
+		}
+		if existing != nil {
+			if existing.InvoiceID != invoiceID {
+				return apperr.Conflict("transaction belongs to a different invoice")
+			}
+			if existing.Status == domain.TxCredited || existing.Status == domain.TxRefunded {
+				return nil
+			}
+		}
+
+		paidAt := tx.PaidAt
+		if paidAt.IsZero() {
+			paidAt = s.now()
+		}
+		raw := tx.Raw
+		if len(raw) == 0 {
+			raw = []byte("{}")
+		}
+
+		if existing != nil && existing.Status != domain.TxSuccess && invoiceClosed(inv.Status) {
+			credited = min(tx.Amount, existing.Amount) // the gateway fee is not the client's money
+			return s.creditStrayPayment(ctx, inv, existing, tx, credited, raw, paidAt)
 		}
 		if inv.Status == domain.InvoicePaid || inv.Status == domain.InvoiceRefunded {
 			return nil // idempotent no-op: already settled
@@ -477,39 +514,9 @@ func (s *Service) ApplyPayment(ctx context.Context, invoiceID int64, tx ports.Ap
 				"invoice_id", invoiceID, "amount", tx.Amount, "due", remaining)
 		}
 
-		paidAt := tx.PaidAt
-		if paidAt.IsZero() {
-			paidAt = s.now()
-		}
-		raw := tx.Raw
-		if len(raw) == 0 {
-			raw = []byte("{}")
-		}
-
-		var existing *domain.Transaction
-		if tx.MerchantOrderID != "" {
-			existing, err = s.d.Transactions.GetByMerchantOrderID(ctx, tx.MerchantOrderID)
-			if err != nil && !isNotFound(err) {
-				return err
-			}
-		}
 		if existing != nil {
-			if existing.InvoiceID != invoiceID {
-				return apperr.Conflict("transaction belongs to a different invoice")
-			}
 			if existing.Status != domain.TxSuccess {
-				existing.Status = domain.TxSuccess
-				if tx.MethodCode != "" {
-					existing.MethodCode = tx.MethodCode
-				}
-				if tx.GatewayReference != "" {
-					existing.GatewayReference = tx.GatewayReference
-				}
-				existing.Amount = tx.Amount
-				existing.Fee = tx.Fee
-				existing.Raw = raw
-				existing.PaidAt = &paidAt
-				if err := s.d.Transactions.Update(ctx, existing); err != nil {
+				if err := s.settleTx(ctx, existing, domain.TxSuccess, tx, raw, paidAt); err != nil {
 					return err
 				}
 			}
@@ -544,6 +551,52 @@ func (s *Service) ApplyPayment(ctx context.Context, invoiceID int64, tx ports.Ap
 		// Post-payment effects (activation, renewals, PDF, receipt) - same tx.
 		return s.d.Processor.ProcessPaid(ctx, invoiceID)
 	})
+	if err == nil && credited > 0 && s.d.Notifier != nil {
+		if alertErr := s.d.Notifier.AlertAdmin(ctx, "Payment moved to client credit: "+invoiceNumber,
+			fmt.Sprintf("Invoice %s was already closed when payment %s arrived. Rp%d was added to the client's credit balance.",
+				invoiceNumber, tx.MerchantOrderID, credited)); alertErr != nil {
+			s.log.WarnContext(ctx, "payments: stray payment alert failed", "invoice_id", invoiceID, "error", alertErr)
+		}
+	}
+	return err
+}
+
+// invoiceClosed reports whether the invoice can no longer absorb a payment.
+func invoiceClosed(status domain.InvoiceStatus) bool {
+	return status == domain.InvoicePaid || status == domain.InvoiceRefunded || status == domain.InvoiceCancelled
+}
+
+// creditStrayPayment books a confirmed payment for a closed invoice as client
+// credit. The transaction ends as "credited", not "success": an invoice may
+// hold only one success row, and revenue reports count those.
+func (s *Service) creditStrayPayment(ctx context.Context, inv *domain.Invoice, t *domain.Transaction, tx ports.ApplyTx, amount int64, raw []byte, paidAt time.Time) error {
+	if err := s.settleTx(ctx, t, domain.TxCredited, tx, raw, paidAt); err != nil {
+		return err
+	}
+	if err := s.d.Credits.AddCredit(ctx, inv.ClientID, amount,
+		"Payment received for closed invoice "+inv.InvoiceNumber, inv.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, 0, "payment.credited", inv.ID, nil, map[string]any{
+		"transaction_id": t.ID, "merchant_order_id": tx.MerchantOrderID,
+		"invoice_status": inv.Status, "amount": amount,
+	})
+	return nil
+}
+
+func (s *Service) settleTx(ctx context.Context, t *domain.Transaction, status domain.TransactionStatus, tx ports.ApplyTx, raw []byte, paidAt time.Time) error {
+	t.Status = status
+	if tx.MethodCode != "" {
+		t.MethodCode = tx.MethodCode
+	}
+	if tx.GatewayReference != "" {
+		t.GatewayReference = tx.GatewayReference
+	}
+	t.Amount = tx.Amount
+	t.Fee = tx.Fee
+	t.Raw = raw
+	t.PaidAt = &paidAt
+	return s.d.Transactions.Update(ctx, t)
 }
 
 // Webhook

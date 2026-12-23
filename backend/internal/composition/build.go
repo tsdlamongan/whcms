@@ -391,6 +391,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		DefaultGateway: string(domain.GatewayDuitku),
 		Processor:      pipFwd,
 		Credits:        creditFwd,
+		Notifier:       notifyFwd,
 		Cache:          cache.New(rdb),
 		Clock:          clk,
 		Audit:          auditLogger,

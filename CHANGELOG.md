@@ -96,6 +96,11 @@ All notable changes to WHCMS are documented here. The format follows
   `make format` formats both sides.
 
 ### Fixed
+- Payments: money that arrives for an invoice that is already paid, refunded or
+  cancelled is no longer dropped. It is booked as client credit (transaction
+  status `credited`, migration `000029`) and the admin is alerted. After the
+  upgrade the reconcile job also credits older payments of this kind that were
+  still pending.
 - Provisioning: account creation is idempotent; username collisions and
   reserved-username rejections retry with a fresh candidate; DirectAdmin
   account creation sends the server IP and tolerates DA's no-error-key

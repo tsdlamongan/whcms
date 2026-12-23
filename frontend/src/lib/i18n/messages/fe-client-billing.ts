@@ -92,7 +92,8 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				backToBilling: 'Kembali ke Tagihan',
 				missingOrder: 'Referensi pembayaran tidak ditemukan pada URL.'
 			}
-		}
+		},
+		status: { credited: 'Masuk saldo' }
 	},
 	en: {
 		clientBilling: {
@@ -182,7 +183,8 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				backToBilling: 'Back to Billing',
 				missingOrder: 'No payment reference was found in the URL.'
 			}
-		}
+		},
+		status: { credited: 'Added to balance' }
 	}
 };
 

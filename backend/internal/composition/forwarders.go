@@ -78,7 +78,7 @@ func (f *paidInvoiceProcessorFwd) ProcessPaid(ctx context.Context, invoiceID int
 
 // creditServiceFwd forwards AddCredit/DeductCredit to the clients service. It
 // satisfies every narrower consumer interface (billing.CreditService,
-// payments.CreditDeducter, provisioning.CreditAdder) via structural typing.
+// payments.CreditLedger, provisioning.CreditAdder) via structural typing.
 type creditServiceFwd struct {
 	inner interface {
 		AddCredit(ctx context.Context, clientID int64, delta int64, reason string, relatedInvoiceID int64) error

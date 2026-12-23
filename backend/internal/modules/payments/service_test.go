@@ -24,7 +24,7 @@ import (
 
 var testNow = time.Date(2026, 7, 3, 10, 0, 0, 0, time.UTC)
 
-// deduction records one CreditDeducter call.
+// deduction records one CreditLedger call.
 type deduction struct {
 	ClientID  int64
 	Amount    int64
@@ -32,10 +32,19 @@ type deduction struct {
 	InvoiceID int64
 }
 
-// fakeCredits is a recording CreditDeducter.
+// fakeCredits is a recording CreditLedger.
 type fakeCredits struct {
 	calls []deduction
+	added []deduction
 	err   error
+}
+
+func (f *fakeCredits) AddCredit(ctx context.Context, clientID, delta int64, reason string, relatedInvoiceID int64) error {
+	if f.err != nil {
+		return f.err
+	}
+	f.added = append(f.added, deduction{clientID, delta, reason, relatedInvoiceID})
+	return nil
 }
 
 func (f *fakeCredits) DeductCredit(ctx context.Context, clientID, amount int64, reason string, relatedInvoiceID int64) error {
@@ -78,6 +87,8 @@ type fixture struct {
 	audit          *mocks.MockAuditLogger
 	cache          *mocks.MockCache
 	settings       *mocks.MockSettingsRepo
+	alerts         []string
+	alertErr       error
 
 	checkCalls int
 }
@@ -236,13 +247,19 @@ func newFixture(t *testing.T, inv *domain.Invoice) *fixture {
 		DefaultGateway: string(domain.GatewayDuitku),
 		Processor:      processor,
 		Credits:        h.credits,
-		Cache:          h.cache,
-		Clock:          &mocks.MockClock{FixedTime: testNow},
-		Audit:          h.audit,
-		IntLog:         h.intlog,
-		Settings:       h.settings,
-		AppBaseURL:     "http://api.test",
-		FrontendURL:    "http://front.test",
+		Notifier: &mocks.MockNotificationSender{
+			AlertAdminFn: func(ctx context.Context, subject, message string) error {
+				h.alerts = append(h.alerts, message)
+				return h.alertErr
+			},
+		},
+		Cache:       h.cache,
+		Clock:       &mocks.MockClock{FixedTime: testNow},
+		Audit:       h.audit,
+		IntLog:      h.intlog,
+		Settings:    h.settings,
+		AppBaseURL:  "http://api.test",
+		FrontendURL: "http://front.test",
 	})
 	return h
 }
@@ -333,6 +350,72 @@ func TestApplyPaymentCancelledInvoiceConflict(t *testing.T) {
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code, "state machine rejects cancelled->paid")
 	assert.Zero(t, h.processPaid)
+}
+
+func TestApplyPaymentOnClosedInvoiceGoesToCredit(t *testing.T) {
+	for _, status := range []domain.InvoiceStatus{domain.InvoicePaid, domain.InvoiceRefunded, domain.InvoiceCancelled} {
+		t.Run(string(status), func(t *testing.T) {
+			inv := unpaidInvoice()
+			inv.Status = status
+			h := newFixture(t, inv)
+			h.alertErr = errors.New("no admin email") // must not fail the payment
+			tr := h.addPendingTx("INV-202607-000001-01", 150000)
+
+			// The gateway reports the gross amount; only the net is credited.
+			for range 3 {
+				require.NoError(t, h.svc.ApplyPayment(context.Background(), 10, applyTx(154000)))
+			}
+
+			require.Len(t, h.credits.added, 1, "redelivery credits once")
+			assert.Equal(t, int64(5), h.credits.added[0].ClientID)
+			assert.Equal(t, int64(150000), h.credits.added[0].Amount)
+			assert.Equal(t, int64(10), h.credits.added[0].InvoiceID)
+			assert.Equal(t, domain.TxCredited, h.tx(tr.ID).Status)
+			assert.Equal(t, "REF-1", h.tx(tr.ID).GatewayReference)
+			assert.Equal(t, status, h.invoice.Status, "invoice untouched")
+			assert.Zero(t, h.processPaid)
+			require.Len(t, h.alerts, 1)
+			assert.Contains(t, h.alerts[0], "Rp150000")
+		})
+	}
+}
+
+func TestApplyPaymentSettledTransactionIsNotCredited(t *testing.T) {
+	inv := unpaidInvoice()
+	inv.Status = domain.InvoicePaid
+	h := newFixture(t, inv)
+	h.addPendingTx("INV-202607-000001-01", 150000)
+	h.txs[0].Status = domain.TxSuccess
+
+	require.NoError(t, h.svc.ApplyPayment(context.Background(), 10, applyTx(150000)))
+	assert.Empty(t, h.credits.added)
+	assert.Empty(t, h.alerts)
+}
+
+func TestApplyPaymentCreditFailureRollsUp(t *testing.T) {
+	inv := unpaidInvoice()
+	inv.Status = domain.InvoicePaid
+	h := newFixture(t, inv)
+	h.addPendingTx("INV-202607-000001-01", 150000)
+	h.credits.err = errors.New("ledger down")
+
+	require.Error(t, h.svc.ApplyPayment(context.Background(), 10, applyTx(150000)))
+	assert.Empty(t, h.alerts, "no alert for a rolled back credit")
+}
+
+func TestReconcileCreditsSecondPayment(t *testing.T) {
+	inv := unpaidInvoice()
+	inv.Status = domain.InvoicePaid
+	h := newFixture(t, inv)
+	tr := h.addPendingTx("INV-202607-000001-02", 150000)
+	h.gateway.CheckTransactionFn = func(ctx context.Context, mo string) (*ports.TxStatus, error) {
+		return &ports.TxStatus{StatusCode: ports.TxStatusSuccess, Amount: 150000, Reference: "REF-2"}, nil
+	}
+
+	_, err := h.svc.ReconcilePending(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, domain.TxCredited, h.tx(tr.ID).Status)
+	assert.Len(t, h.credits.added, 1)
 }
 
 func TestApplyPaymentAmountShortRejected(t *testing.T) {

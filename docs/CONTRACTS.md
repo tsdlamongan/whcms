@@ -88,7 +88,7 @@ signatures, applied migrations, domain enums) are extended, never rewritten, and
 - billing cycle: `one_time|monthly|quarterly|semiannually|annually|biennially`
 - order status: `pending|active|fraud|cancelled`
 - invoice status: `draft|unpaid|paid|overdue|cancelled|refunded`
-- transaction status: `pending|success|failed|expired|refunded`
+- transaction status: `pending|success|failed|expired|refunded|credited` (`credited` = confirmed money for an invoice that was already paid, refunded or cancelled; `ApplyPayment` adds it to the client's credit balance and alerts the admin, migration `000029`)
 - service status: `pending|active|suspended|terminated|cancelled`
 - cancellation request status: `pending|accepted|rejected|auto_processed`
 - domain status: `pending|active|pending_transfer|expired|cancelled|suspended|rejected`; domain verification (registrar `verification_status`, §16): `""|waiting|verifying|document_validating|active`
