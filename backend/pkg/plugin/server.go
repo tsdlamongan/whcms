@@ -82,9 +82,10 @@ type ServerInfo struct {
 
 // ServerPlugin describes a control panel to the core.
 type ServerPlugin struct {
-	ID   string // stored on every server and product: never change it
-	Name string
-	Port int // API port used when the admin leaves it blank
+	ID    string // stored on every server and product: never change it
+	Name  string
+	About About
+	Port  int // API port used when the admin leaves it blank
 	// ClientURL is where a client logs in, for the welcome email.
 	ClientURL func(hostname string) string
 	New       func(Host) ServerModule

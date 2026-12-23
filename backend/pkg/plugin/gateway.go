@@ -108,6 +108,7 @@ type PaymentGateway interface {
 type GatewayPlugin struct {
 	ID     string // lowercase; stored on transactions, so never change it
 	Name   string // shown to admins
+	About  About
 	Fields []Field
 	New    func(Host) PaymentGateway
 }

@@ -21,6 +21,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin/plugintest"
 )
 
 // The sample callback, key and signature published on
@@ -309,4 +310,15 @@ func TestBaseURL(t *testing.T) {
 	assert.Equal(t, "https://sandbox-snap.winpay.id", baseURL(plugin.Values{"mode": "sandbox"}))
 	assert.Equal(t, "https://snap.winpay.id", baseURL(plugin.Values{"mode": "production"}))
 	assert.Equal(t, "http://localhost:9090", baseURL(plugin.Values{"mode": "production", "base_url": "http://localhost:9090/"}))
+}
+
+func TestContract(t *testing.T) {
+	key, err := rsa.GenerateKey(rand.Reader, 2048)
+	require.NoError(t, err)
+	plugintest.Gateway(t, Plugin(), "BCA", func(apiURL string) plugin.Values {
+		return plugin.Values{
+			"partner_id": "partner-1", "mode": "sandbox", "base_url": apiURL, "channels": "QRIS,BCA", "public_key": docsPublicKey,
+			"private_key": string(pem.EncodeToMemory(&pem.Block{Type: "RSA PRIVATE KEY", Bytes: x509.MarshalPKCS1PrivateKey(key)})),
+		}
+	})
 }

@@ -65,6 +65,10 @@ func Plugin() plugin.GatewayPlugin {
 	return plugin.GatewayPlugin{
 		ID:   id,
 		Name: "WinPay",
+		About: plugin.About{
+			Description: "QRIS and virtual accounts through the WinPay SNAP API.",
+			Author:      "WHCMS", URL: "https://docs.winpay.id",
+		},
 		Fields: []plugin.Field{
 			{Key: "partner_id", Label: "Partner ID", Required: true, Env: "WINPAY_PARTNER_ID", Help: "The client key you got from WinPay."},
 			{Key: "mode", Label: "Mode", Required: true, Default: "sandbox", Env: "WINPAY_ENV", Options: []plugin.Option{

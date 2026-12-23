@@ -166,12 +166,13 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	gateways := make(map[string]ports.PaymentGateway, len(gatewayPlugins)+1)
 	gatewayOrder := make([]string, 0, len(gatewayPlugins)+1)
 	for _, p := range gatewayPlugins {
+		config := func(ctx context.Context) (plugin.Values, error) {
+			return pluginConfig.Values(ctx, adminops.GatewaySettingsPrefix+p.ID, p.Fields)
+		}
 		gateways[p.ID] = p.New(plugin.Host{
-			Config: func(ctx context.Context) (plugin.Values, error) {
-				return pluginConfig.Values(ctx, adminops.GatewaySettingsPrefix+p.ID, p.Fields)
-			},
+			Config:      config,
 			CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID,
-			Log:         integrationLogger,
+			Log:         secretMask{integrationLogger, p.Fields, config},
 			Clock:       clk,
 		})
 		gatewayOrder = append(gatewayOrder, p.ID)

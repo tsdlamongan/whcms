@@ -31,6 +31,13 @@ type Option struct {
 	Label string `json:"label"`
 }
 
+// About is what the admin area shows about a plugin on Setup → Plugins.
+type About struct {
+	Description string // one sentence: what it adds
+	Author      string
+	URL         string // documentation or source code, https
+}
+
 // Values are a plugin's settings by Field.Key, secrets decrypted.
 type Values map[string]string
 
@@ -54,9 +61,11 @@ type IntegrationCall struct {
 	StatusCode int
 	Success    bool
 	LatencyMS  int64
-	Request    any // redacted before persist
-	Response   any // redacted before persist
-	Error      string
+	// The core masks the values of the plugin's Secret fields, and keys such as
+	// "password" or "signature". Mask any other secret yourself (pkg/redact).
+	Request  any
+	Response any
+	Error    string
 }
 
 // IntegrationLogger records external API calls (implemented over IntegrationLogRepo).

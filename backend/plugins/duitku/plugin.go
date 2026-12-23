@@ -11,6 +11,10 @@ func Plugin() plugin.GatewayPlugin {
 	return plugin.GatewayPlugin{
 		ID:   "duitku",
 		Name: "Duitku",
+		About: plugin.About{
+			Description: "Virtual accounts, QRIS, e-wallets, cards and retail outlets through Duitku.",
+			Author:      "WHCMS", URL: "https://docs.duitku.com",
+		},
 		Fields: []plugin.Field{
 			{Key: "merchant_code", Label: "Merchant Code", Help: "Your Duitku merchant code.", Required: true, Env: "DUITKU_MERCHANT_CODE"},
 			{Key: "mode", Label: "Mode", Required: true, Default: "sandbox", Env: "DUITKU_ENV", Options: []plugin.Option{
