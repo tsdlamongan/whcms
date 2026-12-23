@@ -187,6 +187,7 @@ Full annotated lists live in [`deploy/env-examples/`](deploy/env-examples/). Key
 | `MAIL_DRIVER` (`log`\|`smtp`\|`http`) + `SMTP_*` / `MAIL_HTTP_URL` | api, worker | Outbound mail |
 | `WORKER_CONCURRENCY` | worker | asynq concurrency (default 10) |
 | `ADMIN_ALERT_EMAIL` | worker | Recipient for permanent job-failure alerts |
+| `EVENT_WEBHOOK_URL` / `EVENT_WEBHOOK_SECRET` | api, worker | Signed business events to your own endpoint ([`docs/PLUGINS.md`](docs/PLUGINS.md)) |
 | `API_URL` | frontend | Server-side Go API base URL (BFF) |
 | `PUBLIC_APP_NAME` | frontend | Overrides the company name from **Setup → General Settings** |
 | `THEME` | frontend (build) | Client area theme, a folder in `frontend/src/themes` ([`docs/THEMES.md`](docs/THEMES.md)) |

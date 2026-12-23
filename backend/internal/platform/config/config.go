@@ -5,6 +5,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -89,6 +90,10 @@ type Config struct {
 	// AdminAlertWebhookURL, if set, receives a JSON POST {"subject","message"}
 	// alongside every admin_alert email (FR-NOTIF-005). Optional; empty disables it.
 	AdminAlertWebhookURL string
+
+	// EventWebhookURL, if set, receives signed business events (docs/PLUGINS.md).
+	EventWebhookURL    string
+	EventWebhookSecret string
 
 	lookup Lookup
 }
@@ -204,6 +209,8 @@ func LoadFrom(lookup Lookup) (Config, error) {
 		WorkerConcurrency:    getInt("WORKER_CONCURRENCY", 10),
 		AdminAlertEmail:      get("ADMIN_ALERT_EMAIL", "admin@example.com"),
 		AdminAlertWebhookURL: get("ADMIN_ALERT_WEBHOOK_URL", ""),
+		EventWebhookURL:      get("EVENT_WEBHOOK_URL", ""),
+		EventWebhookSecret:   get("EVENT_WEBHOOK_SECRET", ""),
 	}
 
 	c.PanelTLSInsecureSkipVerify = getBool("PANEL_TLS_INSECURE_SKIP_VERIFY", false)
@@ -239,6 +246,15 @@ func LoadFrom(lookup Lookup) (Config, error) {
 			errs = append(errs, fmt.Errorf("APP_ENCRYPTION_KEY: must decode to 32 bytes, got %d", len(key)))
 		} else {
 			c.EncryptionKey = key
+		}
+	}
+
+	if c.EventWebhookURL != "" {
+		if u, err := url.Parse(c.EventWebhookURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("EVENT_WEBHOOK_URL: must be a full http(s) URL"))
+		}
+		if c.EventWebhookSecret == "" {
+			errs = append(errs, fmt.Errorf("EVENT_WEBHOOK_SECRET is required with EVENT_WEBHOOK_URL"))
 		}
 	}
 

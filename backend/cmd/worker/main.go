@@ -90,6 +90,7 @@ func run() error {
 		Payments:      app.Payments,
 		Notifications: app.Notifications,
 		AdminOps:      app.AdminOps,
+		Events:        app.Events,
 		Notifier:      app.Notifications,
 		Locker:        lock.New(rdb),
 		Log:           log,

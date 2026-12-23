@@ -127,6 +127,53 @@ RDash is the only registrar and is not a plugin yet. `plugin.RegistrarModule` is
 the interface it implements. If you need a second registrar, open an issue first:
 the domain and order modules still name RDash directly.
 
+## Events
+
+An integration that only needs to know what happened, such as a chat
+notification or an accounting export, does not have to be a Go plugin. Set two
+variables for the api and the worker, and WHCMS posts every event to your URL:
+
+```bash
+EVENT_WEBHOOK_URL=https://hooks.example.com/whcms
+EVENT_WEBHOOK_SECRET=<a long random string>
+```
+
+```json
+{
+  "id": 16853,
+  "event": "invoice.paid",
+  "entity": "invoice",
+  "entity_id": 1880,
+  "data": {"amount": 50000, "status": "paid", "gateway": "duitku"},
+  "created_at": "2026-12-23T15:16:34.030646Z"
+}
+```
+
+| Entity | Events |
+|---|---|
+| `user` | `client.registered` (the client ID is in `data.client_id`) |
+| `client` | `client.created` (added by staff) |
+| `order` | `order.created` |
+| `invoice` | `invoice.created`, `invoice.paid`, `invoice.cancelled`, `invoice.refunded` |
+| `service` | `service.activated`, `service.renewed`, `service.suspended`, `service.unsuspended`, `service.terminated` |
+| `domain` | `domain.registered` (also a transfer in), `domain.renewed`, `domain.status_changed` |
+| `ticket` | `ticket.created`, `ticket.replied` |
+
+What the receiver has to do:
+
+- **Check the signature.** `X-WHCMS-Signature` is the hex HMAC-SHA256 of
+  `<X-WHCMS-Timestamp>.<raw body>` with your secret. Refuse an old timestamp, so
+  that a captured request cannot be replayed.
+- **Answer 2xx within 10 seconds.** Any other answer, a redirect included, is
+  retried 5 times with growing pauses. After that the admin gets an alert email.
+- **Expect duplicates and a mixed order.** Skip an `id` you have already handled,
+  and sort by `id` when the order matters.
+
+Every delivery is listed in the admin area under the integration logs as
+`event_webhook`. The list of events is in
+[`eventhook.go`](../backend/internal/integration/eventhook/eventhook.go): each
+one is an audit log action, so a new event is one line there.
+
 ## Keeping a plugin in your own repository
 
 `backend/pkg/plugin` can be imported from another Go module:

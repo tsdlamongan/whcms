@@ -64,6 +64,8 @@ x-backend-env: &backend-env
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
   ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:-admin@example.com}
   ADMIN_ALERT_WEBHOOK_URL: ${ADMIN_ALERT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_URL: ${EVENT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
   # Where the installation wizard's bootstrap phase persists a config it
   # collected through the web form (docs/CONTRACTS.md §15). Every var above
   # already has a dev default, so that phase never actually triggers in this

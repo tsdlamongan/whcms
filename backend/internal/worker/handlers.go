@@ -295,3 +295,20 @@ func (h *handlers) paymentReconcileOne(ctx context.Context, t *asynq.Task) error
 	}
 	return h.d.Payments.ReconcileOne(ctx, p.TransactionID)
 }
+
+func (h *handlers) eventDeliver(ctx context.Context, t *asynq.Task) error {
+	var p jobs.EventDeliverPayload
+	if err := unmarshalPayload(t, &p); err != nil {
+		return err
+	}
+	if p.AuditLogID <= 0 {
+		return skipInvalidID(t, "audit_log_id", p.AuditLogID)
+	}
+	err := h.d.Events.Deliver(ctx, p.AuditLogID)
+	// Still missing on the third try: its transaction was rolled back, so the
+	// event never happened.
+	if retried, _ := getRetryCount(ctx); err != nil && retried >= 2 && apperr.From(err).Code == apperr.CodeNotFound {
+		return nil
+	}
+	return err
+}

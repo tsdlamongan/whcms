@@ -168,7 +168,7 @@ Cross-service ports (implemented by services, consumed by others — keeps modul
 
 ## 7. Queue jobs (internal/jobs — constants + payload structs, foundation writes)
 
-Task types: `provision:create`, `provision:suspend`, `provision:unsuspend`, `provision:terminate`, `provision:change_package`, `provision:change_password`, `domain:register`, `domain:transfer`, `domain:renew`, `domain:sync`, `mail:send` (payload {EmailLogID or full message}), `invoice:generate_pdf`, `payment:reconcile_one`.
+Task types: `provision:create`, `provision:suspend`, `provision:unsuspend`, `provision:terminate`, `provision:change_package`, `provision:change_password`, `domain:register`, `domain:transfer`, `domain:renew`, `domain:sync`, `mail:send` (payload {EmailLogID or full message}), `invoice:generate_pdf`, `payment:reconcile_one`, `event:deliver` (one audit entry to `EVENT_WEBHOOK_URL`).
 Periodic (worker scheduler, all under Redis lock, idempotent): `cron:invoices_generate` (renewals N days before due; default 14), `cron:invoice_reminders` (pre-due/due/overdue), `cron:late_fees`, `cron:auto_suspend` (overdue > N days; default 7), `cron:auto_terminate` (suspended > N days; default 21), `cron:payment_reconcile` (pending duitku tx), `cron:domain_sync`, `cron:domain_verification_sync` (every 30 min; polls only domains whose document/email verification is still open — §16), `cron:housekeeping`.
 Retry policy: max 5 retries exponential backoff, except that the first retry after `NOT_FOUND` comes after 1s; on final failure write integration/audit log + email admin. Job handlers live in worker but call the same services.
 Jobs are enqueued inside the business transaction (a queue failure rolls the payment back), so a job can start before that transaction commits. A row it inserts is then missing (hence the 1s retry); a row it updates must be read or written through `GetByIDForUpdate`, which waits for the commit.
@@ -228,6 +228,7 @@ TURNSTILE_SECRET_KEY= TURNSTILE_VERIFY_URL=   # optional CAPTCHA (Cloudflare Tur
 MAIL_DRIVER=log SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASS= MAIL_HTTP_URL=   # http driver posts JSON to MAIL_HTTP_URL (mockserver); MAIL_DRIVER=smtp REQUIRES SMTP_HOST (boot fails otherwise)
 SMTP_ENCRYPTION=auto SMTP_AUTH=auto SMTP_TIMEOUT_SECONDS=20 SMTP_INSECURE_SKIP_VERIFY=false   # ENCRYPTION auto|tls|starttls|none — auto derives from the port (465→implicit TLS/SMTPS, else STARTTLS); STARTTLS is mandatory, never opportunistic, so a relay that does not offer it fails the send instead of leaking credentials. AUTH auto|plain|login|cram-md5|none — auto negotiates whatever the relay advertises (LOGIN-only servers work out of the box). SKIP_VERIFY only for self-signed relays. Verify a live relay from Admin > Settings > Mail > Send Test Email (POST /admin/email/test)
 WORKER_CONCURRENCY=10 ADMIN_ALERT_EMAIL=admin@example.com ADMIN_ALERT_WEBHOOK_URL=   # optional; JSON POST alongside every admin alert email
+EVENT_WEBHOOK_URL= EVENT_WEBHOOK_SECRET=   # optional; signed business events (docs/PLUGINS.md "Events")
 INSTALL_CODE=   # optional setup code for the /install wizard (§15); empty → generated at startup and printed in the API log
 ENV_FILE=   # optional path to a KEY=VALUE file the installation wizard writes to (§15); defaults to ./.env — `make up` sets it to the repo-root .env
 ```

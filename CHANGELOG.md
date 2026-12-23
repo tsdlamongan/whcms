@@ -28,6 +28,9 @@ All notable changes to WHCMS are documented here. The format follows
 - Control panels are plugins too: cPanel and DirectAdmin are registered in
   `plugins.go`, and a third panel needs no migration, route or frontend change.
   `GET /admin/server-modules` lists the installed panels.
+- Event webhook: set `EVENT_WEBHOOK_URL` and `EVENT_WEBHOOK_SECRET` to receive
+  signed events such as `invoice.paid` or `service.activated`. Domain
+  registrations, renewals and status changes are now in the audit log too.
 - A payment that stays unpaid for a day after it expired is closed as `expired`.
   A payment notification that arrives later still settles it.
 

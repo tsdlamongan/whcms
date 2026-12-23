@@ -778,6 +778,8 @@ func TestRegisterDomainJob(t *testing.T) {
 
 		assert.EqualValues(t, 77, notifiedUser)
 		assert.Equal(t, "domain_registered", notifiedTpl)
+		require.Len(t, d.audit.Entries, 1)
+		assert.Equal(t, "domain.register", d.audit.Entries[0].Action)
 	})
 
 	t.Run("empty nameservers fall back to registrar default_ns", func(t *testing.T) {
@@ -971,6 +973,8 @@ func TestRenewDomainJob(t *testing.T) {
 		assert.Equal(t, newExpiry, *stored.NextDueDate)
 		assert.Equal(t, domain.DomainActive, stored.Status)
 		assert.Equal(t, "domain_renewed", tpl)
+		require.Len(t, d.audit.Entries, 1)
+		assert.Equal(t, "domain.renew", d.audit.Entries[0].Action)
 	})
 
 	t.Run("expired domain reactivates", func(t *testing.T) {
@@ -1030,6 +1034,8 @@ func TestSyncDomainJob(t *testing.T) {
 		}
 		require.NoError(t, d.svc().SyncDomainJob(context.Background(), 10))
 		assert.Equal(t, domain.DomainExpired, stored.Status)
+		require.Len(t, d.audit.Entries, 1)
+		assert.Equal(t, "domain.status", d.audit.Entries[0].Action)
 		assert.Equal(t, expiry, *stored.ExpiryDate)
 		assert.JSONEq(t, `["ns9.x.id","ns10.x.id"]`, string(stored.Nameservers))
 	})
@@ -1048,6 +1054,7 @@ func TestSyncDomainJob(t *testing.T) {
 		}
 		require.NoError(t, d.svc().SyncDomainJob(context.Background(), 10))
 		assert.Equal(t, domain.DomainActive, stored.Status) // unchanged
+		assert.Empty(t, d.audit.Entries)
 	})
 
 	t.Run("pending transfer completes to active", func(t *testing.T) {

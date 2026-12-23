@@ -132,6 +132,11 @@ func (f *fakeDeps) ReconcileOne(_ context.Context, transactionID int64) error {
 	return f.record("ReconcileOne", transactionID)
 }
 
+// EventDeliverer
+func (f *fakeDeps) Deliver(_ context.Context, auditLogID int64) error {
+	return f.record("Deliver", auditLogID)
+}
+
 // MailDeliverer
 func (f *fakeDeps) DeliverEmail(_ context.Context, emailLogID int64) error {
 	return f.record("DeliverEmail", emailLogID)
@@ -192,6 +197,7 @@ func newFixture() *env {
 		Payments:      f,
 		Notifications: f,
 		AdminOps:      f,
+		Events:        f,
 		Notifier:      f,
 		Locker:        l,
 		Log:           log,
@@ -245,6 +251,7 @@ var oneOffDispatch = []struct {
 	{jobs.TypeMailSend, jobs.MailSendPayload{EmailLogID: 17}, "DeliverEmail", []any{int64(17)}},
 	{jobs.TypeInvoiceGeneratePDF, jobs.InvoiceGeneratePDFPayload{InvoiceID: 18}, "GenerateInvoicePDF", []any{int64(18)}},
 	{jobs.TypePaymentReconcileOne, jobs.PaymentReconcileOnePayload{TransactionID: 19}, "ReconcileOne", []any{int64(19)}},
+	{jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}, "Deliver", []any{int64(23)}},
 }
 
 var cronDispatch = []struct {
@@ -538,6 +545,7 @@ func TestRegisterHandlers_NilLoggerFallsBackToDefault(t *testing.T) {
 		Payments:      f,
 		Notifications: f,
 		AdminOps:      f,
+		Events:        f,
 		Notifier:      f,
 		Locker:        &fakeLocker{},
 		Log:           nil,
@@ -553,4 +561,20 @@ func TestRegisterHandlers_UnknownTypeIsNotHandled(t *testing.T) {
 	e := newFixture()
 	err := e.processRaw("nope:unknown", nil)
 	require.Error(t, err, "unregistered task types must not be silently handled")
+}
+
+// An event whose audit row never appears belongs to a rolled back transaction:
+// it is dropped quietly instead of ending in an admin alert.
+func TestEventOfARolledBackTransactionIsDropped(t *testing.T) {
+	e := newFixture()
+	e.deps.errs["Deliver"] = apperr.NotFound("audit log")
+
+	setRetryMeta(t, 1, 5, true)
+	require.Error(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}))
+	setRetryMeta(t, 2, 5, true)
+	require.NoError(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}))
+
+	e.deps.errs["Deliver"] = apperr.External("event webhook", nil)
+	require.Error(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}))
+	require.Error(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{}))
 }

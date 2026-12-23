@@ -19,6 +19,7 @@ const (
 	TypeMailSend            = "mail:send"
 	TypeInvoiceGeneratePDF  = "invoice:generate_pdf"
 	TypePaymentReconcileOne = "payment:reconcile_one"
+	TypeEventDeliver        = "event:deliver"
 )
 
 // Periodic (cron) task types - run by the worker scheduler under a Redis
@@ -131,6 +132,11 @@ type MailSendPayload struct {
 // InvoiceGeneratePDFPayload renders and stores the invoice PDF.
 type InvoiceGeneratePDFPayload struct {
 	InvoiceID int64 `json:"invoice_id"`
+}
+
+// EventDeliverPayload sends one audit log entry to the event webhook.
+type EventDeliverPayload struct {
+	AuditLogID int64 `json:"audit_log_id"`
 }
 
 // PaymentReconcileOnePayload re-checks one pending gateway transaction.

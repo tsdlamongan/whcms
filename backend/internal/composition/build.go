@@ -15,6 +15,7 @@ import (
 	"github.com/redis/go-redis/v9"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
+	"github.com/tsdlamongan/whcms/backend/internal/integration/eventhook"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/manual"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/rdash"
 	"github.com/tsdlamongan/whcms/backend/internal/integration/turnstile"
@@ -86,6 +87,8 @@ type App struct {
 	// it (Run); cmd/api builds it for symmetry but never runs it.
 	SnipeSupervisor *snipe.Supervisor
 
+	Events *eventhook.Hook
+
 	AuthUsersRepo ports.UserRepo     // needed by cmd/api for the PermissionSource
 	Tokens        *authtoken.Manager // needed by cmd/api for the auth middleware's AccessParser
 
@@ -125,10 +128,20 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 
 	settingsRepo := repository.NewSettingsRepo(database)
 	auditRepo := repository.NewAuditRepo(database)
-	auditLogger := repository.NewAuditLogger(auditRepo, log)
 	emailLogRepo := repository.NewEmailLogRepo(database)
 	integrationLogRepo := repository.NewIntegrationLogRepo(database)
 	integrationLogger := repository.NewIntegrationLogger(integrationLogRepo, log)
+	redisOpt := queue.RedisOpt(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
+	enqueuer := queue.NewEnqueuer(queue.NewClient(redisOpt))
+	eventHook := &eventhook.Hook{
+		AuditRepo: auditRepo,
+		URL:       cfg.EventWebhookURL,
+		Secret:    cfg.EventWebhookSecret,
+		Queue:     enqueuer,
+		Log:       integrationLogger,
+		Clock:     clk,
+	}
+	auditLogger := repository.NewAuditLogger(eventHook, log)
 
 	// 2. Forwarders (zero value; bound to real services in step 5).
 	icFwd := &invoiceCreatorFwd{}
@@ -249,8 +262,6 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		return nil, err
 	}
 
-	redisOpt := queue.RedisOpt(cfg.RedisAddr, cfg.RedisPassword, cfg.RedisDB)
-	enqueuer := queue.NewEnqueuer(queue.NewClient(redisOpt))
 	jobInspector := queue.NewInspector(redisOpt)
 
 	// 4. Services (any order; forwarders stand in for the cyclic deps).
@@ -574,6 +585,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Captcha:       captchaGuard,
 
 		SnipeSupervisor: snipeSupervisor,
+		Events:          eventHook,
 
 		AuthUsersRepo: authUsersRepo,
 		Tokens:        tokens,

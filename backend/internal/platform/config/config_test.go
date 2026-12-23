@@ -243,3 +243,16 @@ func TestSMTPInvalidValuesRejected(t *testing.T) {
 		})
 	}
 }
+
+func TestEventWebhookNeedsURLAndSecret(t *testing.T) {
+	load := func(url, secret string) error {
+		env := validEnv()
+		env["EVENT_WEBHOOK_URL"], env["EVENT_WEBHOOK_SECRET"] = url, secret
+		_, err := config.LoadFrom(lookupFrom(env))
+		return err
+	}
+	require.NoError(t, load("", ""))
+	require.NoError(t, load("https://hooks.example.test/whcms", "s3cret"))
+	assert.ErrorContains(t, load("https://hooks.example.test/whcms", ""), "EVENT_WEBHOOK_SECRET")
+	assert.ErrorContains(t, load("hooks.example.test", "s3cret"), "EVENT_WEBHOOK_URL")
+}

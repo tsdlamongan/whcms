@@ -441,6 +441,7 @@ type SettingsRepo interface {
 // AuditRepo persists audit log rows.
 type AuditRepo interface {
 	Create(ctx context.Context, a *domain.AuditLog) error
+	GetByID(ctx context.Context, id int64) (*domain.AuditLog, error)
 	List(ctx context.Context, p ListParams) ([]domain.AuditLog, int64, error)
 }
 
