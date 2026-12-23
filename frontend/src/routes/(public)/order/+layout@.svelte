@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import CaShell from '$lib/components/ca/CaShell.svelte';
+	import { Shell } from '$theme';
 	import CaStoreSidebar from '$lib/components/ca/CaStoreSidebar.svelte';
 	import { t } from '$lib/i18n';
 	import type { LayoutProps } from './$types';
@@ -34,9 +34,9 @@
 	]);
 </script>
 
-<CaShell variant="store" user={data.user}>
+<Shell variant="store" user={data.user}>
 	{#snippet sidebar()}
 		<CaStoreSidebar {categories} {actions} categoriesTestId="product-groups" />
 	{/snippet}
 	{@render children()}
-</CaShell>
+</Shell>

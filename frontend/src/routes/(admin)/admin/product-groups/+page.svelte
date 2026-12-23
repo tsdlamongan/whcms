@@ -78,7 +78,7 @@
 </script>
 
 <svelte:head>
-	<title>Product Groups — {appName} Admin</title>
+	<title>Product Groups — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Product Groups</h1>

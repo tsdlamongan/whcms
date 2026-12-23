@@ -120,14 +120,14 @@
 </script>
 
 <svelte:head>
-	<title>Servers — {appName} Admin</title>
+	<title>Servers — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Servers</h1>
 
 <p class="hp-lead">
-	Configure all your servers so that {appName} can communicate with them. You must select a default server
-	for automatic setup to function correctly.
+	Configure all your servers so that {appName()} can communicate with them. You must select a default
+	server for automatic setup to function correctly.
 </p>
 
 {#if errorText}

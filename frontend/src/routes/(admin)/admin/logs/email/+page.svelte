@@ -25,7 +25,7 @@
 </script>
 
 <svelte:head>
-	<title>Email Log — {appName} Admin</title>
+	<title>Email Log — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Email Log</h1>

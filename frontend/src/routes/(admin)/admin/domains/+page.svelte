@@ -38,7 +38,7 @@
 </script>
 
 <svelte:head>
-	<title>Domains — {appName} Admin</title>
+	<title>Domains — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Domains/TLDs</h1>

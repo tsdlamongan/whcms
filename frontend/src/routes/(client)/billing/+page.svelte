@@ -60,7 +60,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientBilling.title')} — {appName}</title>
+	<title>{t('clientBilling.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb

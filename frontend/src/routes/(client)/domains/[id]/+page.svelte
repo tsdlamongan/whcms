@@ -165,7 +165,7 @@
 </script>
 
 <svelte:head>
-	<title>{domain?.name ?? t('nav.domains')} — {appName}</title>
+	<title>{domain?.name ?? t('nav.domains')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={breadcrumb} />
@@ -441,7 +441,7 @@
 								readonly
 								value={form.eppCode}
 								class="ca-input font-mono"
-								style="background:#f7f7f7"
+								style="background:var(--ca-surface-alt)"
 								data-testid="epp-code"
 								onfocus={(e) => (e.currentTarget as HTMLInputElement).select()}
 							/>

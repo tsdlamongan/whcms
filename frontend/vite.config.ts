@@ -1,7 +1,14 @@
 import adapter from '@sveltejs/adapter-node';
 import { sveltekit } from '@sveltejs/kit/vite';
 import tailwindcss from '@tailwindcss/vite';
+import { existsSync } from 'node:fs';
 import { defineConfig } from 'vite';
+
+// Client area theme, a folder in src/themes (docs/THEMES.md).
+const theme = process.env.THEME || 'twentyone';
+if (!existsSync(new URL(`src/themes/${theme}/index.ts`, import.meta.url))) {
+	throw new Error(`THEME=${theme}: src/themes/${theme}/index.ts does not exist`);
+}
 
 export default defineConfig({
 	plugins: [
@@ -14,7 +21,7 @@ export default defineConfig({
 			},
 			// SvelteKit 3 no longer generates `$lib`; keep it as an explicit alias
 			// instead of rewriting ~250 imports to the `#lib` subpath-import form.
-			alias: { $lib: 'src/lib' },
+			alias: { $lib: 'src/lib', $theme: `src/themes/${theme}` },
 			adapter: adapter()
 		})
 	],

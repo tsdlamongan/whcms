@@ -19,7 +19,7 @@
 </script>
 
 <svelte:head>
-	<title>Services Report — {appName} Admin</title>
+	<title>Services Report — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Services Report</h1>

@@ -41,7 +41,7 @@
 </script>
 
 <svelte:head>
-	<title>{activeGroup?.name ?? t('orderfe.catalog.title')} — {appName}</title>
+	<title>{activeGroup?.name ?? t('orderfe.catalog.title')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{activeGroup?.name ?? t('orderfe.catalog.title')}</h1>

@@ -52,7 +52,7 @@
 			<li><a href="/announcements">{t('portal.nav.announcements')}</a></li>
 		</ul>
 
-		<p class="ca-copyright">{t('footer.copyright', { year, name: appName })}</p>
+		<p class="ca-copyright">{t('footer.copyright', { year, name: appName() })}</p>
 	</div>
 </footer>
 

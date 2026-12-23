@@ -76,7 +76,7 @@
 </script>
 
 <svelte:head>
-	<title>Domain Snipe Plans — {appName} Admin</title>
+	<title>Domain Snipe Plans — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Domain Snipe Plans</h1>

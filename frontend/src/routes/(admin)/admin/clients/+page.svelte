@@ -66,7 +66,7 @@
 </script>
 
 <svelte:head>
-	<title>Clients — {appName} Admin</title>
+	<title>Clients — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">View/Search Clients</h1>

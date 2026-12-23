@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import CaShell from '$lib/components/ca/CaShell.svelte';
+	import { Shell } from '$theme';
 	import { t } from '$lib/i18n';
 	import type { LayoutProps } from './$types';
 
@@ -43,6 +43,6 @@
 	});
 </script>
 
-<CaShell {variant} user={data.user} {breadcrumb}>
+<Shell {variant} user={data.user} {breadcrumb}>
 	{@render children()}
-</CaShell>
+</Shell>

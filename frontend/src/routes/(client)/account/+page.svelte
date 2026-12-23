@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appName } from '$lib/appName';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import { page } from '$app/state';
@@ -202,7 +203,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientcore.account.title')} — {t('common.appName')}</title>
+	<title>{t('clientcore.account.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb

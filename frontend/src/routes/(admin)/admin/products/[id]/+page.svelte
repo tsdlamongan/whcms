@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} — {appName} Admin</title>
+	<title>{title} — {appName()} Admin</title>
 </svelte:head>
 
 {#if data.loadError || !data.product}

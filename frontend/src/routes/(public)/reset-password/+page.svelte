@@ -22,7 +22,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('auth.resetPassword')} — {appName}</title>
+	<title>{t('auth.resetPassword')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('auth.resetPassword')}</h1>
@@ -131,7 +131,7 @@
 		margin: 22px 0 0;
 		text-align: center;
 		font-size: 0.9rem;
-		color: #6c757d;
+		color: var(--ca-muted);
 	}
 	.auth-link {
 		font-weight: 600;

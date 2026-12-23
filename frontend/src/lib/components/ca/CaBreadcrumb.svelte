@@ -1,5 +1,5 @@
 <script lang="ts">
-	/** Twenty-One breadcrumb strip (DESIGN §6): full-width #E9ECEF band, last item plain text. */
+	/** Twenty-One breadcrumb strip (DESIGN §6): full-width band, last item plain text. */
 	interface Crumb {
 		label: string;
 		href?: string;

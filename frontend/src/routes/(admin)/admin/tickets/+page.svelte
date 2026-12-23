@@ -84,7 +84,7 @@
 </script>
 
 <svelte:head>
-	<title>Support Tickets — {appName} Admin</title>
+	<title>Support Tickets — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Support Tickets</h1>

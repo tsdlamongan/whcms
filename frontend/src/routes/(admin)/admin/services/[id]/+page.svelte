@@ -134,7 +134,7 @@
 </script>
 
 <svelte:head>
-	<title>{service.product_name ?? `Service #${service.id}`} — {appName} Admin</title>
+	<title>{service.product_name ?? `Service #${service.id}`} — {appName()} Admin</title>
 </svelte:head>
 
 <div

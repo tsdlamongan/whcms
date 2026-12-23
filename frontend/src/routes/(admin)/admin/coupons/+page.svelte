@@ -105,7 +105,7 @@
 </script>
 
 <svelte:head>
-	<title>Coupons — {appName} Admin</title>
+	<title>Coupons — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Coupons</h1>

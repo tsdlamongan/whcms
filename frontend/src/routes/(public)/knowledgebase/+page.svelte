@@ -13,7 +13,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('portal.kb.title')} — {appName}</title>
+	<title>{t('portal.kb.title')} — {appName()}</title>
 </svelte:head>
 
 <div data-testid="kb-home">
@@ -60,7 +60,7 @@
 				<div class="ca-card">
 					<ul class="ca-list-group">
 						{#each data.results as art (art.id)}
-							<li class="ca-list-item" style="border-top:1px solid #f0f0f0;">
+							<li class="ca-list-item" style="border-top:1px solid var(--ca-border-soft);">
 								<i class="fas fa-file-alt" aria-hidden="true"></i>
 								<a href={`/knowledgebase/article/${encodeURIComponent(art.slug)}`}>{art.title}</a>
 							</li>

@@ -200,6 +200,8 @@ Tailwind" guidance (§0/§1) — it was deliberately changed to match real WHMCS
   primary `#336699`, success `#218739`, body `#F1F1F1`, radius `3.5px`, container `1140px`, Open Sans; mobile-first
   576/768/992/1200). It re-tints the reused shared components by overriding `--color-*`/`font-family` inside `.ca`
   only — **do not edit the shared components' internals** (admin relies on their untouched Tailwind globals).
+- **Themes** `frontend/src/themes/<name>/`, picked at build time with `THEME`: override the `--ca-*` tokens and optionally the
+  shell ([`THEMES.md`](THEMES.md)). Client code uses tokens only, never a literal colour (`make lint` checks).
 - **Shell** `frontend/src/lib/components/ca/*` + `nav.ts`: `CaShell` (loads Open Sans + Font Awesome via CDN,
   wraps content in `.ca`, variants portal/auth/store/client), `CaHeader`, `CaNav`, `CaBreadcrumb`, `CaFooter`,
   `CaLanguageModal`, `CaPanel`, `CaProductCard`, `CaTile`, `CaStoreSidebar`, `CaOrderSummary`, `CaDomainHero`, `CaPrice`.

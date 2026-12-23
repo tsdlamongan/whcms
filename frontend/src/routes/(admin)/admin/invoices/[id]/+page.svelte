@@ -103,7 +103,7 @@
 </script>
 
 <svelte:head>
-	<title>{invoice ? invoice.invoice_number : 'Invoice'} — {appName}</title>
+	<title>{invoice ? invoice.invoice_number : 'Invoice'} — {appName()}</title>
 </svelte:head>
 
 {#if !invoice}

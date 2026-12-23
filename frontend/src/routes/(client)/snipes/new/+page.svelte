@@ -83,7 +83,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('portal.snipe.new.title')} — {appName}</title>
+	<title>{t('portal.snipe.new.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb
@@ -260,7 +260,7 @@
 
 			<div
 				class="ca-card"
-				style="padding:14px 16px;margin-bottom:16px;background:#f8f9fa"
+				style="padding:14px 16px;margin-bottom:16px;background:var(--ca-surface-alt)"
 				data-testid="snipe-quote"
 			>
 				<h2 class="ca-h2" style="margin:0 0 8px;font-size:16px">
@@ -300,13 +300,13 @@
 									<td style="text-align:right"><MoneyText amount={quote.tax} /></td>
 								</tr>
 							{/if}
-							<tr style="font-weight:700;border-top:1px solid #ddd">
+							<tr style="font-weight:700;border-top:1px solid var(--ca-border)">
 								<td>{t('portal.snipe.new.quoteTotal')}</td>
 								<td style="text-align:right" data-testid="snipe-quote-total">
 									<MoneyText amount={quote.total} />
 								</td>
 							</tr>
-							<tr style="color:#218739">
+							<tr style="color:var(--ca-success)">
 								<td>{t('portal.snipe.new.quoteRefundable')}</td>
 								<td style="text-align:right" data-testid="snipe-quote-refundable">
 									<MoneyText amount={quote.refundable_if_lost} />
@@ -320,7 +320,7 @@
 						{t('portal.snipe.new.quoteLoading')}
 					</p>
 				{:else if quoteError}
-					<p style="margin:0;color:#c0392b" data-testid="snipe-quote-error">
+					<p style="margin:0;color:var(--ca-danger)" data-testid="snipe-quote-error">
 						{t('portal.snipe.new.quoteFailed', { message: quoteError })}
 					</p>
 				{:else}

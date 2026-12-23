@@ -174,7 +174,7 @@
 {/if}
 <nav class="ca-navmob" class:open={drawerOpen} aria-label={t('portal.nav.menu')}>
 	<div class="ca-navmob-head">
-		<span>{appName}</span>
+		<span>{appName()}</span>
 		<button
 			type="button"
 			class="ca-navmob-close"

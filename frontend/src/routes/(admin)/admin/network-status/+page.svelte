@@ -40,7 +40,7 @@
 </script>
 
 <svelte:head>
-	<title>Network Status — {appName} Admin</title>
+	<title>Network Status — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Network Status</h1>

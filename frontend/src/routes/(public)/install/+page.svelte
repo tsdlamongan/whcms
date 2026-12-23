@@ -90,7 +90,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('install.title', { name: appName })}</title>
+	<title>{t('install.title', { name: appName() })}</title>
 </svelte:head>
 
 {#snippet setupCodeField()}
@@ -373,7 +373,7 @@
 	{:else if phase === 'admin'}
 		<div data-testid="install-admin-step">
 			<h1 class="ca-h1">{t('install.admin.heading')}</h1>
-			<p class="ca-muted">{t('install.admin.intro', { name: appName })}</p>
+			<p class="ca-muted">{t('install.admin.intro', { name: appName() })}</p>
 
 			{#if resultFor('createAdmin') && !resultFor('createAdmin')?.ok}
 				<div class="ca-alert-danger" role="alert">{errorFor('createAdmin')}</div>

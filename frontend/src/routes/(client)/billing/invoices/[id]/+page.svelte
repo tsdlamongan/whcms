@@ -144,7 +144,7 @@
 
 <svelte:head>
 	<title>
-		{invoice ? invoice.invoice_number : t('billing.invoice')} — {appName}
+		{invoice ? invoice.invoice_number : t('billing.invoice')} — {appName()}
 	</title>
 </svelte:head>
 
@@ -222,7 +222,7 @@
 				<!-- Invoice head: parties + dates -->
 				<div
 					class="grid grid-cols-1 gap-4 sm:grid-cols-2"
-					style="padding:16px 20px;background:#f7f7f7;border-bottom:1px solid rgba(0,0,0,.125)"
+					style="padding:16px 20px;background:var(--ca-surface-alt);border-bottom:1px solid var(--ca-border)"
 				>
 					<div>
 						<h2 class="ca-label" style="margin-bottom:6px">

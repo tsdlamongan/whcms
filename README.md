@@ -24,10 +24,10 @@ tickets, and familiar admin + client areas.
 - **Orders** — storefront cart for hosting + domains, coupon validation, fraud limits, `on_payment` / `on_order` / `manual` activation.
 - **Billing** — invoices with PDF and proforma mode, taxes, late fees, due reminders, prorated upgrades/downgrades, renewals, credit payments; IDR-only `int64` money.
 - **Payments** — gateways are plugins ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments), WinPay (QRIS and virtual accounts) and manual bank transfer with admin confirmation.
-- **Provisioning** — automatic cPanel/WHM and DirectAdmin accounts: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
+- **Provisioning** — control panels are plugins; cPanel/WHM and DirectAdmin ship with it: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
 - **Domains** — search, register, transfer, and renew through the RDash registrar module; nameservers, EPP codes, registrant contacts, premium TLD pricing tiers.
 - **Support** — departments, tickets with S3-stored attachments, internal notes, email notifications, per-client email delivery history.
-- **Portal** — public knowledgebase with search, announcements, network status, and contact pages.
+- **Portal** — public knowledgebase with search, announcements, network status, and contact pages; client area themes ([`docs/THEMES.md`](docs/THEMES.md)).
 - **Admin area** — WHMCS-style dashboard and KPI cards, revenue/orders/services reports with CSV export, audit + email + integration logs, stuck-job module queue, staff RBAC per module, live gateway/registrar configuration (AES-256-GCM at rest).
 - **Ops** — asynq job queue with cron schedules, health probes, structured JSON logs, first-run `/install` wizard, >90% enforced backend coverage, full Playwright E2E suite.
 
@@ -188,7 +188,8 @@ Full annotated lists live in [`deploy/env-examples/`](deploy/env-examples/). Key
 | `WORKER_CONCURRENCY` | worker | asynq concurrency (default 10) |
 | `ADMIN_ALERT_EMAIL` | worker | Recipient for permanent job-failure alerts |
 | `API_URL` | frontend | Server-side Go API base URL (BFF) |
-| `PUBLIC_APP_NAME` | frontend | Browser-visible app name |
+| `PUBLIC_APP_NAME` | frontend | Overrides the company name from **Setup → General Settings** |
+| `THEME` | frontend (build) | Client area theme, a folder in `frontend/src/themes` ([`docs/THEMES.md`](docs/THEMES.md)) |
 | `PORT` / `ORIGIN` or `PROTOCOL_HEADER`+`HOST_HEADER` | frontend | adapter-node listen port / origin handling behind a proxy |
 
 Most module secrets (SMTP, CAPTCHA, …) come from env **only**. The two

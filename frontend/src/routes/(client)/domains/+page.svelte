@@ -75,7 +75,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientDomains.list.title')} — {appName}</title>
+	<title>{t('clientDomains.list.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={breadcrumb} />

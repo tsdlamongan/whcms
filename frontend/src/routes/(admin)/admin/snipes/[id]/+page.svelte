@@ -42,7 +42,7 @@
 </script>
 
 <svelte:head>
-	<title>{sn.domain_name} snipe — {appName} Admin</title>
+	<title>{sn.domain_name} snipe — {appName()} Admin</title>
 </svelte:head>
 
 <div

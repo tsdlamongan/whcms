@@ -98,7 +98,7 @@ wait_worker() {
 }
 
 # start_frontend launches vite with a scrubbed environment: only what the
-# SvelteKit BFF needs (API_URL, PUBLIC_*), never the backend's secrets (JWT key,
+# SvelteKit BFF needs (API_URL, THEME, PUBLIC_*), never the backend's secrets (JWT key,
 # DB password, SMTP password, ...) that the loaded env file carries.
 start_frontend() {
 	local port="$1" k
@@ -107,7 +107,7 @@ start_frontend() {
 		log "frontend/node_modules missing - running npm ci"
 		(cd "$REPO_ROOT/frontend" && npm ci)
 	}
-	for k in PATH HOME USER SHELL TERM LANG LC_ALL TMPDIR NODE_OPTIONS API_URL ORIGIN $(compgen -e | grep '^PUBLIC_' || true); do
+	for k in PATH HOME USER SHELL TERM LANG LC_ALL TMPDIR NODE_OPTIONS API_URL ORIGIN THEME $(compgen -e | grep '^PUBLIC_' || true); do
 		if [[ -n "${!k:-}" ]]; then fenv+=("$k=${!k}"); fi
 	done
 	log "starting frontend on :$port"

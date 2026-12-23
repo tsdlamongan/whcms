@@ -44,7 +44,7 @@
 </script>
 
 <svelte:head>
-	<title>{server.name} — {appName} Admin</title>
+	<title>{server.name} — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">

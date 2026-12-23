@@ -52,7 +52,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientsvc.list.title')} — {appName}</title>
+	<title>{t('clientsvc.list.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={breadcrumbs} />

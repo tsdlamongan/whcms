@@ -60,6 +60,9 @@ tests) — the step-by-step recipe is in `CLAUDE.md` §3. Frontend pages pair
 A new payment gateway is a plugin: one package and one line in
 `backend/plugins/plugins.go`. See [`docs/PLUGINS.md`](docs/PLUGINS.md).
 
+A client area theme is a folder in `frontend/src/themes`. See
+[`docs/THEMES.md`](docs/THEMES.md).
+
 Before opening a PR:
 
 ```bash

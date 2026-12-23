@@ -91,7 +91,7 @@
 </script>
 
 <svelte:head>
-	<title>Transactions — {appName} Admin</title>
+	<title>Transactions — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Transactions</h1>

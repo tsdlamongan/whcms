@@ -48,7 +48,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientEmailHistory.title')} — {appName}</title>
+	<title>{t('clientEmailHistory.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb

@@ -16,7 +16,7 @@
 </script>
 
 <svelte:head>
-	<title>Add Server — {appName} Admin</title>
+	<title>Add Server — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Add Server</h1>

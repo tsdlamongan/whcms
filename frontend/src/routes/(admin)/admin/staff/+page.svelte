@@ -206,7 +206,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Administrators — {appName} Admin</title>
+	<title>Administrators — {appName()} Admin</title>
 </svelte:head>
 
 {#if !data.confirmed}

@@ -144,7 +144,7 @@
 </script>
 
 <svelte:head>
-	<title>Products/Services — {appName} Admin</title>
+	<title>Products/Services — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Products/Services</h1>

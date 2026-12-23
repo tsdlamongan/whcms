@@ -12,7 +12,7 @@
 </script>
 
 <svelte:head>
-	<title>{cat ? cat.name : t('portal.kb.notFoundCategory')} — {appName}</title>
+	<title>{cat ? cat.name : t('portal.kb.notFoundCategory')} — {appName()}</title>
 </svelte:head>
 
 {#if data.loadError}
@@ -49,7 +49,7 @@
 			<div class="ca-card">
 				<ul class="ca-list-group">
 					{#each articles as art (art.id)}
-						<li class="ca-list-item" style="border-top:1px solid #f0f0f0;">
+						<li class="ca-list-item" style="border-top:1px solid var(--ca-border-soft);">
 							<i class="fas fa-file-alt" aria-hidden="true"></i>
 							<a
 								href={`/knowledgebase/article/${encodeURIComponent(art.slug)}`}

@@ -64,7 +64,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('supportfe.list.title')} — {appName}</title>
+	<title>{t('supportfe.list.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={[{ label: t('nav.home'), href: '/dashboard' }, { label: t('nav.support') }]} />

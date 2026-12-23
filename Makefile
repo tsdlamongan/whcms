@@ -37,7 +37,7 @@ STACK    := bash "$(CURDIR)/scripts/stack.sh"
 RUN_TEST := bash "$(CURDIR)/scripts/with-env.sh" $(TEST_ENV)
 
 .DEFAULT_GOAL := help
-.PHONY: help up down cover lint format test e2e tunnel hooks guard-e2e-imports
+.PHONY: help up down cover lint format test e2e tunnel hooks guard-e2e-imports guard-theme-colors
 
 up: | frontend/node_modules ## Start the dev server (api + worker + frontend) with .env
 	@$(STACK) up dev $(DEV_ENV)
@@ -69,7 +69,7 @@ cover: $(TEST_ENV) ## Run backend tests and show coverage, enforcing the >=90% g
 		exit 1; \
 	fi
 
-lint: $(TEST_ENV) guard-e2e-imports | frontend/node_modules ## Lint backend + frontend: gofmt, go vet, golangci-lint, prettier, svelte-check (.env.testing)
+lint: $(TEST_ENV) guard-e2e-imports guard-theme-colors | frontend/node_modules ## Lint backend + frontend: gofmt, go vet, golangci-lint, prettier, svelte-check (.env.testing)
 	@set -e; \
 	echo "==> gofmt"; \
 	out="$$(gofmt -l $(GO_DIRS))"; \
@@ -118,6 +118,12 @@ tunnel: ## Start a cloudflared tunnel to the dev API and list this project's web
 hooks: ## Install the repo git hooks (.githooks; pre-push runs `make lint`)
 	git config core.hooksPath .githooks
 	@echo "Installed: pre-push now runs 'make lint' (bypass once with SKIP_LINT=1 git push)."
+
+# Fails if client area code hardcodes a colour, which no theme could change.
+guard-theme-colors:
+	@bad="$$({ grep -rnE --include='*.svelte' '[ :"(]#([0-9a-fA-F]{3}|[0-9a-fA-F]{6})[;" ),]' 'frontend/src/routes/(client)' 'frontend/src/routes/(public)' frontend/src/lib/components/ca frontend/src/lib/components/*.svelte; \
+		grep -nE '#[0-9a-fA-F]{3,6}\b' frontend/src/lib/styles/twentyone.css | grep -vE '^[0-9]+:[[:space:]]+--ca-'; } || true)"; \
+	if [ -n "$$bad" ]; then echo "hardcoded colours, use a --ca-* token (docs/THEMES.md):"; echo "$$bad"; exit 1; fi
 
 # Fails if a Playwright spec bypasses tests/e2e/fixtures.ts.
 guard-e2e-imports:

@@ -46,7 +46,7 @@
 </script>
 
 <svelte:head>
-	<title>{appName}</title>
+	<title>{appName()}</title>
 </svelte:head>
 
 <div data-testid="portal-home">

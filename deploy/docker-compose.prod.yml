@@ -202,7 +202,7 @@ services:
       # ticket-attachment limit the API accepts through the BFF.
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-25M}
       API_URL: http://api:8080
-      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-WHCMS}
+      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-}
       # Behind the platform proxy, derive origin from X-Forwarded-* headers
       # (SvelteKit adapter-node) instead of a fixed ORIGIN.
       PROTOCOL_HEADER: x-forwarded-proto

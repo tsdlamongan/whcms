@@ -273,7 +273,7 @@
 </script>
 
 <svelte:head>
-	<title>{clientName || 'Clients'} — {appName} Admin</title>
+	<title>{clientName || 'Clients'} — {appName()} Admin</title>
 </svelte:head>
 
 {#if !client}

@@ -41,7 +41,7 @@
 </script>
 
 <svelte:head>
-	<title>Payment Gateways — {appName} Admin</title>
+	<title>Payment Gateways — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Payment Gateways</h1>

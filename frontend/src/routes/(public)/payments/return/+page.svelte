@@ -45,7 +45,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientBilling.return.title')} — {appName}</title>
+	<title>{t('clientBilling.return.title')} — {appName()}</title>
 </svelte:head>
 
 <div class="mx-auto max-w-md">

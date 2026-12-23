@@ -28,10 +28,11 @@ All feature areas are implemented: public portal + store, client area
 ## Environment
 
 The frontend reads no env file of its own: `make up` (repo root) loads the root `.env` and
-passes the frontend only these two variables — never the backend's secrets:
+passes the frontend only these variables — never the backend's secrets:
 
 - `API_URL` (server-side, default `http://localhost:8080`)
-- `PUBLIC_APP_NAME` (default `WHCMS`)
+- `PUBLIC_APP_NAME` (default: the company name from the admin settings)
+- `THEME` (build time, default `twentyone`; see [`docs/THEMES.md`](../docs/THEMES.md))
 
 (`.env.example` at the repo root lists them; `.env.testing` sets them for the e2e stack.)
 

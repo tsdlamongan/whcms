@@ -23,7 +23,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('auth.verifyEmail')} — {appName}</title>
+	<title>{t('auth.verifyEmail')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('auth.verifyEmail')}</h1>
@@ -105,13 +105,13 @@
 	.verify-prompt {
 		margin: 16px 0 12px;
 		font-size: 0.9rem;
-		color: #555;
+		color: var(--ca-text-soft);
 	}
 	.auth-alt {
 		margin: 22px 0 0;
 		text-align: center;
 		font-size: 0.9rem;
-		color: #6c757d;
+		color: var(--ca-muted);
 	}
 	.auth-link {
 		font-weight: 600;

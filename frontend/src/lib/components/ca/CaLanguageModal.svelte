@@ -90,13 +90,13 @@
 	}
 	.ca-langmodal {
 		position: relative;
-		background: #fff;
+		background: var(--ca-surface);
 		border-radius: 4px;
 		width: 380px;
 		max-width: 92vw;
 		box-shadow: 0 12px 40px rgba(0, 0, 0, 0.3);
 		overflow: hidden;
-		color: #212529;
+		color: var(--ca-text);
 		font-family:
 			'Open Sans',
 			-apple-system,
@@ -108,7 +108,7 @@
 		align-items: center;
 		justify-content: space-between;
 		padding: 14px 18px;
-		border-bottom: 1px solid #eee;
+		border-bottom: 1px solid var(--ca-border-soft);
 		font-size: 16px;
 		font-weight: 600;
 	}
@@ -116,7 +116,7 @@
 		border: none;
 		background: none;
 		cursor: pointer;
-		color: #999;
+		color: var(--ca-muted);
 		font-size: 16px;
 	}
 	.ca-langmodal-bd {
@@ -134,25 +134,25 @@
 		cursor: pointer;
 		font: inherit;
 		text-align: left;
-		color: #212529;
+		color: var(--ca-text);
 	}
 	.ca-langmodal-opt:hover {
-		background: #f4f7fa;
+		background: var(--ca-hover);
 	}
 	.ca-langmodal-opt.active {
-		border-color: #336699;
-		color: #336699;
+		border-color: var(--ca-primary);
+		color: var(--ca-primary);
 		font-weight: 600;
 	}
 	.ca-langmodal-opt .cur {
 		margin-left: auto;
-		color: #6c757d;
+		color: var(--ca-muted);
 		font-size: 0.85rem;
 	}
 	.ca-langmodal-opt.active .cur {
-		color: #336699;
+		color: var(--ca-primary);
 	}
 	.ca-langmodal-opt .fa-check {
-		color: #336699;
+		color: var(--ca-primary);
 	}
 </style>

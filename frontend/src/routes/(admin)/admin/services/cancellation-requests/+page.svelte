@@ -60,7 +60,7 @@
 </script>
 
 <svelte:head>
-	<title>Cancellation Requests — {appName} Admin</title>
+	<title>Cancellation Requests — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Cancellation Requests</h1>

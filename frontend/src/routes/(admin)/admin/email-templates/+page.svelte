@@ -136,7 +136,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Email Templates — {appName} Admin</title>
+	<title>Email Templates — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Email Templates</h1>

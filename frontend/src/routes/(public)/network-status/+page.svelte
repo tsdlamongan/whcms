@@ -22,7 +22,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('portal.networkStatus.title')} — {appName}</title>
+	<title>{t('portal.networkStatus.title')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('portal.networkStatus.title')}</h1>
