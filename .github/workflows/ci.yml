@@ -93,6 +93,24 @@ jobs:
           version: v2.12
           working-directory: backend
 
+  vulnerabilities:
+    name: Known vulnerabilities (govulncheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [backend, mockserver]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: govulncheck
+        working-directory: ${{ matrix.module }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   mockserver:
     name: Mockserver (vet + tests)
     runs-on: ubuntu-latest
@@ -123,6 +141,9 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      - name: Prettier
+        working-directory: frontend
+        run: npm run format:check
       - name: svelte-check
         working-directory: frontend
         run: npm run check

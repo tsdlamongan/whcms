@@ -34,6 +34,12 @@ All notable changes to WHCMS are documented here. The format follows
 - A payment that stays unpaid for a day after it expired is closed as `expired`.
   A payment notification that arrives later still settles it.
 
+### Build
+- A `v*` tag publishes the backend and frontend images to GHCR and creates the
+  GitHub release.
+- Go 1.26.12 is the new minimum. It fixes six vulnerabilities in the Go standard
+  library, and CI now runs `govulncheck`.
+
 ### Added
 - Domain sniper (admin side): background hunts that keep trying to register a
   dropping domain until the registrar accepts it. A supervisor in the worker

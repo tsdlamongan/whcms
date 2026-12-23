@@ -5,8 +5,8 @@ credentials, so we take security reports seriously.
 
 ## Supported versions
 
-Security fixes land on the `main` branch. Until versioned releases exist,
-always deploy from the latest `main`.
+Security fixes land on `main` and go out with the next release. Only the latest
+release is supported. Until the first `v*` tag exists, deploy the latest `main`.
 
 ## Reporting a vulnerability
 

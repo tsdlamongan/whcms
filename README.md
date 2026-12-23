@@ -244,9 +244,12 @@ cd backend && ../scripts/with-env.sh .env go run ./cmd/migrate up               
 
 Both platforms import the compose file directly (PRD §14.3):
 
-1. **Build & push images** (CI): build `deploy/Dockerfile.backend` and
-   `deploy/Dockerfile.frontend` with the repo root as context, push to your
-   registry as `<registry>/backend:<tag>` and `<registry>/frontend:<tag>`.
+1. **Images**: each `v*` tag publishes them to GHCR
+   ([`release.yml`](.github/workflows/release.yml)). Use
+   `REGISTRY=ghcr.io/tsdlamongan/whcms` and `TAG=<version without the v>`. To
+   ship your own theme or plugin, build `deploy/Dockerfile.backend` and
+   `deploy/Dockerfile.frontend` with the repo root as context and push them to
+   your registry as `<registry>/backend:<tag>` and `<registry>/frontend:<tag>`.
 2. **Create the app** in Coolify/Dokploy from this repo using
    `deploy/docker-compose.prod.yml` (Docker Compose build pack).
 3. **Set secrets** in the platform UI (referenced by name, never committed):

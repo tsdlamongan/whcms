@@ -57,7 +57,7 @@ tests) — the step-by-step recipe is in `CLAUDE.md` §3. Frontend pages pair
 `+page.server.ts` (load + actions via the BFF `apiFetch`) with
 `+page.svelte`.
 
-A new payment gateway is a plugin: one package and one line in
+A new payment gateway or control panel is a plugin: one package and one line in
 `backend/plugins/plugins.go`. See [`docs/PLUGINS.md`](docs/PLUGINS.md).
 
 A client area theme is a folder in `frontend/src/themes`. See
@@ -94,6 +94,18 @@ Optional body: what and why, wrapped at ~72 columns.
 - Link related issues; include screenshots for UI changes.
 - CI must be green (backend gate, svelte-check, build).
 - New behavior needs to be exercised end-to-end, not just unit-tested.
+
+## Releasing (maintainers)
+
+1. In `CHANGELOG.md`, rename `[Unreleased]` to the version and date, and start a
+   new empty `[Unreleased]`.
+2. Merge that to `main` and wait for a green CI run.
+3. Tag the merge commit and push the tag: `git tag v0.2.0 && git push origin v0.2.0`.
+
+The tag publishes the `backend` and `frontend` images to GHCR and creates the
+GitHub release. A tag such as `v0.2.0-rc.1` becomes a prerelease and leaves
+`latest` alone. After the first release, set both packages to public in their
+GitHub settings.
 
 ## Reporting bugs & security issues
 
