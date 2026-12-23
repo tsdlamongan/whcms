@@ -27,6 +27,7 @@ const PAGES: Array<{ path: string; testid: string; name: string }> = [
 	{ name: 'network-status', path: '/admin/network-status', testid: 'network-filter-form' },
 	{ name: 'departments', path: '/admin/departments', testid: 'department-create-button' },
 	{ name: 'staff', path: '/admin/staff', testid: 'staff-gate-password' },
+	{ name: 'plugins', path: '/admin/plugins', testid: 'plugin-gateway-duitku' },
 	{ name: 'gateways', path: '/admin/gateways', testid: 'gateway-duitku-save' },
 	{ name: 'registrars', path: '/admin/registrars', testid: '' },
 	{ name: 'settings', path: '/admin/settings', testid: 'settings-form-general' },

@@ -19,6 +19,31 @@ type Store struct {
 	Env       func(key string) string
 }
 
+// Plugin kinds, the first half of a plugin's reference.
+const (
+	KindGateway = "gateway"
+	KindServer  = "server"
+)
+
+func installedKey(kind, id string) string { return "plugin." + kind + "." + id }
+
+// Installed reports whether an admin has installed the plugin.
+func (s *Store) Installed(ctx context.Context, kind, id string) (bool, error) {
+	ok, err := s.Settings.GetBool(ctx, installedKey(kind, id), false)
+	if err != nil {
+		return false, apperr.Internal(err)
+	}
+	return ok, nil
+}
+
+// SetInstalled installs or uninstalls the plugin. Its settings are kept.
+func (s *Store) SetInstalled(ctx context.Context, kind, id string, installed bool) error {
+	if err := s.Settings.Set(ctx, installedKey(kind, id), installed); err != nil {
+		return apperr.Internal(err)
+	}
+	return nil
+}
+
 // FieldState is a field as the admin form shows it. A secret's value never
 // leaves the server: Set only says that one exists.
 type FieldState struct {

@@ -10,8 +10,49 @@ import (
 	"github.com/stretchr/testify/require"
 
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
+
+func TestUninstalledGatewayOnlyFinishesStartedPayments(t *testing.T) {
+	ctx := context.Background()
+	installed, readErr := true, error(nil)
+	gw := installedGateway{
+		PaymentGateway: &mocks.MockPaymentGateway{
+			GetPaymentMethodsFn: func(context.Context, int64) ([]plugin.PaymentMethod, error) {
+				return []plugin.PaymentMethod{{Code: "QRIS"}}, nil
+			},
+			CreateTransactionFn: func(context.Context, plugin.CreateTxRequest) (*plugin.CreateTxResult, error) {
+				return &plugin.CreateTxResult{Reference: "R1"}, nil
+			},
+			CheckTransactionFn: func(context.Context, plugin.TxRef) (*plugin.TxStatus, error) {
+				return &plugin.TxStatus{StatusCode: plugin.TxStatusSuccess}, nil
+			},
+		},
+		installed: func(context.Context) (bool, error) { return installed, readErr },
+	}
+	methods, err := gw.GetPaymentMethods(ctx, 1)
+	require.NoError(t, err)
+	assert.Len(t, methods, 1)
+	_, err = gw.CreateTransaction(ctx, plugin.CreateTxRequest{})
+	require.NoError(t, err)
+
+	installed = false
+	methods, err = gw.GetPaymentMethods(ctx, 1)
+	require.NoError(t, err)
+	assert.Empty(t, methods)
+	_, err = gw.CreateTransaction(ctx, plugin.CreateTxRequest{})
+	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
+	st, err := gw.CheckTransaction(ctx, plugin.TxRef{})
+	require.NoError(t, err)
+	assert.Equal(t, plugin.TxStatusSuccess, st.StatusCode)
+
+	readErr = errors.New("db down")
+	_, err = gw.GetPaymentMethods(ctx, 1)
+	require.Error(t, err)
+	_, err = gw.CreateTransaction(ctx, plugin.CreateTxRequest{})
+	require.Error(t, err)
+}
 
 func TestSecretMask(t *testing.T) {
 	const pem = "-----BEGIN PRIVATE KEY-----\nMIIEvQIBADANBgkqhkiG9w0B\nAQEFAASCBKcwggSjAgEAAoIB\n-----END PRIVATE KEY-----\n"

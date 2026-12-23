@@ -47,8 +47,8 @@
 <h1 class="hp-h1">Payment Gateways</h1>
 
 <div class="hp-info">
-	Clients see the payment methods of every configured gateway. A new gateway is added as a plugin;
-	see docs/PLUGINS.md in the source code.
+	Clients see the payment methods of every configured gateway. Install or remove gateways under
+	<a href="/admin/plugins">Plugins</a>.
 </div>
 
 {#if data.errorMessage}
@@ -59,6 +59,13 @@
 
 {#each data.gateways as gateway (gateway.id)}
 	<GatewayForm {gateway} error={form?.action === gateway.id ? (form.errorMessage ?? null) : null} />
+{:else}
+	{#if !data.errorMessage}
+		<p class="hp-lead" data-testid="gateways-empty">
+			No payment gateway is installed yet. Install one under <a href="/admin/plugins">Plugins</a>,
+			or accept bank transfers below.
+		</p>
+	{/if}
 {/each}
 
 <div class="hp-panel" style="max-width:680px">

@@ -47,6 +47,8 @@ type AdminService interface {
 	Gateways(ctx context.Context) (*GatewaysConfig, error)
 	UpdateGateway(ctx context.Context, actorUserID int64, id string, values map[string]string) (*GatewayConfig, error)
 	UpdateManualGateway(ctx context.Context, actorUserID int64, in UpdateManualGatewayInput) (*ManualGatewayConfig, error)
+	Plugins(ctx context.Context) ([]PluginInfo, error)
+	SetPluginInstalled(ctx context.Context, actorUserID int64, kind, id string, in SetPluginInput) (*PluginInfo, error)
 }
 
 var _ AdminService = (*Service)(nil)
@@ -99,6 +101,10 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	gateways.Get("/", h.Gateways)
 	gateways.Put("/manual", h.UpdateManualGateway)
 	gateways.Put("/:id", h.UpdateGateway)
+
+	plugins := admin.Group("/plugins", h.mw.RequireRole("admin"))
+	plugins.Get("/", h.Plugins)
+	plugins.Put("/:kind/:id", h.SetPluginInstalled)
 }
 
 // Helpers
@@ -452,4 +458,29 @@ func (h *Handler) UpdateManualGateway(c fiber.Ctx) error {
 		return err
 	}
 	return httpx.OK(c, cfg)
+}
+
+// Plugins
+
+// Plugins lists the plugins in this build and whether each one is installed.
+func (h *Handler) Plugins(c fiber.Ctx) error {
+	list, err := h.svc.Plugins(c.Context())
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, list)
+}
+
+// SetPluginInstalled installs or uninstalls one plugin.
+func (h *Handler) SetPluginInstalled(c fiber.Ctx) error {
+	var in SetPluginInput
+	if err := c.Bind().Body(&in); err != nil {
+		return apperr.Validation("invalid request body")
+	}
+	id := httpx.MustIdentity(c)
+	p, err := h.svc.SetPluginInstalled(c.Context(), id.UserID, c.Params("kind"), c.Params("id"), in)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, p)
 }

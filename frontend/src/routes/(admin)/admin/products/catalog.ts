@@ -15,7 +15,7 @@ export type ProductType = (typeof PRODUCT_TYPES)[number];
 
 export const AUTO_SETUPS = ['on_payment', 'on_order', 'manual'] as const;
 
-/** A control-panel plugin compiled into the API (provisioning.ServerModuleInfo). */
+/** An installed control-panel plugin (provisioning.ServerModuleInfo). */
 export interface ServerModuleRow {
 	id: string;
 	name: string;

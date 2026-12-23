@@ -72,6 +72,9 @@ func (m *fakeMW) RequirePermission(module string) fiber.Handler {
 
 // fakeAdminService is a function-field fake of adminops.AdminService.
 type fakeAdminService struct {
+	pluginCall []any
+	pluginErr  error
+
 	DashboardFn               func(ctx context.Context, force bool) (*adminops.DashboardData, error)
 	RevenueReportFn           func(ctx context.Context, from, to time.Time, groupBy string) (*adminops.RevenueReportData, error)
 	OrdersReportFn            func(ctx context.Context, from, to time.Time) (*adminops.OrdersReportData, error)
@@ -232,6 +235,15 @@ func (f *fakeAdminService) UpdateManualGateway(ctx context.Context, actorUserID 
 		return f.UpdateManualGatewayFn(ctx, actorUserID, in)
 	}
 	return &adminops.ManualGatewayConfig{}, nil
+}
+
+func (f *fakeAdminService) Plugins(context.Context) ([]adminops.PluginInfo, error) {
+	return []adminops.PluginInfo{{Kind: "gateway", ID: "acme", Name: "Acme Pay", Installed: true}}, f.pluginErr
+}
+
+func (f *fakeAdminService) SetPluginInstalled(_ context.Context, actorUserID int64, kind, id string, in adminops.SetPluginInput) (*adminops.PluginInfo, error) {
+	f.pluginCall = []any{actorUserID, kind, id, in.Installed != nil && *in.Installed}
+	return &adminops.PluginInfo{Kind: kind, ID: id}, f.pluginErr
 }
 
 // Harness
@@ -933,4 +945,30 @@ func TestGatewaysAdminOnly(t *testing.T) {
 	resp, err := app.Test(httptest.NewRequest("GET", "/api/v1/admin/gateways", nil))
 	require.NoError(t, err)
 	assert.Equal(t, 403, resp.StatusCode)
+}
+
+func TestPluginEndpoints(t *testing.T) {
+	send := func(svc *fakeAdminService, method, path, body string) (int, envelope) {
+		req := httptest.NewRequest(method, "/api/v1/admin/plugins"+path, strings.NewReader(body))
+		req.Header.Set("Content-Type", "application/json")
+		resp, err := newApp(svc, adminMW()).Test(req)
+		require.NoError(t, err)
+		return resp.StatusCode, readEnvelope(t, resp.Body)
+	}
+	svc := &fakeAdminService{}
+	status, env := send(svc, "GET", "", "")
+	assert.Equal(t, 200, status)
+	assert.JSONEq(t, `[{"kind":"gateway","id":"acme","name":"Acme Pay","description":"","author":"","url":"","installed":true}]`, string(env.Data))
+
+	status, _ = send(svc, "PUT", "/server/acme", `{"installed":true}`)
+	assert.Equal(t, 200, status)
+	assert.Equal(t, []any{int64(42), "server", "acme", true}, svc.pluginCall)
+	status, _ = send(svc, "PUT", "/server/acme", `not json`)
+	assert.Equal(t, 422, status)
+
+	svc.pluginErr = apperr.Conflict("still in use")
+	status, _ = send(svc, "GET", "", "")
+	assert.Equal(t, 409, status)
+	status, _ = send(svc, "PUT", "/server/acme", `{"installed":false}`)
+	assert.Equal(t, 409, status)
 }

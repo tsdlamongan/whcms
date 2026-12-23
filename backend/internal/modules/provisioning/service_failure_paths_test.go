@@ -39,11 +39,30 @@ func TestShippedPanels(t *testing.T) {
 		require.True(t, ok)
 		assert.Equal(t, want, p.ClientURL("h"))
 	}
+	modules, err := f.svc.ListModules(context.Background())
+	require.NoError(t, err)
 	assert.Equal(t, []ServerModuleInfo{
 		{ID: "cpanel", Name: "cPanel/WHM", Port: 2087}, {ID: "directadmin", Name: "DirectAdmin", Port: 2222},
-	}, f.svc.ListModules())
+	}, modules)
 	_, ok := f.svc.panel(domain.ModuleNone)
 	assert.False(t, ok)
+}
+
+func TestUninstalledPanelCannotBeChosen(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	f.uninstalled = []string{"cpanel"}
+	modules, err := f.svc.ListModules(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []ServerModuleInfo{{ID: "directadmin", Name: "DirectAdmin", Port: 2222}}, modules)
+	_, err = f.svc.CreateServer(ctx, 1, ServerInput{Name: "A", Module: "cpanel", Hostname: "a.example"})
+	assertCode(t, err, apperr.CodeValidation)
+
+	f.installedErr = apperr.Internal(errors.New("db down"))
+	_, err = f.svc.ListModules(ctx)
+	assertCode(t, err, apperr.CodeInternal)
+	_, err = f.svc.CreateServer(ctx, 1, ServerInput{Name: "A", Module: "directadmin", Hostname: "a.example"})
+	assertCode(t, err, apperr.CodeInternal)
 }
 
 // A panel nobody hardcoded must work from the server form to a live account.

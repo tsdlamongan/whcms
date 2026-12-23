@@ -21,7 +21,10 @@
 //	DELETE /admin/logs/queue/:queue/:id        dismiss one module action         [perm: logs]
 //	DELETE /admin/logs/queue            ?type&state - dismiss every matching action [perm: logs]
 //	GET   /admin/gateways                                                         [role: admin]
-//	PUT   /admin/gateways                                                         [role: admin]
+//	PUT   /admin/gateways/:id                                                     [role: admin]
+//	PUT   /admin/gateways/manual                                                  [role: admin]
+//	GET   /admin/plugins                                                          [role: admin]
+//	PUT   /admin/plugins/:kind/:id      {installed}                               [role: admin]
 //
 // Housekeep(ctx) is the cron:housekeeping entrypoint consumed by the worker.
 package adminops
@@ -29,6 +32,7 @@ package adminops
 import (
 	"context"
 	"encoding/json"
+	"fmt"
 	"slices"
 	"strings"
 	"time"
@@ -111,6 +115,11 @@ type LogStore interface {
 	PurgeAuditLogsBefore(ctx context.Context, before time.Time) (int64, error)
 }
 
+// PanelUsage counts what still depends on a control panel (implemented by *Repo).
+type PanelUsage interface {
+	PanelUsage(ctx context.Context, module string) (servers, products int64, err error)
+}
+
 // StaffLister lists users with role=staff (implemented by *Repo;
 // ports.UserRepo.List cannot filter by role).
 type StaffLister interface {
@@ -139,6 +148,8 @@ type Deps struct {
 	Clock     ports.Clock
 	Presence  ports.PresenceTracker // "Staff Online" widget
 	Gateways  []plugin.GatewayPlugin
+	Panels    []plugin.ServerPlugin
+	Usage     PanelUsage
 	Config    *pluginconfig.Store
 	Jobs      ports.JobInspector // Pending Module Actions queue
 }
@@ -610,11 +621,16 @@ func (s *Service) DismissAllModuleActions(ctx context.Context, actorUserID int64
 
 // Gateways
 
-// Gateways returns the settings of every gateway plugin (secrets masked) and of
-// the built-in bank transfer.
+// Gateways returns the settings of every installed gateway plugin (secrets
+// masked) and of the built-in bank transfer.
 func (s *Service) Gateways(ctx context.Context) (*GatewaysConfig, error) {
 	out := &GatewaysConfig{Gateways: make([]GatewayConfig, 0, len(s.d.Gateways))}
 	for _, p := range s.d.Gateways {
+		if ok, err := s.d.Config.Installed(ctx, pluginconfig.KindGateway, p.ID); err != nil {
+			return nil, err
+		} else if !ok {
+			continue
+		}
 		g, err := s.gatewayConfig(ctx, p)
 		if err != nil {
 			return nil, err
@@ -669,6 +685,69 @@ func (s *Service) UpdateGateway(ctx context.Context, actorUserID int64, id strin
 	s.d.AuditLog.Log(ctx, actorUserID, "gateways.update", "gateways", 0,
 		nil, map[string]any{"gateway": id, "changed": saved})
 	return s.gatewayConfig(ctx, p)
+}
+
+// Plugins
+
+// Plugins lists every plugin in this build, gateways first.
+func (s *Service) Plugins(ctx context.Context) ([]PluginInfo, error) {
+	out := make([]PluginInfo, 0, len(s.d.Gateways)+len(s.d.Panels))
+	for _, p := range s.d.Gateways {
+		out = append(out, pluginInfo(pluginconfig.KindGateway, p.ID, p.Name, p.About))
+	}
+	for _, p := range s.d.Panels {
+		out = append(out, pluginInfo(pluginconfig.KindServer, p.ID, p.Name, p.About))
+	}
+	for i := range out {
+		var err error
+		if out[i].Installed, err = s.d.Config.Installed(ctx, out[i].Kind, out[i].ID); err != nil {
+			return nil, err
+		}
+	}
+	return out, nil
+}
+
+func pluginInfo(kind, id, name string, about plugin.About) PluginInfo {
+	return PluginInfo{Kind: kind, ID: id, Name: name, Description: about.Description, Author: about.Author, URL: about.URL}
+}
+
+// SetPluginInstalled installs or uninstalls a plugin. A control panel stays while
+// a server or product uses it, because their forms could no longer name it.
+func (s *Service) SetPluginInstalled(ctx context.Context, actorUserID int64, kind, id string, in SetPluginInput) (*PluginInfo, error) {
+	if err := s.val.Struct(in); err != nil {
+		return nil, err
+	}
+	installed := *in.Installed
+	list, err := s.Plugins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(list, func(p PluginInfo) bool { return p.Kind == kind && p.ID == id })
+	if i < 0 {
+		return nil, apperr.NotFound("plugin")
+	}
+	p := &list[i]
+	if p.Installed == installed {
+		return p, nil
+	}
+	if kind == pluginconfig.KindServer && !installed {
+		servers, products, err := s.d.Usage.PanelUsage(ctx, id)
+		if err != nil {
+			return nil, apperr.Internal(err)
+		}
+		if servers+products > 0 {
+			return nil, apperr.Conflict(fmt.Sprintf(
+				"%s is still in use (servers: %d, products: %d). Move or delete them first.", p.Name, servers, products))
+		}
+	}
+	if err := s.d.Config.SetInstalled(ctx, kind, id, installed); err != nil {
+		return nil, err
+	}
+	s.d.AuditLog.Log(ctx, actorUserID, "plugins.update", "plugins", 0,
+		map[string]any{"plugin": kind + "." + id, "installed": p.Installed},
+		map[string]any{"plugin": kind + "." + id, "installed": installed})
+	p.Installed = installed
+	return p, nil
 }
 
 // UpdateManualGateway stores the manual bank-transfer gateway config

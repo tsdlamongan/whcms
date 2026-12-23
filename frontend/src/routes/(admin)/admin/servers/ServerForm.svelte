@@ -50,7 +50,7 @@
 		/** Test-connection action, e.g. "?/test". Omit to hide the Test button. */
 		testAction?: string;
 		groups: GroupOption[];
-		/** Control panels compiled into the API. */
+		/** The installed control panels. */
 		modules: ModuleOption[];
 		initial?: ServerFormInitial;
 		/** Toast message key on success (resolved to English text locally). */
@@ -244,6 +244,11 @@
 					<option value={module}>{module} (not installed)</option>
 				{/if}
 			</select>
+			{#if modules.length === 0}
+				<div class="hp-help" style="margin-top:3px">
+					No control panel is installed yet. Install one under <a href="/admin/plugins">Plugins</a>.
+				</div>
+			{/if}
 		</div>
 	</div>
 	<div class="hp-formrow">

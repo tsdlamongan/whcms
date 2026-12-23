@@ -171,15 +171,17 @@ type Deps struct {
 	Renewals ports.RenewalInvoiceChecker   // invoice repo (billing module)
 	Modules  map[string]ports.ServerModule // keyed by plugin ID
 	Panels   []plugin.ServerPlugin         // the plugins behind Modules, in display order
-	Crypt    ports.Encryptor
-	Queue    ports.Enqueuer
-	Notify   ports.NotificationSender
-	Billing  ports.InvoiceCreator // upgrade diff invoices
-	Credit   CreditAdder          // downgrade excess -> account credit
-	Settings ports.SettingsRepo
-	Tx       ports.TxManager
-	Audit    ports.AuditLogger
-	Clock    ports.Clock
+	// Installed reports whether admins may pick a panel for a server or product.
+	Installed func(ctx context.Context, panel string) (bool, error)
+	Crypt     ports.Encryptor
+	Queue     ports.Enqueuer
+	Notify    ports.NotificationSender
+	Billing   ports.InvoiceCreator // upgrade diff invoices
+	Credit    CreditAdder          // downgrade excess -> account credit
+	Settings  ports.SettingsRepo
+	Tx        ports.TxManager
+	Audit     ports.AuditLogger
+	Clock     ports.Clock
 
 	CancellationRequests ports.CancellationRequestRepo
 }
@@ -244,20 +246,31 @@ func (s *Service) panel(name domain.ServerModuleName) (plugin.ServerPlugin, bool
 	return s.d.Panels[i], true
 }
 
-func (s *Service) checkModule(name string) error {
-	if _, ok := s.panel(domain.ServerModuleName(name)); ok || name == "" || name == string(domain.ModuleNone) {
+func (s *Service) checkModule(ctx context.Context, name string) error {
+	if name == "" || name == string(domain.ModuleNone) {
 		return nil
 	}
-	return apperr.Validation("invalid server", apperr.FieldError{Field: "module", Message: "unknown server module"})
+	if _, ok := s.panel(domain.ServerModuleName(name)); ok {
+		if ok, err := s.d.Installed(ctx, name); ok || err != nil {
+			return err
+		}
+	}
+	return apperr.Validation("invalid server", apperr.FieldError{Field: "module", Message: "this control panel is not installed"})
 }
 
-// ListModules returns the control panels compiled into this build.
-func (s *Service) ListModules() []ServerModuleInfo {
-	out := make([]ServerModuleInfo, len(s.d.Panels))
-	for i, p := range s.d.Panels {
-		out[i] = ServerModuleInfo{ID: p.ID, Name: p.Name, Port: p.Port}
+// ListModules returns the installed control panels.
+func (s *Service) ListModules(ctx context.Context) ([]ServerModuleInfo, error) {
+	out := make([]ServerModuleInfo, 0, len(s.d.Panels))
+	for _, p := range s.d.Panels {
+		ok, err := s.d.Installed(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, ServerModuleInfo{ID: p.ID, Name: p.Name, Port: p.Port})
+		}
 	}
-	return out
+	return out, nil
 }
 
 // serverConfig builds the decrypted ports.ServerConfig for a server row.
@@ -2098,7 +2111,7 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 	if err := s.val.Struct(in); err != nil {
 		return nil, err
 	}
-	if err := s.checkModule(in.Module); err != nil {
+	if err := s.checkModule(ctx, in.Module); err != nil {
 		return nil, err
 	}
 	if in.GroupID != nil {
@@ -2151,7 +2164,7 @@ func (s *Service) UpdateServer(ctx context.Context, actorUserID, id int64, in Se
 	if err := s.val.Struct(in); err != nil {
 		return nil, err
 	}
-	if err := s.checkModule(in.Module); err != nil {
+	if err := s.checkModule(ctx, in.Module); err != nil {
 		return nil, err
 	}
 	server, err := s.d.Servers.GetServerByID(ctx, id)
@@ -2251,7 +2264,7 @@ func (s *Service) TestConnection(ctx context.Context, in TestConnectionInput) (*
 	if err := s.val.Struct(in); err != nil {
 		return nil, err
 	}
-	if err := s.checkModule(in.Module); err != nil {
+	if err := s.checkModule(ctx, in.Module); err != nil {
 		return nil, err
 	}
 	var stored *domain.Server

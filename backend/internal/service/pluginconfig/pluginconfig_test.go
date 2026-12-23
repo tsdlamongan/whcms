@@ -107,6 +107,36 @@ func TestSaveRejectsInvalidValuesAndWritesNothing(t *testing.T) {
 	}
 }
 
+func TestInstalled(t *testing.T) {
+	ctx := context.Background()
+	s, _, repo := newStore(nil)
+	saved := map[string]any{}
+	repo.SetFn = func(_ context.Context, key string, v any) error { saved[key] = v; return nil }
+	repo.GetBoolFn = func(_ context.Context, key string, def bool) (bool, error) {
+		if v, ok := saved[key]; ok {
+			return v.(bool), nil
+		}
+		return def, nil
+	}
+	ok, err := s.Installed(ctx, KindGateway, "acme")
+	require.NoError(t, err)
+	assert.False(t, ok, "a new plugin waits for an admin")
+	require.NoError(t, s.SetInstalled(ctx, KindGateway, "acme", true))
+	ok, err = s.Installed(ctx, KindGateway, "acme")
+	require.NoError(t, err)
+	assert.True(t, ok)
+	ok, err = s.Installed(ctx, KindServer, "acme")
+	require.NoError(t, err)
+	assert.False(t, ok, "a panel with the same ID is another plugin")
+
+	repo.GetBoolFn = func(context.Context, string, bool) (bool, error) { return true, errors.New("db down") }
+	repo.SetFn = func(context.Context, string, any) error { return errors.New("db down") }
+	ok, err = s.Installed(ctx, KindGateway, "acme")
+	assert.Error(t, err)
+	assert.False(t, ok)
+	assert.Error(t, s.SetInstalled(ctx, KindGateway, "acme", true))
+}
+
 func TestStoreErrors(t *testing.T) {
 	ctx := context.Background()
 	boom := errors.New("boom")

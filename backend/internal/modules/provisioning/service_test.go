@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -168,6 +169,9 @@ func (m *creditAdderMock) AddCredit(ctx context.Context, clientID int64, delta i
 var testNow = time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 
 type fx struct {
+	uninstalled  []string
+	installedErr error
+
 	store    *serviceStoreMock
 	servers  *serverStoreMock
 	products *mocks.MockProductRepo
@@ -319,6 +323,9 @@ func newFixture() *fx {
 		Renewals: f.renewals,
 		Modules:  map[string]ports.ServerModule{"cpanel": f.cpanel},
 		Panels:   []plugin.ServerPlugin{cpanel.Plugin(), directadmin.Plugin()},
+		Installed: func(_ context.Context, panel string) (bool, error) {
+			return !slices.Contains(f.uninstalled, panel), f.installedErr
+		},
 		Crypt:    f.crypt,
 		Queue:    f.queue,
 		Notify:   f.notify,

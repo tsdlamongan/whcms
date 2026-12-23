@@ -175,6 +175,9 @@ type fixture struct {
 	auditLog  *mocks.MockAuditLogger
 	presence  *mocks.MockPresenceTracker
 	gateways  []plugin.GatewayPlugin
+	panels    []plugin.ServerPlugin
+	servers   int64 // using a panel
+	usageErr  error
 	encryptor *mocks.MockEncryptor
 	jobs      *mocks.MockJobInspector
 	sessions  *fakeSessions
@@ -209,6 +212,10 @@ func newFixture() *fixture {
 	}
 }
 
+func (f *fixture) PanelUsage(context.Context, string) (int64, int64, error) {
+	return f.servers, 0, f.usageErr
+}
+
 func (f *fixture) service() *adminops.Service {
 	return adminops.New(adminops.Deps{
 		Sessions:  f.sessions,
@@ -225,6 +232,8 @@ func (f *fixture) service() *adminops.Service {
 		Clock:     &mocks.MockClock{FixedTime: fixedNow},
 		Presence:  f.presence,
 		Gateways:  f.gateways,
+		Panels:    f.panels,
+		Usage:     f,
 		Config:    &pluginconfig.Store{Settings: f.settings, Encryptor: f.encryptor, Env: func(string) string { return "" }},
 		Jobs:      f.jobs,
 	})
@@ -1151,6 +1160,7 @@ func TestGatewaysAndUpdateGateway(t *testing.T) {
 		{Key: "secret", Label: "Secret", Required: true, Secret: true},
 	}}}
 	f.encryptor.EncryptFn = func(string) (string, error) { return "ciphertext", nil }
+	f.settings.GetBoolFn = func(context.Context, string, bool) (bool, error) { return true, nil }
 	svc := f.service()
 
 	cfg, err := svc.Gateways(context.Background())
@@ -1176,8 +1186,76 @@ func TestGatewaysAndUpdateGateway(t *testing.T) {
 	assert.NotContains(t, string(out), secret)
 }
 
+func TestPlugins(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	installed := map[string]any{}
+	f.settings.GetBoolFn = func(_ context.Context, key string, def bool) (bool, error) {
+		if v, ok := installed[key]; ok {
+			return v.(bool), nil
+		}
+		return def, nil
+	}
+	f.settings.SetFn = func(_ context.Context, key string, v any) error { installed[key] = v; return nil }
+	f.gateways = []plugin.GatewayPlugin{{ID: "acme", Name: "Acme Pay", About: plugin.About{Description: "Pays", Author: "Jo", URL: "https://acme.example"}}}
+	f.panels = []plugin.ServerPlugin{{ID: "acme", Name: "Acme Panel"}}
+	svc := f.service()
+	set := func(kind, id string, on bool) (*adminops.PluginInfo, error) {
+		return svc.SetPluginInstalled(ctx, 1, kind, id, adminops.SetPluginInput{Installed: &on})
+	}
+
+	list, err := svc.Plugins(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []adminops.PluginInfo{
+		{Kind: "gateway", ID: "acme", Name: "Acme Pay", Description: "Pays", Author: "Jo", URL: "https://acme.example"},
+		{Kind: "server", ID: "acme", Name: "Acme Panel"},
+	}, list)
+	cfg, err := svc.Gateways(ctx)
+	require.NoError(t, err)
+	assert.Empty(t, cfg.Gateways, "only installed gateways have settings")
+
+	for _, kind := range []string{"gateway", "server", "gateway"} {
+		p, err := set(kind, "acme", true)
+		require.NoError(t, err)
+		assert.True(t, p.Installed)
+	}
+	assert.Equal(t, map[string]any{"plugin.gateway.acme": true, "plugin.server.acme": true}, installed)
+	assert.Len(t, f.auditLog.Entries, 2, "installing again changes nothing")
+	cfg, err = svc.Gateways(ctx)
+	require.NoError(t, err)
+	assert.Len(t, cfg.Gateways, 1)
+
+	_, err = svc.SetPluginInstalled(ctx, 1, "gateway", "acme", adminops.SetPluginInput{})
+	requireCode(t, err, apperr.CodeValidation)
+	_, err = set("gateway", "nope", true)
+	requireCode(t, err, apperr.CodeNotFound)
+
+	f.servers = 2
+	_, err = set("server", "acme", false)
+	requireCode(t, err, apperr.CodeConflict)
+	assert.Contains(t, err.Error(), "servers: 2")
+	f.usageErr = errors.New("db down")
+	_, err = set("server", "acme", false)
+	requireCode(t, err, apperr.CodeInternal)
+	assert.Equal(t, true, installed["plugin.server.acme"])
+	_, err = set("gateway", "acme", false)
+	require.NoError(t, err, "a gateway can always go: started payments are still checked")
+
+	f.settings.SetFn = func(context.Context, string, any) error { return errors.New("db down") }
+	_, err = set("gateway", "acme", true)
+	requireCode(t, err, apperr.CodeInternal)
+	f.settings.GetBoolFn = func(context.Context, string, bool) (bool, error) { return false, errors.New("db down") }
+	_, err = svc.Plugins(ctx)
+	requireCode(t, err, apperr.CodeInternal)
+	_, err = svc.Gateways(ctx)
+	requireCode(t, err, apperr.CodeInternal)
+	_, err = set("gateway", "acme", true)
+	requireCode(t, err, apperr.CodeInternal)
+}
+
 func TestGatewaysSettingsError(t *testing.T) {
 	f := newFixture()
+	f.settings.GetBoolFn = func(context.Context, string, bool) (bool, error) { return true, nil }
 	f.gateways = []plugin.GatewayPlugin{{ID: "acme", Fields: []plugin.Field{{Key: "merchant"}}}}
 	f.settings.GetStringFn = func(_ context.Context, _, def string) (string, error) { return def, errors.New("db down") }
 	_, err := f.service().Gateways(context.Background())

@@ -91,6 +91,13 @@
 			category: 'system'
 		},
 		{
+			title: 'Plugins',
+			href: '/admin/plugins',
+			icon: 'fas fa-puzzle-piece',
+			desc: 'Install or remove payment gateways and control panels.',
+			category: 'apps'
+		},
+		{
 			title: 'Payment Gateways',
 			href: '/admin/gateways',
 			icon: 'fas fa-credit-card',

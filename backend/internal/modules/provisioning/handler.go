@@ -44,7 +44,7 @@ type ProvisioningService interface {
 	AcceptCancellationRequest(ctx context.Context, actorUserID, requestID int64) error
 	RejectCancellationRequest(ctx context.Context, actorUserID, requestID int64) error
 	// Admin servers
-	ListModules() []ServerModuleInfo
+	ListModules(ctx context.Context) ([]ServerModuleInfo, error)
 	ListServers(ctx context.Context, p ports.ListParams) ([]domain.Server, int64, error)
 	GetServer(ctx context.Context, id int64) (*domain.Server, error)
 	CreateServer(ctx context.Context, actorUserID int64, in ServerInput) (*domain.Server, error)
@@ -428,7 +428,11 @@ func (h *Handler) AdminChangePassword(c fiber.Ctx) error {
 
 // ListModules lists the control panels an admin can choose.
 func (h *Handler) ListModules(c fiber.Ctx) error {
-	return httpx.OK(c, h.svc.ListModules(), nil)
+	modules, err := h.svc.ListModules(c.Context())
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, modules, nil)
 }
 
 // ListServers lists provisioning servers.

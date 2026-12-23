@@ -117,6 +117,7 @@ export const topMenus: HpNavMenu[] = [
 		label: 'Addons',
 		href: '/admin/registrars',
 		links: [
+			{ label: 'Plugins', href: '/admin/plugins' },
 			{ label: 'Domain Registrars', href: '/admin/registrars' },
 			{ label: 'Domain Addons', href: '/admin/domains/addons' },
 			{ label: 'Domain Snipe Plans', href: '/admin/snipes/plans' }
@@ -148,6 +149,7 @@ export function sidebarKind(pathname: string): SidebarKind {
 		p.startsWith('/admin/coupons') ||
 		p.startsWith('/admin/domains') ||
 		p.startsWith('/admin/servers') ||
+		p.startsWith('/admin/plugins') ||
 		p.startsWith('/admin/gateways') ||
 		p.startsWith('/admin/registrars') ||
 		p.startsWith('/admin/settings') ||
@@ -264,6 +266,7 @@ export function sidebarSections(kind: SidebarKind): HpSideSection[] {
 					links: [
 						{ label: 'General Settings', href: '/admin/settings' },
 						{ label: 'Setup Overview', href: '/admin/settings/overview' },
+						{ label: 'Plugins', href: '/admin/plugins' },
 						{ label: 'Email Templates', href: '/admin/email-templates' },
 						{ label: 'Client Groups', href: '/admin/settings' }
 					]
@@ -343,6 +346,7 @@ export function pageTitle(pathname: string): string {
 		['/admin/domains/addons', 'Domain Addons'],
 		['/admin/domains', 'Domains/TLDs'],
 		['/admin/servers', 'Servers'],
+		['/admin/plugins', 'Plugins'],
 		['/admin/gateways', 'Payment Gateways'],
 		['/admin/registrars', 'Domain Registrars'],
 		['/admin/settings/overview', 'System Settings'],

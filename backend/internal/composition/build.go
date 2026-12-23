@@ -169,12 +169,17 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		config := func(ctx context.Context) (plugin.Values, error) {
 			return pluginConfig.Values(ctx, adminops.GatewaySettingsPrefix+p.ID, p.Fields)
 		}
-		gateways[p.ID] = p.New(plugin.Host{
-			Config:      config,
-			CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID,
-			Log:         secretMask{integrationLogger, p.Fields, config},
-			Clock:       clk,
-		})
+		gateways[p.ID] = installedGateway{
+			PaymentGateway: p.New(plugin.Host{
+				Config:      config,
+				CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID,
+				Log:         secretMask{integrationLogger, p.Fields, config},
+				Clock:       clk,
+			}),
+			installed: func(ctx context.Context) (bool, error) {
+				return pluginConfig.Installed(ctx, pluginconfig.KindGateway, p.ID)
+			},
+		}
 		gatewayOrder = append(gatewayOrder, p.ID)
 	}
 	// resolveManualGatewayConfig re-reads the bank-transfer config fresh on
@@ -406,6 +411,9 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Renewals: billingRepo,
 		Modules:  serverModules,
 		Panels:   serverPlugins,
+		Installed: func(ctx context.Context, panel string) (bool, error) {
+			return pluginConfig.Installed(ctx, pluginconfig.KindServer, panel)
+		},
 		Crypt:    encryptor,
 		Queue:    enqueuer,
 		Notify:   notifyFwd,
@@ -518,6 +526,8 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Presence:  presenceSvc,
 		Jobs:      jobInspector,
 		Gateways:  gatewayPlugins,
+		Panels:    serverPlugins,
+		Usage:     adminopsRepo,
 		Config:    pluginConfig,
 	})
 

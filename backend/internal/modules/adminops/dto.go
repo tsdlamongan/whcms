@@ -223,6 +223,23 @@ type GatewaysConfig struct {
 	Manual   ManualGatewayConfig `json:"manual"`
 }
 
+// PluginInfo is one plugin of this build on the admin Plugins page.
+type PluginInfo struct {
+	Kind        string `json:"kind"` // gateway|server
+	ID          string `json:"id"`
+	Name        string `json:"name"`
+	Description string `json:"description"`
+	Author      string `json:"author"`
+	URL         string `json:"url"`
+	Installed   bool   `json:"installed"`
+}
+
+// SetPluginInput installs or uninstalls a plugin. A pointer, so that a body
+// without the field is refused instead of uninstalling.
+type SetPluginInput struct {
+	Installed *bool `json:"installed" validate:"required"`
+}
+
 // BankAccountInput is one bank-transfer destination in an admin request -
 // kept separate from ports.BankAccount (which carries no validate: tags -
 // ports types are foundation-owned) so each row can be validated.

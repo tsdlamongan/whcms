@@ -6,8 +6,34 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
+
+// installedGateway takes new payments only while the plugin is installed. Payments
+// already started are still checked after an uninstall, or their money would be lost.
+type installedGateway struct {
+	plugin.PaymentGateway
+	installed func(ctx context.Context) (bool, error)
+}
+
+func (g installedGateway) GetPaymentMethods(ctx context.Context, amount int64) ([]plugin.PaymentMethod, error) {
+	if ok, err := g.installed(ctx); err != nil || !ok {
+		return nil, err
+	}
+	return g.PaymentGateway.GetPaymentMethods(ctx, amount)
+}
+
+func (g installedGateway) CreateTransaction(ctx context.Context, req plugin.CreateTxRequest) (*plugin.CreateTxResult, error) {
+	ok, err := g.installed(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if !ok {
+		return nil, apperr.Conflict("this payment method is no longer available")
+	}
+	return g.PaymentGateway.CreateTransaction(ctx, req)
+}
 
 // secretMask removes the values of a plugin's Secret fields from everything the
 // plugin logs, whatever name it logs them under.
