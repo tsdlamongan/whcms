@@ -205,13 +205,16 @@ type statusResponse struct {
 // ports.PaymentGateway
 
 // GetPaymentMethods lists the payment channels available for the given amount
-// (whole IDR), including per-channel fees.
+// (whole IDR), including per-channel fees. Without credentials there are none.
 func (c *Client) GetPaymentMethods(ctx context.Context, amount int64) ([]ports.PaymentMethod, error) {
 	if amount <= 0 {
 		return nil, apperr.Validation("amount must be positive",
 			apperr.FieldError{Field: "amount", Message: "must be positive"})
 	}
 	creds := c.resolveCreds(ctx)
+	if creds.MerchantCode == "" || creds.APIKey == "" {
+		return nil, nil
+	}
 	amountStr := strconv.FormatInt(amount, 10)
 	datetime := c.clock.Now().In(wib).Format(datetimeLayout)
 	payload := map[string]any{

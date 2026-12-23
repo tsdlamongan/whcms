@@ -96,6 +96,8 @@ All notable changes to WHCMS are documented here. The format follows
   `make format` formats both sides.
 
 ### Fixed
+- Payments: a gateway that is down no longer hides the other payment methods.
+  Duitku credentials are optional; without them its methods are not offered.
 - Payments: money that arrives for an invoice that is already paid, refunded or
   cancelled is no longer dropped. It is booked as client credit (transaction
   status `credited`, migration `000029`) and the admin is alerted. After the

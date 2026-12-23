@@ -147,6 +147,15 @@ func TestGetPaymentMethodsRejectsNonPositiveAmount(t *testing.T) {
 	}
 }
 
+func TestGetPaymentMethodsWithoutCredentialsIsEmpty(t *testing.T) {
+	cfg := testConfig("http://unused.invalid")
+	cfg.APIKey = ""
+	c := New(cfg, nil, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
+	methods, err := c.GetPaymentMethods(context.Background(), 150000)
+	require.NoError(t, err)
+	assert.Empty(t, methods)
+}
+
 func TestGetPaymentMethodsGatewayResponseCodeError(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, http.StatusOK, map[string]any{

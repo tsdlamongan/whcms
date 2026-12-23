@@ -53,8 +53,8 @@ x-backend-env: &backend-env
   RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set via platform secrets}
   RUSTFS_BUCKET: ${RUSTFS_BUCKET:-whmcs}
   RUSTFS_USE_SSL: ${RUSTFS_USE_SSL:-false}
-  DUITKU_MERCHANT_CODE: ${DUITKU_MERCHANT_CODE:?set via platform secrets}
-  DUITKU_API_KEY: ${DUITKU_API_KEY:?set via platform secrets}
+  DUITKU_MERCHANT_CODE: ${DUITKU_MERCHANT_CODE:-}
+  DUITKU_API_KEY: ${DUITKU_API_KEY:-}
   DUITKU_ENV: ${DUITKU_ENV:-production}
   DUITKU_BASE_URL: ${DUITKU_BASE_URL:-}   # empty → derived from DUITKU_ENV
   RDASH_RESELLER_ID: ${RDASH_RESELLER_ID:-}

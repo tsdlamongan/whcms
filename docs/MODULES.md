@@ -421,8 +421,8 @@ order), `DefaultGateway string` ("duitku"). `PayInvoice` routes by method: `"cre
 `payments.ManualMethodBankTransfer` ("bank_transfer") → the `"manual"` entry, anything else → `DefaultGateway`
 (preserves raw Duitku channel codes like "VA"/"OV" unprefixed — no namespacing convention needed, PRD §8.1's
 channel-code space cannot collide with "bank_transfer"). `GetPaymentMethods` aggregates every registered
-gateway's methods, tagging each with its `Gateway` code; the default gateway erroring propagates, a non-default
-gateway erroring or returning empty is silently omitted. `HandleCallback`/`ReconcileOne` stay hardcoded to a
+gateway's methods, tagging each with its `Gateway` code; a gateway that errors is left out (and the partial list is
+not cached), its error is returned only when no gateway has a method to offer. `HandleCallback`/`ReconcileOne` stay hardcoded to a
 fixed `Gateways["duitku"]` lookup (never dispatch on a transaction's own `Gateway` field) since webhook
 shape/reconciliation are inherently Duitku-specific.
 

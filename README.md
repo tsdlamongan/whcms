@@ -249,8 +249,9 @@ Both platforms import the compose file directly (PRD §14.3):
 3. **Set secrets** in the platform UI (referenced by name, never committed):
    `REGISTRY`, `TAG`, `APP_BASE_URL`, `FRONTEND_URL`, `JWT_SECRET`,
    `APP_ENCRYPTION_KEY`, `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`,
-   `DUITKU_MERCHANT_CODE`, `DUITKU_API_KEY`, `ADMIN_ALERT_EMAIL`,
-   `POSTGRES_PASSWORD`, SMTP + RDash credentials.
+   `ADMIN_ALERT_EMAIL`, `POSTGRES_PASSWORD`, SMTP + RDash credentials.
+   Payment gateway keys are optional here: set them later in the admin under
+   Payment Gateways.
    Using managed Postgres/Redis/S3 instead of the in-stack services? Remove
    those service blocks and set `DATABASE_URL` / `REDIS_ADDR` /
    `RUSTFS_ENDPOINT` accordingly (comments in the compose file).

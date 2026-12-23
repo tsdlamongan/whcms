@@ -178,10 +178,8 @@ func invoicePayable(status domain.InvoiceStatus) bool {
 // GetPaymentMethods returns the payment channels available for the
 // invoice's remaining amount, aggregated across every registered gateway
 // (in Deps.GatewayOrder) and cached 10 minutes per amount. clientID 0 =
-// admin/staff. If the DEFAULT gateway errors, that error propagates (today's
-// exact single-gateway behavior); a non-default gateway erroring or
-// returning an empty list (e.g. manual disabled/unconfigured) is simply
-// omitted from the aggregate - checkout still works with what's left.
+// admin/staff. A failing gateway is left out so checkout still works with the
+// others; its error is returned only when no gateway has a method to offer.
 func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int64) ([]ports.PaymentMethod, error) {
 	inv, err := s.getOwnedInvoice(ctx, clientID, invoiceID)
 	if err != nil {
@@ -208,6 +206,7 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 		}
 	}
 	methods = nil
+	var gatewayErr error
 	for _, code := range s.d.GatewayOrder {
 		gw := s.d.Gateways[code]
 		if gw == nil {
@@ -215,10 +214,8 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 		}
 		ms, err := gw.GetPaymentMethods(ctx, amount)
 		if err != nil {
-			if code == s.d.DefaultGateway {
-				return nil, err
-			}
-			s.log.WarnContext(ctx, "payments: optional gateway methods lookup failed, omitting",
+			gatewayErr = err
+			s.log.WarnContext(ctx, "payments: gateway methods lookup failed, omitting",
 				"gateway", code, "error", err)
 			continue
 		}
@@ -226,6 +223,12 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 			ms[i].Gateway = code
 		}
 		methods = append(methods, ms...)
+	}
+	if gatewayErr != nil {
+		if len(methods) == 0 {
+			return nil, gatewayErr
+		}
+		return methods, nil // a partial list must not be cached
 	}
 	if s.d.Cache != nil {
 		if err := s.d.Cache.SetJSON(ctx, key, methods, methodsCacheTTL); err != nil {

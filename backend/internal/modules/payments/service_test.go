@@ -1127,32 +1127,38 @@ func TestGetPaymentMethodsAggregatesAcrossGateways(t *testing.T) {
 	assert.Equal(t, "manual", methods[1].Gateway)
 }
 
-func TestGetPaymentMethodsNonDefaultGatewayErrorOmitted(t *testing.T) {
+func TestGetPaymentMethodsFailingGatewayOmitted(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
-	manualGW := &mocks.MockPaymentGateway{
+	h.svc.d.Gateways[string(domain.GatewayManual)] = &mocks.MockPaymentGateway{
 		GetPaymentMethodsFn: func(ctx context.Context, amount int64) ([]ports.PaymentMethod, error) {
-			return nil, apperr.External("manual", errors.New("disabled"))
+			return []ports.PaymentMethod{{Code: ManualMethodBankTransfer, Name: "Bank Transfer"}}, nil
 		},
 	}
-	h.svc.d.Gateways[string(domain.GatewayManual)] = manualGW
 	h.svc.d.GatewayOrder = append(h.svc.d.GatewayOrder, string(domain.GatewayManual))
 	h.gateway.GetPaymentMethodsFn = func(ctx context.Context, amount int64) ([]ports.PaymentMethod, error) {
-		return []ports.PaymentMethod{{Code: "VA", Name: "Virtual Account"}}, nil
+		return nil, apperr.External("duitku", errors.New("down"))
+	}
+	h.cache.SetJSONFn = func(ctx context.Context, key string, val any, ttl time.Duration) error {
+		t.Error("a partial list must not be cached")
+		return nil
 	}
 
 	methods, err := h.svc.GetPaymentMethods(context.Background(), 5, 10)
-	require.NoError(t, err, "a non-default gateway erroring must not fail the whole call")
-	require.Len(t, methods, 1, "the erroring non-default gateway is omitted, not propagated")
-	assert.Equal(t, "VA", methods[0].Code)
+	require.NoError(t, err)
+	require.Len(t, methods, 1)
+	assert.Equal(t, ManualMethodBankTransfer, methods[0].Code)
 }
 
-func TestGetPaymentMethodsDefaultGatewayErrorPropagates(t *testing.T) {
+func TestGetPaymentMethodsAllGatewaysUnavailableReturnsError(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
+	h.svc.d.Gateways[string(domain.GatewayManual)] = &mocks.MockPaymentGateway{} // disabled: empty list
+	h.svc.d.GatewayOrder = append(h.svc.d.GatewayOrder, string(domain.GatewayManual))
 	h.gateway.GetPaymentMethodsFn = func(ctx context.Context, amount int64) ([]ports.PaymentMethod, error) {
 		return nil, apperr.External("duitku", errors.New("down"))
 	}
 	_, err := h.svc.GetPaymentMethods(context.Background(), 5, 10)
-	require.Error(t, err, "the default gateway's error must propagate, not be swallowed")
+	require.Error(t, err)
+	assert.Equal(t, apperr.CodeExternal, apperr.From(err).Code)
 }
 
 // TestGetPaymentMethodsZeroRemainingSkipsGateways covers a fully-discounted
