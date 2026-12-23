@@ -520,6 +520,7 @@ func TestCallbackDeliveredThreeTimesExactlyOneProcessPaid(t *testing.T) {
 	}
 
 	assert.Equal(t, 1, h.processPaid, "exactly one ProcessPaid despite 3 deliveries")
+	assert.Equal(t, 1, h.checkCalls, "a settled transaction is not checked again")
 	assert.Equal(t, domain.InvoicePaid, h.invoice.Status)
 	assert.Len(t, h.txs, 1, "single success transaction")
 	assert.Equal(t, domain.TxSuccess, h.txs[0].Status)

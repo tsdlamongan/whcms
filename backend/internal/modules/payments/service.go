@@ -640,6 +640,10 @@ func (s *Service) HandleCallback(ctx context.Context, gateway string, r *http.Re
 	if t == nil || t.Gateway != domain.Gateway(gateway) {
 		return nil, apperr.NotFound("transaction")
 	}
+	switch t.Status {
+	case domain.TxSuccess, domain.TxCredited, domain.TxRefunded:
+		return ev.Reply, nil // settling replaced the gateway data a status check needs
+	}
 	method := ev.Method
 	if method == "" {
 		method = t.MethodCode

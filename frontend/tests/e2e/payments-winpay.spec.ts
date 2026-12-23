@@ -155,7 +155,8 @@ test.describe('WinPay gateway plugin', () => {
 		expect(await creditBalance()).toBe(before + amount);
 
 		// WinPay repeats a notification until it is accepted: the second one is a no-op.
-		await api.post(`${MOCK_BASE}/mock/winpay/pay/${orderId}`);
+		const repeat = await api.post(`${MOCK_BASE}/mock/winpay/pay/${orderId}`);
+		expect((await repeat.json()).callback_status).toBe(200);
 		expect(await creditBalance()).toBe(before + amount);
 	});
 
