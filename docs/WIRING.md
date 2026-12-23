@@ -104,7 +104,7 @@ type App struct {
 func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.Client, s3 *storage.Client, log *slog.Logger) (*App, error) {
     // 1. repos (any order)
     // 2. 8 forwarders (zero value)
-    // 3. gateway plugins (backend/plugins) + adapters (cpanel, directadmin, rdash)
+    // 3. gateway plugins (backend/plugins) + adapters (rdash)
     // 4. services (any order, using forwarders for the 8 cross-service deps)
     // 5. bind forwarders to the real services
     // 6. return *App
@@ -158,7 +158,7 @@ here — by the time `worker.Deps` is assembled, every field is a real concrete 
 `templateRepo := notifications.NewTemplateRepo(db)`. `notifications.New(notifications.Deps{Templates: templateRepo, Logs: repository.NewEmailLogRepo(db), Users: authUsersRepo, Clients: clientsRepo, Settings: settingsRepo, Storage: s3, Mailer: mailerImpl, Enqueuer: enqueuer, Audit, Clock, FrontendURL: cfg.FrontendURL, AdminAlertEmail: cfg.AdminAlertEmail})`. This `*notifications.Service` IS the notification-sender forwarder target — bind after construction (do this EARLY since so many other services' construction just stores the forwarder value, order doesn't matter, but the BIND must happen before `main()` returns / before the server starts accepting traffic). Handler: `notifications.NewHandler(svc, mw).RegisterRoutes(api)`. `mailerImpl, err := mailer.New(cfg, log)`.
 
 ### adminops
-`adminopsRepo := adminops.NewRepo(db)`. `adminops.New(adminops.Deps{Dashboard: adminopsRepo, Logs: adminopsRepo, Staff: adminopsRepo, Users: authUsersRepo, Audit: repository.NewAuditRepo(db), EmailLogs: repository.NewEmailLogRepo(db), Settings: settingsRepo, Cache: cache.New(rdb), Hasher: crypto.NewPasswordHasher(), AuditLog: auditLogger, Clock: clk, Gateways: gatewayPlugins, Config: pluginConfig})`. Handler: `adminops.NewHandler(svc, mw).RegisterRoutes(api)`.
+`adminopsRepo := adminops.NewRepo(db)`. `adminops.New(adminops.Deps{Dashboard: adminopsRepo, Logs: adminopsRepo, Staff: adminopsRepo, Users: authUsersRepo, Audit: repository.NewAuditRepo(db), EmailLogs: repository.NewEmailLogRepo(db), Settings: settingsRepo, Cache: cache.New(rdb), Hasher: crypto.NewPasswordHasher(), AuditLog: auditLogger, Clock: clk, Gateways: gatewayPlugins, Panels: serverPlugins, Usage: adminopsRepo, Config: pluginConfig})`. Handler: `adminops.NewHandler(svc, mw).RegisterRoutes(api)`.
 
 ### adapters (construct before services that need them)
 ```go
@@ -167,10 +167,13 @@ integrationLogger := repository.NewIntegrationLogger(repository.NewIntegrationLo
 // pluginConfig reads and saves plugin settings (env fallback per field).
 pluginConfig := &pluginconfig.Store{Settings: settingsRepo, Encryptor: encryptor, Env: cfg.Env}
 for _, p := range plugins.Gateways() {
-    gateways[p.ID] = p.New(plugin.Host{Config: /* pluginConfig.Values for p */, CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID, Log: integrationLogger, Clock: clk})
+    // secretMask hides the plugin's Secret values in the log; installedGateway
+    // refuses new payments while the plugin is not installed (composition/plugins.go).
+    gateways[p.ID] = installedGateway{PaymentGateway: p.New(plugin.Host{Config: config, CallbackURL: cfg.AppBaseURL + "/api/v1/webhooks/" + p.ID, Log: secretMask{integrationLogger, p.Fields, config}, Clock: clk}), installed: /* pluginConfig.Installed for p */}
 }
-cpanelAdapter := cpanel.New(cpanel.Config{}, httpClient, integrationLogger, clk)
-directadminAdapter := directadmin.New(directadmin.Config{}, httpClient, integrationLogger, clk)
+for _, p := range plugins.Servers() {
+    serverModules[p.ID] = p.New(plugin.Host{Log: integrationLogger, Clock: clk, SkipTLSVerify: /* cfg */})
+}
 rdashAdapter := rdash.New(rdash.Config{BaseURL: cfg.RDashBaseURL, ResellerID: cfg.RDashResellerID, APIKey: cfg.RDashAPIKey}, nil, integrationLogger, clk)
 ```
 

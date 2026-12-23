@@ -75,15 +75,16 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
   /internal/modules/<mod> vertical slice: dto.go, handler.go, service.go, repo.go (+ _test.go)
   /internal/repository    cross-cutting repos (audit, emaillog, integrationlog, settings)
   /internal/service       cross-cutting services shared across modules (authtoken, settings)
-  /internal/integration/{duitku,cpanel,directadmin,rdash}   external adapters
+  /internal/integration/{rdash,manual,turnstile,eventhook}   external adapters that are not plugins
   /internal/transport/http middleware + shared handlers (routes are mounted in cmd/api/main.go)
   /internal/platform      config, db, redis, logger, storage(s3), crypto, mailer, queue, lock, token
   /internal/jobs          asynq task constants + payload structs
   /internal/worker        asynq worker runtime: worker.go, handlers.go, schedules.go (cron/periodic)
   /internal/composition   build.go — the composition root wiring everything
   /pkg/{apperr,httpx}     error codes + response envelope/pagination
-  /pkg/plugin             public plugin contract (aliased in internal/ports)
-  /plugins                plugins.go lists the plugins compiled in
+  /pkg/redact             masks credentials in integration log payloads
+  /pkg/plugin             public plugin contract (aliased in internal/ports); plugintest = checks every plugin must pass
+  /plugins                duitku, winpay, cpanel, directadmin; plugins.go lists the ones compiled in
   /migrations             golang-migrate SQL (forward-only; never rewrite applied files)
 /frontend                 SvelteKit 3 + Svelte 5 runes + TS + Tailwind v4 (adapter-node, BFF)
 /mockserver               "whcms-mock": mock Duitku/WHM/DA/RDash + mail capture (:9090)

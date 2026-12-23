@@ -123,13 +123,14 @@ Domains, Invoices, Tickets (embedded filtered DataTables), Notes (admin notes te
 button (streams /admin/clients/export.csv via proxy). Orders: DataTable + detail (items, linked invoice, client;
 actions accept/cancel/fraud w/ ConfirmDialog).
 
-### FE-ADMIN-BILLING — `/admin/invoices/**`, `/admin/transactions`, `/admin/reports/**`, `/admin/gateways`
+### FE-ADMIN-BILLING — `/admin/invoices/**`, `/admin/transactions`, `/admin/reports/**`, `/admin/gateways`, `/admin/plugins`
 Invoices: DataTable (filters status/date/client), detail (invoice view + items editor for draft?, add manual
 payment modal {amount, method}, refund modal, cancel, edit due date/notes, download PDF), create manual invoice
 (client select — searchable via /admin/clients?search=, items rows, due date). Transactions: DataTable w/ filters.
 Reports: revenue (date range, group day|month, SVG/CSS bar chart + totals table + gateway split, CSV export link),
-orders report, services report (by product/status). Gateways: one form per gateway plugin, built from its
-`fields` (`GatewayForm.svelte`), plus the manual bank-transfer form.
+orders report, services report (by product/status). Gateways: one form per installed gateway plugin, built from its
+`fields` (`GatewayForm.svelte`), plus the manual bank-transfer form. Plugins: every plugin in the build with Install, or
+Set up and Uninstall (ConfirmDialog; the API's refusal is shown as is).
 
 ### FE-ADMIN-OPS — `/admin/services/**`, `/admin/domains/**`, `/admin/servers/**`, `/admin/registrars`
 Services: DataTable (filters status/product/server), detail: overview + lifecycle action buttons (Create/Suspend

@@ -26,6 +26,17 @@ All notable changes to WHCMS are documented here. The format follows
 - **Breaking (API):** `GET /admin/gateways` returns a list of gateways with
   their fields, and `PUT /admin/gateways` became `PUT /admin/gateways/:id`.
   Saved Duitku settings and the webhook URL stay the same.
+- **Setup → Plugins** in the admin installs and uninstalls the plugins that come
+  with the build, without a restart. Existing sites keep Duitku, WinPay, cPanel and
+  DirectAdmin installed. A new site starts without plugins, and a plugin you added
+  to `plugins.go` yourself has to be installed once after this update.
+- The integration log replaces the value of every `Secret` field with
+  `[REDACTED]`, whatever name the plugin logs it under.
+- `backend/pkg/plugin/plugintest` checks what every plugin has to get right, such as
+  refusing forged webhooks. `docs/PLUGINS.md` explains how a plugin gets into the
+  official image.
+- Duitku, cPanel and DirectAdmin moved to `backend/plugins`. The invoice page folds
+  the channel list of every gateway after the first five, not only Duitku's.
 - New gateway plugin: WinPay (SNAP API) with QRIS and virtual accounts. Set it
   up on **Setup → Payment Gateways** and register
   `{APP_BASE_URL}/api/v1/webhooks/winpay` as the callback URL at WinPay.

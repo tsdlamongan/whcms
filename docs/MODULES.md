@@ -379,7 +379,9 @@ CSV variants. Staff mgmt: list/create/update staff users (role staff + permissio
 deactivate. Logs: audit list (filter actor/entity/date), email log list (reuse), integration logs list (filter
 provider/success). Housekeep: delete integration_logs & email_log older than 90d, audit older than 365d (counts).
 Gateways config endpoint: GET /admin/gateways, PUT /admin/gateways/:id, PUT /admin/gateways/manual; the fields come
-from each plugin, values go through `internal/service/pluginconfig` (secrets encrypted, only presence is returned).
+from each installed plugin, values go through `internal/service/pluginconfig` (secrets encrypted, only presence is returned).
+Plugins endpoint (role admin): GET /admin/plugins, PUT /admin/plugins/:kind/:id {installed} (kind `gateway`|`server`).
+Uninstalling a panel that a server or a non-deleted product uses is a CONFLICT.
 
 ### M-WORKER `internal/worker` (package worker)
 RegisterHandlers(mux *asynq.ServeMux, d Deps) binding every jobs.* task type → Deps method (Deps = struct of
@@ -390,7 +392,7 @@ auto_terminate "30 3 * * *", payment_reconcile "*/10 * * * *", domain_sync "0 4 
 Each cron handler wraps in Locker.WithLock("cron:<name>", 10m). Unit tests with fake Deps verifying dispatch +
 lock usage (fake Locker).
 
-### Adapters `internal/integration/<name>` (packages duitku, manual, cpanel, directadmin, rdash)
+### Adapters `plugins/<name>` (duitku, winpay, cpanel, directadmin) and `internal/integration/<name>` (manual, rdash)
 Implement ports interfaces exactly; constructor takes config struct + *http.Client + ports.IntegrationLogger +
 ports.Clock. Timeouts 30s, retry 2x on 5xx/network (idempotent GETs only — POSTs no auto-retry except explicitly
 safe), circuit-breaker-lite (consecutive-failure counter → EXTERNAL error fast-fail 60s; cpanel/directadmin count per server,

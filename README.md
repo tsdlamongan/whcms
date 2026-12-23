@@ -23,7 +23,7 @@ tickets, and familiar admin + client areas.
 - **Catalog** — product groups, per-cycle pricing with setup fees, configurable options with price deltas, panel resource specs, coupons, product duplication.
 - **Orders** — storefront cart for hosting + domains, coupon validation, fraud limits, `on_payment` / `on_order` / `manual` activation.
 - **Billing** — invoices with PDF and proforma mode, taxes, late fees, due reminders, prorated upgrades/downgrades, renewals, credit payments; IDR-only `int64` money.
-- **Payments** — gateways are plugins ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments), WinPay (QRIS and virtual accounts) and manual bank transfer with admin confirmation.
+- **Payments** — gateways are plugins, installed with one click in the admin ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments), WinPay (QRIS and virtual accounts) and manual bank transfer with admin confirmation.
 - **Provisioning** — control panels are plugins; cPanel/WHM and DirectAdmin ship with it: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
 - **Domains** — search, register, transfer, and renew through the RDash registrar module; nameservers, EPP codes, registrant contacts, premium TLD pricing tiers.
 - **Support** — departments, tickets with S3-stored attachments, internal notes, email notifications, per-client email delivery history.
@@ -256,8 +256,8 @@ Both platforms import the compose file directly (PRD §14.3):
    `REGISTRY`, `TAG`, `APP_BASE_URL`, `FRONTEND_URL`, `JWT_SECRET`,
    `APP_ENCRYPTION_KEY`, `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`,
    `ADMIN_ALERT_EMAIL`, `POSTGRES_PASSWORD`, SMTP + RDash credentials.
-   Payment gateway keys are optional here: set them later in the admin under
-   Payment Gateways.
+   Payment gateway keys are optional here: install the gateway in the admin under
+   **Setup → Plugins** and set its keys under Payment Gateways.
    Using managed Postgres/Redis/S3 instead of the in-stack services? Remove
    those service blocks and set `DATABASE_URL` / `REDIS_ADDR` /
    `RUSTFS_ENDPOINT` accordingly (comments in the compose file).
