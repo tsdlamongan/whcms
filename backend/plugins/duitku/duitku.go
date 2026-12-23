@@ -32,6 +32,7 @@ import (
 	"fmt"
 	"io"
 	"net/http"
+	"slices"
 	"strconv"
 	"strings"
 	"time"
@@ -246,7 +247,18 @@ func (c *Client) GetPaymentMethods(ctx context.Context, amount int64) ([]plugin.
 			Fee:   m.TotalFee.Value,
 		})
 	}
+	slices.SortStableFunc(methods, func(a, b plugin.PaymentMethod) int { return rank(a.Code) - rank(b.Code) })
 	return methods, nil
+}
+
+// mostUsed are the channels to offer first; Duitku lists 20 or more.
+var mostUsed = []string{"BC", "M2", "BR", "I1", "SP", "LQ", "NQ"}
+
+func rank(code string) int {
+	if i := slices.Index(mostUsed, code); i >= 0 {
+		return i
+	}
+	return len(mostUsed)
 }
 
 // minNonQRISAmount is Duitku's per-transaction floor for every non-QRIS

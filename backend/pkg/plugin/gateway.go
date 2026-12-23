@@ -92,7 +92,8 @@ type WebhookEvent struct {
 
 // PaymentGateway is what a payment gateway plugin implements.
 type PaymentGateway interface {
-	// GetPaymentMethods lists the channels that accept amount (whole rupiah).
+	// GetPaymentMethods lists the channels that accept amount (whole rupiah), the
+	// most used first: the invoice page shows five and folds the rest.
 	// Return none, without an error, while the plugin is not configured.
 	GetPaymentMethods(ctx context.Context, amount int64) ([]PaymentMethod, error)
 	CreateTransaction(ctx context.Context, req CreateTxRequest) (*CreateTxResult, error)

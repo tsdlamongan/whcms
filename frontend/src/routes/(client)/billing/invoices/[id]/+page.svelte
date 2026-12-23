@@ -72,23 +72,14 @@
 	);
 	const hasMethods = $derived((data.methods?.length ?? 0) > 0 || creditSufficient);
 
-	// Duitku returns 20+ channels (every enabled VA bank, e-wallet, retail
-	// outlet, paylater...) as one flat list, which reads as a very long
-	// scrolling wall of buttons. Surface only the most commonly used ones by
-	// default (major VA banks + QRIS) and tuck the rest behind a toggle.
-	// Other gateways (e.g. manual bank transfer) are never collapsed -
-	// this only thins out Duitku's own long channel catalog.
-	const POPULAR_DUITKU_CODES = ['BC', 'M2', 'BR', 'I1', 'SP', 'LQ', 'NQ'];
-	const shortMethods = $derived((data.methods ?? []).filter((m) => m.gateway !== 'duitku'));
-	const duitkuMethods = $derived((data.methods ?? []).filter((m) => m.gateway === 'duitku'));
-	const popularMethods = $derived(
-		[...duitkuMethods]
-			.filter((m) => POPULAR_DUITKU_CODES.includes(m.code))
-			.sort((a, b) => POPULAR_DUITKU_CODES.indexOf(a.code) - POPULAR_DUITKU_CODES.indexOf(b.code))
-	);
-	const otherMethods = $derived(
-		duitkuMethods.filter((m) => !POPULAR_DUITKU_CODES.includes(m.code))
-	);
+	// A gateway can offer 20 or more channels. Each one lists its most used first,
+	// so show the first few of every gateway and fold the rest behind a toggle.
+	const SHOWN_PER_GATEWAY = 5;
+	const methods = $derived(data.methods ?? []);
+	const isShown = (method: (typeof methods)[number]) =>
+		methods.filter((m) => m.gateway === method.gateway).indexOf(method) < SHOWN_PER_GATEWAY;
+	const shownMethods = $derived(methods.filter(isShown));
+	const foldedMethods = $derived(methods.filter((m) => !isShown(m)));
 
 	// Two gateways can use the same method code, so a choice is both parts.
 	let selectedMethod = $state('');
@@ -661,13 +652,10 @@
 											</span>
 										</button>
 									{/if}
-									{#each shortMethods as method (`${method.gateway}/${method.code}`)}
+									{#each shownMethods as method (`${method.gateway}/${method.code}`)}
 										{@render methodButton(method)}
 									{/each}
-									{#each popularMethods as method (`${method.gateway}/${method.code}`)}
-										{@render methodButton(method)}
-									{/each}
-									{#if otherMethods.length > 0}
+									{#if foldedMethods.length > 0}
 										<button
 											type="button"
 											class="rounded-md border border-dashed border-gray-300 p-3 text-center text-sm font-medium text-primary hover:bg-gray-50"
@@ -678,12 +666,12 @@
 											{showMoreMethods
 												? t('clientBilling.detail.showFewerMethods')
 												: t('clientBilling.detail.showMoreMethods', {
-														count: otherMethods.length
+														count: foldedMethods.length
 													})}
 										</button>
 									{/if}
 									{#if showMoreMethods}
-										{#each otherMethods as method (`${method.gateway}/${method.code}`)}
+										{#each foldedMethods as method (`${method.gateway}/${method.code}`)}
 											{@render methodButton(method)}
 										{/each}
 									{/if}

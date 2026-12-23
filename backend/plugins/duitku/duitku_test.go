@@ -92,9 +92,9 @@ func TestGetPaymentMethodsSuccess(t *testing.T) {
 	assert.Equal(t, vecSigGetMethod, gotReq["signature"])
 
 	require.Len(t, methods, 3)
-	assert.Equal(t, plugin.PaymentMethod{Code: "VC", Name: "Credit Card (Visa / Master)", Image: "https://images.duitku.com/hotlink-ok/VC.PNG", Fee: 5000}, methods[0])
-	assert.Equal(t, int64(4000), methods[1].Fee)
-	assert.Equal(t, int64(0), methods[2].Fee)
+	assert.Equal(t, plugin.PaymentMethod{Code: "BC", Name: "BCA Virtual Account", Image: "https://images.duitku.com/hotlink-ok/BC.PNG", Fee: 4000}, methods[0], "most used first")
+	assert.Equal(t, "VC", methods[1].Code, "the rest keeps Duitku's order")
+	assert.Equal(t, "OV", methods[2].Code)
 
 	// Integration log: one call, success, signature redacted.
 	require.Len(t, ilog.Calls, 1)

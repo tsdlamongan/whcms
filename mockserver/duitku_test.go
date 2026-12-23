@@ -54,10 +54,10 @@ func TestDuitkuGetPaymentMethods(t *testing.T) {
 		if !ok {
 			t.Fatalf("paymentFee missing or wrong type: %v", m["paymentFee"])
 		}
-		if len(fees) != 8 {
-			t.Fatalf("len(paymentFee) = %d, want 8", len(fees))
+		if len(fees) != 10 {
+			t.Fatalf("len(paymentFee) = %d, want 10", len(fees))
 		}
-		wantCodes := map[string]bool{"VC": false, "BC": false, "M2": false, "OV": false, "SA": false, "SP": false, "FT": false, "DN": false}
+		wantCodes := map[string]bool{"VC": false, "BC": false, "M2": false, "BR": false, "I1": false, "OV": false, "SA": false, "SP": false, "FT": false, "DN": false}
 		for _, f := range fees {
 			method := f.(map[string]any)
 			code, _ := method["paymentMethod"].(string)
