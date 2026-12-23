@@ -543,6 +543,8 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		AuditLog: auditLogger,
 		Settings: settingsSvc,
 		Clock:    clk,
+
+		SetupCode: cfg.InstallCode,
 	})
 
 	// Portal feature modules (announcements, knowledgebase, network

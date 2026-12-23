@@ -227,6 +227,7 @@ TURNSTILE_SECRET_KEY= TURNSTILE_VERIFY_URL=   # optional CAPTCHA (Cloudflare Tur
 MAIL_DRIVER=log SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASS= MAIL_HTTP_URL=   # http driver posts JSON to MAIL_HTTP_URL (mockserver); MAIL_DRIVER=smtp REQUIRES SMTP_HOST (boot fails otherwise)
 SMTP_ENCRYPTION=auto SMTP_AUTH=auto SMTP_TIMEOUT_SECONDS=20 SMTP_INSECURE_SKIP_VERIFY=false   # ENCRYPTION auto|tls|starttls|none — auto derives from the port (465→implicit TLS/SMTPS, else STARTTLS); STARTTLS is mandatory, never opportunistic, so a relay that does not offer it fails the send instead of leaking credentials. AUTH auto|plain|login|cram-md5|none — auto negotiates whatever the relay advertises (LOGIN-only servers work out of the box). SKIP_VERIFY only for self-signed relays. Verify a live relay from Admin > Settings > Mail > Send Test Email (POST /admin/email/test)
 WORKER_CONCURRENCY=10 ADMIN_ALERT_EMAIL=admin@example.com ADMIN_ALERT_WEBHOOK_URL=   # optional; JSON POST alongside every admin alert email
+INSTALL_CODE=   # optional setup code for the /install wizard (§15); empty → generated at startup and printed in the API log
 ENV_FILE=   # optional path to a KEY=VALUE file the installation wizard writes to (§15); defaults to ./.env — `make up` sets it to the repo-root .env
 ```
 Config loaded once into `platform/config.Config` struct (env only, `caarlos0/env` or hand-rolled), passed by value/DI. **No global state.**
@@ -278,6 +279,10 @@ Two phases, because `composition.Build` (and therefore any DB-backed module/serv
   boot picks up the completed config fresh. Production Coolify/Dokploy deploys are still expected to provide env
   vars via the platform's own secret manager per `PRD.md`'s `REQ-DEPLOY-003` — this bootstrap phase is the fallback
   for a bare VM/local machine with nothing configured yet, not the primary production path.
+- **Setup code**: every `/install/bootstrap/*` route and `POST /install/admin` need the header `X-Install-Code`, else
+  `FORBIDDEN`. `cmd/api` generates the code at startup (`installer.EnsureSetupCode`), logs it as `setup_code` while no
+  admin exists, and keeps it in its environment so the bootstrap restart does not change it. Set `INSTALL_CODE` to
+  choose it yourself; required when more than one API replica runs during the install.
 - **App-level phase** (`internal/modules/install`, a normal module wired like the other 15): reached once config/DB
   are up. `GET /api/v1/install/status` reports `installed` (defined as "does any `role='admin'` user exist" via
   `ports.UserRepo.ExistsAnyAdmin`); `POST /api/v1/install/admin` creates the first admin (mirrors

@@ -80,6 +80,7 @@ x-backend-env: &backend-env
   ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:-}
   ADMIN_ALERT_WEBHOOK_URL: ${ADMIN_ALERT_WEBHOOK_URL:-}
   ENV_FILE: /data/app.env
+  INSTALL_CODE: ${INSTALL_CODE:-}
 
 services:
   postgres:

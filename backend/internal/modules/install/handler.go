@@ -14,7 +14,7 @@ import (
 // *Service; mocked in handler tests).
 type ServiceAPI interface {
 	Status(ctx context.Context) (*StatusResponse, error)
-	CreateAdmin(ctx context.Context, in CreateAdminRequest) (*domain.User, error)
+	CreateAdmin(ctx context.Context, setupCode string, in CreateAdminRequest) (*domain.User, error)
 	SaveSettings(ctx context.Context, actorUserID int64, in SiteSettingsRequest) error
 }
 
@@ -29,8 +29,9 @@ type Middlewares interface {
 }
 
 // Handler exposes the install HTTP endpoints. Status and first-admin creation
-// are public (there is nobody to authenticate yet); CreateAdmin re-checks
-// ExistsAnyAdmin on every call. Everything after that needs the new admin.
+// have no login (there is nobody to authenticate yet); CreateAdmin needs the
+// setup code and re-checks ExistsAnyAdmin on every call. Everything after that
+// needs the new admin.
 type Handler struct {
 	svc ServiceAPI
 	mw  Middlewares
@@ -45,7 +46,7 @@ func NewHandler(svc ServiceAPI, mw Middlewares) *Handler {
 // group):
 //
 //	GET  /install/status     public
-//	POST /install/admin      public (rejects with CONFLICT once installed)
+//	POST /install/admin      X-Install-Code (rejects with CONFLICT once installed)
 //	POST /install/settings   admin
 func (h *Handler) RegisterRoutes(r fiber.Router) {
 	grp := r.Group("/install")
@@ -67,7 +68,7 @@ func (h *Handler) createAdmin(c fiber.Ctx) error {
 	if err := c.Bind().Body(&in); err != nil {
 		return apperr.Validation("invalid request body")
 	}
-	user, err := h.svc.CreateAdmin(c.Context(), in)
+	user, err := h.svc.CreateAdmin(c.Context(), c.Get("X-Install-Code"), in)
 	if err != nil {
 		return err
 	}

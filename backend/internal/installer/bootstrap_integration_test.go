@@ -26,7 +26,7 @@ func testDatabaseURL() string {
 }
 
 func TestIntegrationTestDBSucceeds(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-db",
 		`{"database_url":"`+testDatabaseURL()+`"}`)
 	require.Equal(t, fiber.StatusOK, status, "response: %s", env.Data)
@@ -34,7 +34,7 @@ func TestIntegrationTestDBSucceeds(t *testing.T) {
 }
 
 func TestIntegrationTestRedisSucceeds(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-redis",
 		`{"redis_addr":"localhost:6379"}`)
 	require.Equal(t, fiber.StatusOK, status, "response: %s", env.Data)
@@ -42,7 +42,7 @@ func TestIntegrationTestRedisSucceeds(t *testing.T) {
 }
 
 func TestIntegrationTestS3Succeeds(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	body, err := json.Marshal(testS3Request{
 		RustFSEndpoint:  "http://localhost:9000",
 		RustFSAccessKey: "rustfsadmin",
@@ -57,7 +57,7 @@ func TestIntegrationTestS3Succeeds(t *testing.T) {
 }
 
 func TestIntegrationTestMailHTTPSucceeds(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	body, err := json.Marshal(testMailRequest{
 		MailDriver:    "http",
 		MailHTTPURL:   "http://localhost:9090/mail/send",

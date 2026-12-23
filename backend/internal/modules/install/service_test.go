@@ -31,6 +31,8 @@ func (f *fakeSettings) Update(ctx context.Context, actorUserID int64, updates ma
 	return nil
 }
 
+const testSetupCode = "SETUP-CODE"
+
 func newService(users *mocks.MockUserRepo, settingsFake *fakeSettings) *install.Service {
 	return install.New(install.Deps{
 		Users:    users,
@@ -38,6 +40,8 @@ func newService(users *mocks.MockUserRepo, settingsFake *fakeSettings) *install.
 		AuditLog: &mocks.MockAuditLogger{},
 		Settings: settingsFake,
 		Clock:    clock.Fixed{T: time.Date(2026, 1, 1, 0, 0, 0, 0, time.UTC)},
+
+		SetupCode: testSetupCode,
 	})
 }
 
@@ -69,7 +73,7 @@ func TestCreateAdminRejectsInvalidInput(t *testing.T) {
 		ExistsAnyAdminFn: func(ctx context.Context) (bool, error) { return false, nil },
 	}
 	svc := newService(users, &fakeSettings{})
-	_, err := svc.CreateAdmin(context.Background(), install.CreateAdminRequest{Email: "not-an-email", Password: "short"})
+	_, err := svc.CreateAdmin(context.Background(), testSetupCode, install.CreateAdminRequest{Email: "not-an-email", Password: "short"})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeValidation, apperr.From(err).Code)
 }
@@ -81,12 +85,36 @@ func TestCreateAdminRejectsWhenAlreadyInstalled(t *testing.T) {
 		CreateFn:         func(ctx context.Context, u *domain.User) error { createCalled = true; return nil },
 	}
 	svc := newService(users, &fakeSettings{})
-	_, err := svc.CreateAdmin(context.Background(), install.CreateAdminRequest{
+	_, err := svc.CreateAdmin(context.Background(), testSetupCode, install.CreateAdminRequest{
 		Email: "admin@example.test", Password: "correcthorsebattery",
 	})
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
 	assert.False(t, createCalled, "must never create a second admin once one exists")
+}
+
+func TestCreateAdminRequiresSetupCode(t *testing.T) {
+	users := &mocks.MockUserRepo{
+		ExistsAnyAdminFn: func(ctx context.Context) (bool, error) { return false, nil },
+		CreateFn: func(ctx context.Context, u *domain.User) error {
+			t.Error("must not create an admin without the setup code")
+			return nil
+		},
+	}
+	in := install.CreateAdminRequest{Email: "admin@example.test", Password: "correcthorsebattery"}
+	noCode := install.New(install.Deps{Users: users, Hasher: &mocks.MockPasswordHasher{}})
+	for _, tc := range []struct {
+		svc  *install.Service
+		code string
+	}{
+		{newService(users, &fakeSettings{}), ""},
+		{newService(users, &fakeSettings{}), "guess"},
+		{noCode, ""}, // no code configured: refuse, never match the empty string
+	} {
+		_, err := tc.svc.CreateAdmin(context.Background(), tc.code, in)
+		require.Error(t, err)
+		assert.Equal(t, apperr.CodeForbidden, apperr.From(err).Code)
+	}
 }
 
 func TestCreateAdminSucceeds(t *testing.T) {
@@ -100,7 +128,7 @@ func TestCreateAdminSucceeds(t *testing.T) {
 		},
 	}
 	svc := newService(users, &fakeSettings{})
-	user, err := svc.CreateAdmin(context.Background(), install.CreateAdminRequest{
+	user, err := svc.CreateAdmin(context.Background(), testSetupCode, install.CreateAdminRequest{
 		Email: "  Admin@Example.TEST  ", Password: "correcthorsebattery",
 	})
 	require.NoError(t, err)
@@ -122,7 +150,7 @@ func TestCreateAdminPropagatesCreateError(t *testing.T) {
 		},
 	}
 	svc := newService(users, &fakeSettings{})
-	_, err := svc.CreateAdmin(context.Background(), install.CreateAdminRequest{
+	_, err := svc.CreateAdmin(context.Background(), testSetupCode, install.CreateAdminRequest{
 		Email: "admin@example.test", Password: "correcthorsebattery",
 	})
 	require.Error(t, err)

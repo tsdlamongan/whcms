@@ -43,6 +43,7 @@ const DATABASE_URL = `postgres://root:postgres@localhost:5432/${dbName}?sslmode=
 
 const adminEmail = `install-admin-${Date.now()}@example.test`;
 const adminPassword = 'InstallWizard!2026';
+const setupCode = 'E2E-SETUP-CODE';
 
 const run = promisify(execFile);
 
@@ -160,6 +161,7 @@ test.beforeAll(async () => {
 			JWT_SECRET: 'wXRw37nkVMhtvXKYd0msDNfPxAUJTEWb4a/4NtUssF8=',
 			APP_ENCRYPTION_KEY: '2lhQfX4SZlR+sa1rt6gStNc8wIg1nDu27sngf0KcgW8=',
 			DATABASE_URL,
+			INSTALL_CODE: setupCode,
 			// Shares the local Redis/RustFS with the make-up stack (harmless - the
 			// throwaway DB is what makes this a distinct, uninstalled instance).
 			REDIS_ADDR: 'localhost:6379',
@@ -234,13 +236,28 @@ test('installation wizard: first admin and site settings, then both stay locked'
 		expect(env.data?.installed).toBe(false);
 	});
 
+	await test.step('a visitor without the setup code cannot claim the first admin', async () => {
+		const { status, env } = await api('POST', '/api/v1/install/admin', {
+			email: 'intruder@example.test',
+			password: 'IntruderPass!2026'
+		});
+		expect(status).toBe(403);
+		expect(env.error?.code).toBe('FORBIDDEN');
+	});
+
 	await test.step('the wizard creates the first admin and saves the site settings', async () => {
 		await page.goto(`${UI_BASE}/install`);
 		// A cold dev server can take longer to hydrate than the fixture waits, and a
 		// native (un-hydrated) post would skip the settings step.
 		await page.waitForSelector('html[data-hydrated]', { state: 'attached', timeout: 60_000 });
 		const adminStep = page.getByTestId('install-admin-step');
+		await adminStep.locator('input[name="setup_code"]').fill('WRONG-CODE');
 		await adminStep.locator('input[name="email"]').fill(adminEmail);
+		await adminStep.locator('input[name="password"]').fill(adminPassword);
+		await page.getByTestId('create-admin-btn').click();
+		await expect(adminStep.getByRole('alert')).toContainText(/kode pemasangan salah/i);
+
+		await adminStep.locator('input[name="setup_code"]').fill(setupCode);
 		await adminStep.locator('input[name="password"]').fill(adminPassword);
 		await page.getByTestId('create-admin-btn').click();
 

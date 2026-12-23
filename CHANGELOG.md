@@ -96,6 +96,9 @@ All notable changes to WHCMS are documented here. The format follows
   `make format` formats both sides.
 
 ### Fixed
+- Security: the `/install` wizard needs a setup code that is printed in the API
+  log. Before, anyone who reached a fresh instance first could create the admin
+  account or point it at their own database.
 - Payments: a gateway that is down no longer hides the other payment methods.
   Duitku credentials are optional; without them its methods are not offered.
 - Payments: money that arrives for an invoice that is already paid, refunded or

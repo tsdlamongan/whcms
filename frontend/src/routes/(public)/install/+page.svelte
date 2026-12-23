@@ -14,6 +14,9 @@
 	let phase = $state<Phase>(untrack(() => (data.status.config_ready ? 'admin' : 'infra')));
 	let submittingAction = $state<string | null>(null);
 
+	// Typed once; both steps that need it share the value.
+	let setupCode = $state('');
+
 	// Infra step fields - sensible local-dev defaults; blank for anything secret.
 	let dbHost = $state('localhost');
 	let dbPort = $state('5432');
@@ -57,6 +60,14 @@
 		return form?.action === action ? form : null;
 	}
 
+	function errorFor(action: string) {
+		const result = resultFor(action);
+		if (!result || result.ok) return undefined;
+		return 'code' in result && result.code === 'FORBIDDEN'
+			? t('install.setupCode.wrong')
+			: result.message;
+	}
+
 	// While restarting, poll the colocated status proxy until config_ready
 	// flips true, then re-run load() so the server-rendered phase catches up.
 	$effect(() => {
@@ -81,6 +92,16 @@
 <svelte:head>
 	<title>{t('install.title', { name: appName })}</title>
 </svelte:head>
+
+{#snippet setupCodeField()}
+	<FormField
+		label={t('install.setupCode.label')}
+		name="setup_code"
+		hint={t('install.setupCode.hint')}
+		bind:value={setupCode}
+		required
+	/>
+{/snippet}
 
 <div data-testid="install-wizard">
 	{#if phase === 'infra'}
@@ -108,6 +129,8 @@
 					};
 				}}
 			>
+				{@render setupCodeField()}
+
 				<fieldset class="install-section">
 					<legend>{t('install.infra.app')}</legend>
 					<FormField label={t('install.infra.appBaseUrl')} name="app_base_url" />
@@ -170,7 +193,7 @@
 							data-testid="test-db-result"
 							class={resultFor('testDb')?.ok ? 'ca-text-success' : 'ca-text-danger'}
 						>
-							{resultFor('testDb')?.ok ? t('install.infra.testOk') : resultFor('testDb')?.message}
+							{resultFor('testDb')?.ok ? t('install.infra.testOk') : errorFor('testDb')}
 						</span>
 					{/if}
 				</fieldset>
@@ -205,9 +228,7 @@
 							data-testid="test-redis-result"
 							class={resultFor('testRedis')?.ok ? 'ca-text-success' : 'ca-text-danger'}
 						>
-							{resultFor('testRedis')?.ok
-								? t('install.infra.testOk')
-								: resultFor('testRedis')?.message}
+							{resultFor('testRedis')?.ok ? t('install.infra.testOk') : errorFor('testRedis')}
 						</span>
 					{/if}
 				</fieldset>
@@ -257,7 +278,7 @@
 							data-testid="test-s3-result"
 							class={resultFor('testS3')?.ok ? 'ca-text-success' : 'ca-text-danger'}
 						>
-							{resultFor('testS3')?.ok ? t('install.infra.testOk') : resultFor('testS3')?.message}
+							{resultFor('testS3')?.ok ? t('install.infra.testOk') : errorFor('testS3')}
 						</span>
 					{/if}
 				</fieldset>
@@ -320,9 +341,7 @@
 								data-testid="test-mail-result"
 								class={resultFor('testMail')?.ok ? 'ca-text-success' : 'ca-text-danger'}
 							>
-								{resultFor('testMail')?.ok
-									? t('install.infra.testOk')
-									: resultFor('testMail')?.message}
+								{resultFor('testMail')?.ok ? t('install.infra.testOk') : errorFor('testMail')}
 							</span>
 						{/if}
 					{/if}
@@ -330,7 +349,7 @@
 
 				{#if resultFor('saveConfig') && !resultFor('saveConfig')?.ok}
 					<div class="ca-alert-danger" role="alert" data-testid="save-config-error">
-						{resultFor('saveConfig')?.message}
+						{errorFor('saveConfig')}
 					</div>
 				{/if}
 
@@ -357,7 +376,7 @@
 			<p class="ca-muted">{t('install.admin.intro', { name: appName })}</p>
 
 			{#if resultFor('createAdmin') && !resultFor('createAdmin')?.ok}
-				<div class="ca-alert-danger" role="alert">{resultFor('createAdmin')?.message}</div>
+				<div class="ca-alert-danger" role="alert">{errorFor('createAdmin')}</div>
 			{/if}
 
 			<form
@@ -374,6 +393,7 @@
 					};
 				}}
 			>
+				{@render setupCodeField()}
 				<FormField
 					label={t('install.admin.email')}
 					name="email"
@@ -407,7 +427,7 @@
 			<p class="ca-muted">{t('install.settings.intro')}</p>
 
 			{#if resultFor('saveSettings') && !resultFor('saveSettings')?.ok}
-				<div class="ca-alert-danger" role="alert">{resultFor('saveSettings')?.message}</div>
+				<div class="ca-alert-danger" role="alert">{errorFor('saveSettings')}</div>
 			{/if}
 
 			<form

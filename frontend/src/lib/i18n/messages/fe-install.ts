@@ -4,6 +4,11 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	id: {
 		install: {
 			title: 'Pemasangan {name}',
+			setupCode: {
+				label: 'Kode pemasangan',
+				hint: 'Ada di log server API, pada baris yang memuat setup_code.',
+				wrong: 'Kode pemasangan salah. Salin kode terbaru dari log server API.'
+			},
 			infra: {
 				heading: 'Hubungkan infrastruktur',
 				intro:
@@ -76,6 +81,11 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	en: {
 		install: {
 			title: '{name} Installation',
+			setupCode: {
+				label: 'Setup code',
+				hint: 'It is in the API server log, on the line with setup_code.',
+				wrong: 'Wrong setup code. Copy the latest one from the API server log.'
+			},
 			infra: {
 				heading: 'Connect your infrastructure',
 				intro:

@@ -16,6 +16,7 @@ type Config struct {
 	// App
 	AppEnv      string // development|production|test
 	AppPort     int
+	InstallCode string // one-time code for creating the first admin (CONTRACTS.md §15)
 	AppBaseURL  string
 	FrontendURL string
 
@@ -166,6 +167,7 @@ func LoadFrom(lookup Lookup) (Config, error) {
 	c := Config{
 		AppEnv:      get("APP_ENV", "development"),
 		AppPort:     getInt("APP_PORT", 8080),
+		InstallCode: get("INSTALL_CODE", ""),
 		AppBaseURL:  get("APP_BASE_URL", "http://localhost:8080"),
 		FrontendURL: get("FRONTEND_URL", "http://localhost:5173"),
 

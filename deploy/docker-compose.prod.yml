@@ -83,6 +83,7 @@ x-backend-env: &backend-env
   # refuse to start without them pre-set via the platform's secret manager
   # (REQ-DEPLOY-003). Kept for defense-in-depth / consistency with dev compose.
   ENV_FILE: /data/app.env
+  INSTALL_CODE: ${INSTALL_CODE:-}
 
 services:
   # ---- infra (remove any of these when using external managed services) ----

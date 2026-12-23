@@ -105,8 +105,9 @@ for automated test runs, so running tests never resets or clobbers your local
 data (see `docs/E2E.md` §3).
 
 **New install?** Skip straight to step 2 without creating `.env` —
-`cmd/api` serves an installation wizard at `http://localhost:8080/install`
-(proxied by the frontend at `/install`) whenever required config is missing.
+the frontend shows an installation wizard at `http://localhost:5173/install`
+whenever required config is missing. The wizard asks for a setup code: `make up`
+prints it, and it is in the API log on the line with `setup_code`.
 It walks you through the database/Redis/RustFS/mail connection, writes
 `.env` for you, and creates your first admin account.
 

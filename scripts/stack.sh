@@ -183,13 +183,17 @@ cmd_up_dev() {
 		# air builds first; don't fail `make up` over a worker with a bad config
 		wait_worker 120 || warn "no worker running (queued emails/provisioning won't be processed) - fix the config, then run 'make up' again"
 	else
-		warn "no worker yet: finish the wizard at http://localhost:$api_port/install (it writes $file), then run 'make up' again to start the worker"
+		warn "no worker yet: finish the wizard at /install on the frontend (it writes $file), then run 'make up' again to start the worker"
 	fi
 	start_frontend "$fe_port"
+
+	local setup_code
+	setup_code="$(sed -nE 's/.*setup_code[=":]+([^" ]+).*/\1/p' "$STATE_DIR/api.log" | tail -1)"
 
 	log "dev stack is up (config: $file)"
 	echo "  api      http://localhost:$api_port"
 	echo "  frontend http://localhost:$fe_port"
+	[[ -z "$setup_code" ]] || echo "  install  http://localhost:$fe_port/install (setup code: $setup_code)"
 	echo "  logs     $STATE_DIR/{api,worker,frontend}.log"
 	echo "  stop     make down"
 }

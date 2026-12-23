@@ -69,6 +69,7 @@ x-backend-env: &backend-env
   # already has a dev default, so that phase never actually triggers in this
   # compose file — this only matters if you deliberately blank one out.
   ENV_FILE: /data/app.env
+  INSTALL_CODE: ${INSTALL_CODE:-}
 
 services:
   postgres:
