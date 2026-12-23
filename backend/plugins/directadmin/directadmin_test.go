@@ -15,9 +15,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // --- helpers ---------------------------------------------------------------
@@ -37,13 +37,13 @@ func newTestClient(t *testing.T, cfg Config) (*Client, *mocks.MockIntegrationLog
 	return New(cfg, &http.Client{Timeout: 5 * time.Second}, il, &mocks.MockClock{}), il
 }
 
-func serverConfig(t *testing.T, ts *httptest.Server) ports.ServerConfig {
+func serverConfig(t *testing.T, ts *httptest.Server) plugin.ServerConfig {
 	t.Helper()
 	u, err := url.Parse(ts.URL)
 	require.NoError(t, err)
 	port, err := strconv.Atoi(u.Port())
 	require.NoError(t, err)
-	return ports.ServerConfig{
+	return plugin.ServerConfig{
 		ID:       1,
 		Name:     "da01",
 		Hostname: u.Hostname(),
@@ -114,7 +114,7 @@ func TestCreateSuccess(t *testing.T) {
 	defer ts.Close()
 
 	c, il := newTestClient(t, testConfig())
-	res, err := c.Create(context.Background(), serverConfig(t, ts), ports.CreateAccountParams{
+	res, err := c.Create(context.Background(), serverConfig(t, ts), plugin.CreateAccountParams{
 		Username: "alice",
 		Domain:   "alice.example.com",
 		Password: "S3cretPass!",
@@ -169,7 +169,7 @@ func TestCreateSuccess(t *testing.T) {
 // panel's confusing "A valid IP was not provided".
 func TestCreateMissingIPMapsValidation(t *testing.T) {
 	c, _ := newTestClient(t, testConfig())
-	_, err := c.Create(context.Background(), ports.ServerConfig{Hostname: "x"}, ports.CreateAccountParams{
+	_, err := c.Create(context.Background(), plugin.ServerConfig{Hostname: "x"}, plugin.CreateAccountParams{
 		Username: "alice", Domain: "alice.example.com",
 	})
 	requireAppErr(t, err, apperr.CodeValidation)
@@ -181,7 +181,7 @@ func TestCreateDuplicateMapsConflict(t *testing.T) {
 	defer ts.Close()
 
 	c, il := newTestClient(t, testConfig())
-	_, err := c.Create(context.Background(), serverConfig(t, ts), ports.CreateAccountParams{Username: "alice", IP: "10.0.0.5"})
+	_, err := c.Create(context.Background(), serverConfig(t, ts), plugin.CreateAccountParams{Username: "alice", IP: "10.0.0.5"})
 	ae := requireAppErr(t, err, apperr.CodeConflict)
 	assert.Contains(t, ae.Message, "already exists")
 
@@ -196,7 +196,7 @@ func TestCreateReservedUsernameMapsConflict(t *testing.T) {
 	defer ts.Close()
 
 	c, _ := newTestClient(t, testConfig())
-	_, err := c.Create(context.Background(), serverConfig(t, ts), ports.CreateAccountParams{Username: "test", IP: "10.0.0.5"})
+	_, err := c.Create(context.Background(), serverConfig(t, ts), plugin.CreateAccountParams{Username: "test", IP: "10.0.0.5"})
 	ae := requireAppErr(t, err, apperr.CodeConflict)
 	assert.Contains(t, ae.Message, "reserved")
 }
@@ -207,7 +207,7 @@ func TestCreateForcedFailureMapsExternal(t *testing.T) {
 	defer ts.Close()
 
 	c, _ := newTestClient(t, testConfig())
-	_, err := c.Create(context.Background(), serverConfig(t, ts), ports.CreateAccountParams{Username: "failme", IP: "10.0.0.5"})
+	_, err := c.Create(context.Background(), serverConfig(t, ts), plugin.CreateAccountParams{Username: "failme", IP: "10.0.0.5"})
 	ae := requireAppErr(t, err, apperr.CodeExternal)
 	assert.Contains(t, ae.Message, "forced failure")
 }
@@ -221,7 +221,7 @@ func TestCreateMissingErrorKeyMapsUnexpectedFormat(t *testing.T) {
 	defer ts.Close()
 
 	c, _ := newTestClient(t, testConfig())
-	_, err := c.Create(context.Background(), serverConfig(t, ts), ports.CreateAccountParams{Username: "nomarker", IP: "10.0.0.5"})
+	_, err := c.Create(context.Background(), serverConfig(t, ts), plugin.CreateAccountParams{Username: "nomarker", IP: "10.0.0.5"})
 	ae := requireAppErr(t, err, apperr.CodeExternal)
 	assert.Contains(t, ae.Message, "unexpected response format")
 }
@@ -560,7 +560,7 @@ func TestServerErrorPOSTNoRetry(t *testing.T) {
 	defer ts.Close()
 
 	c, il := newTestClient(t, testConfig())
-	_, err := c.Create(context.Background(), serverConfig(t, ts), ports.CreateAccountParams{Username: "alice", IP: "10.0.0.5"})
+	_, err := c.Create(context.Background(), serverConfig(t, ts), plugin.CreateAccountParams{Username: "alice", IP: "10.0.0.5"})
 	ae := requireAppErr(t, err, apperr.CodeExternal)
 	assert.Contains(t, ae.Message, "server error")
 	assert.Equal(t, int32(1), hits.Load(), "POST must not be retried")
@@ -725,7 +725,7 @@ func TestAPILevelErrorDoesNotTripBreaker(t *testing.T) {
 
 func TestSSOURLUnconfigured(t *testing.T) {
 	c, _ := newTestClient(t, testConfig())
-	_, err := c.SSOURL(context.Background(), ports.ServerConfig{Hostname: "da.example.com"}, "alice")
+	_, err := c.SSOURL(context.Background(), plugin.ServerConfig{Hostname: "da.example.com"}, "alice")
 	ae := requireAppErr(t, err, apperr.CodeExternal)
 	assert.Contains(t, strings.ToLower(ae.Message), "unsupported")
 }
@@ -735,7 +735,7 @@ func TestSSOURLPattern(t *testing.T) {
 	cfg.LoginKeyURLPattern = "{scheme}://{host}:{port}/CMD_LOGIN?username={username}"
 	c := New(cfg, nil, nil, nil)
 
-	u, err := c.SSOURL(context.Background(), ports.ServerConfig{
+	u, err := c.SSOURL(context.Background(), plugin.ServerConfig{
 		Hostname: "da.example.com", Port: 2222, UseSSL: true,
 	}, "alice bob")
 	require.NoError(t, err)
@@ -747,7 +747,7 @@ func TestSSOURLPatternDefaultsPortAndScheme(t *testing.T) {
 	cfg.LoginKeyURLPattern = "{scheme}://{host}:{port}/sso/{username}"
 	c := New(cfg, nil, nil, nil)
 
-	u, err := c.SSOURL(context.Background(), ports.ServerConfig{Hostname: "da.example.com"}, "alice")
+	u, err := c.SSOURL(context.Background(), plugin.ServerConfig{Hostname: "da.example.com"}, "alice")
 	require.NoError(t, err)
 	assert.Equal(t, "http://da.example.com:2222/sso/alice", u)
 }

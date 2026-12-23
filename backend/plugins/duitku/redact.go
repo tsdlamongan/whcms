@@ -1,6 +1,6 @@
 package duitku
 
-import "github.com/tsdlamongan/whcms/backend/internal/integration/redact"
+import "github.com/tsdlamongan/whcms/backend/pkg/redact"
 
 // redactedPlaceholder replaces sensitive values in integration logs.
 const redactedPlaceholder = redact.Placeholder

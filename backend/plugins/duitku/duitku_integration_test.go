@@ -17,7 +17,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
@@ -72,7 +71,7 @@ func TestAgainstLiveMockserver(t *testing.T) {
 
 	// 2. Inquiry with a unique merchantOrderId.
 	orderID := fmt.Sprintf("ITEST-%s-01", uuid.NewString()[:8])
-	res, err := c.CreateTransaction(ctx, ports.CreateTxRequest{
+	res, err := c.CreateTransaction(ctx, plugin.CreateTxRequest{
 		MerchantOrderID: orderID,
 		Amount:          150000,
 		Method:          "BC",
@@ -91,7 +90,7 @@ func TestAgainstLiveMockserver(t *testing.T) {
 	// 3. Status is pending before payment.
 	st, err := c.CheckTransaction(ctx, plugin.TxRef{MerchantOrderID: orderID})
 	require.NoError(t, err)
-	assert.Equal(t, ports.TxStatusPending, st.StatusCode)
+	assert.Equal(t, plugin.TxStatusPending, st.StatusCode)
 
 	// 4. Simulate the user paying; mockserver POSTs the signed callback.
 	payResp, err := http.Post(baseURL+"/mock/duitku/pay/"+res.Reference, "", nil)
@@ -114,7 +113,7 @@ func TestAgainstLiveMockserver(t *testing.T) {
 	// 5. Status is paid after payment.
 	st, err = c.CheckTransaction(ctx, plugin.TxRef{MerchantOrderID: orderID})
 	require.NoError(t, err)
-	assert.Equal(t, ports.TxStatusSuccess, st.StatusCode)
+	assert.Equal(t, plugin.TxStatusSuccess, st.StatusCode)
 	assert.Equal(t, int64(150000), st.Amount)
 	assert.Equal(t, res.Reference, st.Reference)
 

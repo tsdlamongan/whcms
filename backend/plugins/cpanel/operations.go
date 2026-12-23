@@ -11,8 +11,6 @@ import (
 	"strconv"
 	"strings"
 
-	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
@@ -29,11 +27,11 @@ var pkgNameRe = regexp.MustCompile(`^[A-Za-z0-9_]{1,45}$`)
 // (createacct/passwd password rules).
 const minPasswordLen = 8
 
-// Name implements ports.ServerModule.
-func (c *Client) Name() string { return string(domain.ModuleCpanel) }
+// Name implements plugin.ServerModule.
+func (c *Client) Name() string { return providerName }
 
 // Create provisions a new cPanel account via createacct.
-func (c *Client) Create(ctx context.Context, s ports.ServerConfig, a ports.CreateAccountParams) (*ports.AccountResult, error) {
+func (c *Client) Create(ctx context.Context, s plugin.ServerConfig, a plugin.CreateAccountParams) (*plugin.AccountResult, error) {
 	var details []apperr.FieldError
 	if !usernameRe.MatchString(a.Username) {
 		details = append(details, apperr.FieldError{
@@ -77,7 +75,7 @@ func (c *Client) Create(ctx context.Context, s ports.ServerConfig, a ports.Creat
 		IP       string `json:"ip"`
 	}
 	_ = json.Unmarshal(resp.Data, &data) // best-effort; fall back to inputs
-	out := &ports.AccountResult{
+	out := &plugin.AccountResult{
 		Username: a.Username,
 		Domain:   a.Domain,
 		IP:       data.IP,
@@ -93,7 +91,7 @@ func (c *Client) Create(ctx context.Context, s ports.ServerConfig, a ports.Creat
 }
 
 // Suspend suspends an account via suspendacct.
-func (c *Client) Suspend(ctx context.Context, s ports.ServerConfig, username, reason string) error {
+func (c *Client) Suspend(ctx context.Context, s plugin.ServerConfig, username, reason string) error {
 	if err := requireUsername(username); err != nil {
 		return err
 	}
@@ -107,7 +105,7 @@ func (c *Client) Suspend(ctx context.Context, s ports.ServerConfig, username, re
 }
 
 // Unsuspend reactivates an account via unsuspendacct.
-func (c *Client) Unsuspend(ctx context.Context, s ports.ServerConfig, username string) error {
+func (c *Client) Unsuspend(ctx context.Context, s plugin.ServerConfig, username string) error {
 	if err := requireUsername(username); err != nil {
 		return err
 	}
@@ -120,7 +118,7 @@ func (c *Client) Unsuspend(ctx context.Context, s ports.ServerConfig, username s
 // Terminate deletes an account via removeacct. A missing account is not an
 // error (idempotent - a retried terminate after the account was already
 // removed on an earlier attempt must succeed, not fail forever).
-func (c *Client) Terminate(ctx context.Context, s ports.ServerConfig, username string) error {
+func (c *Client) Terminate(ctx context.Context, s plugin.ServerConfig, username string) error {
 	if err := requireUsername(username); err != nil {
 		return err
 	}
@@ -134,7 +132,7 @@ func (c *Client) Terminate(ctx context.Context, s ports.ServerConfig, username s
 }
 
 // ChangePackage moves an account to another package via changepackage.
-func (c *Client) ChangePackage(ctx context.Context, s ports.ServerConfig, username, pkg string) error {
+func (c *Client) ChangePackage(ctx context.Context, s plugin.ServerConfig, username, pkg string) error {
 	if err := requireUsername(username); err != nil {
 		return err
 	}
@@ -150,7 +148,7 @@ func (c *Client) ChangePackage(ctx context.Context, s ports.ServerConfig, userna
 }
 
 // ChangePassword sets a new account password via passwd.
-func (c *Client) ChangePassword(ctx context.Context, s ports.ServerConfig, username, password string) error {
+func (c *Client) ChangePassword(ctx context.Context, s plugin.ServerConfig, username, password string) error {
 	if err := requireUsername(username); err != nil {
 		return err
 	}
@@ -169,8 +167,8 @@ func (c *Client) ChangePassword(ctx context.Context, s ports.ServerConfig, usern
 // EnsurePackage creates the WHM package if absent, or updates it to match spec
 // when it already exists (addpkg -> editpkg on CONFLICT). Idempotent so
 // provisioning retries are safe. Size limits are in MB; a limit equal to
-// ports.Unlimited is rendered as WHM's "unlimited".
-func (c *Client) EnsurePackage(ctx context.Context, s ports.ServerConfig, spec ports.PackageSpec) error {
+// plugin.Unlimited is rendered as WHM's "unlimited".
+func (c *Client) EnsurePackage(ctx context.Context, s plugin.ServerConfig, spec plugin.PackageSpec) error {
 	if !pkgNameRe.MatchString(spec.Name) {
 		return apperr.Validation("invalid cpanel package parameters", apperr.FieldError{
 			Field: "name", Message: "must be letters, digits or underscores, max 45 characters",
@@ -187,7 +185,7 @@ func (c *Client) EnsurePackage(ctx context.Context, s ports.ServerConfig, spec p
 
 // DeletePackage removes a WHM package via killpkg. A missing package is not an
 // error (idempotent terminate).
-func (c *Client) DeletePackage(ctx context.Context, s ports.ServerConfig, name string) error {
+func (c *Client) DeletePackage(ctx context.Context, s plugin.ServerConfig, name string) error {
 	if name == "" {
 		return apperr.Validation("invalid cpanel parameters",
 			apperr.FieldError{Field: "name", Message: "is required"})
@@ -207,7 +205,7 @@ func (c *Client) DeletePackage(ctx context.Context, s ports.ServerConfig, name s
 // panel-side guard before DeletePackage: an account created outside this app
 // (or tracked under another servers row) does not appear in the DB-side
 // sibling count, but does appear here.
-func (c *Client) PackageInUse(ctx context.Context, s ports.ServerConfig, name string) (bool, error) {
+func (c *Client) PackageInUse(ctx context.Context, s plugin.ServerConfig, name string) (bool, error) {
 	if name == "" {
 		return false, apperr.Validation("invalid cpanel parameters",
 			apperr.FieldError{Field: "name", Message: "is required"})
@@ -244,7 +242,7 @@ var limitParams = map[plugin.ProvisionKey]string{
 
 // packageParams builds the addpkg/editpkg form values from a PackageSpec,
 // mapping each knob to its WHM parameter.
-func packageParams(spec ports.PackageSpec) url.Values {
+func packageParams(spec plugin.PackageSpec) url.Values {
 	params := url.Values{}
 	params.Set("name", spec.Name)
 	fl := spec.FeatureList
@@ -276,7 +274,7 @@ func boolToOneZero(b bool) string {
 // renderLimit renders a package limit for WHM: the unlimited sentinel becomes
 // the literal "unlimited", any other value its decimal form.
 func renderLimit(v int64) string {
-	if v == ports.Unlimited {
+	if v == plugin.Unlimited {
 		return "unlimited"
 	}
 	return strconv.FormatInt(v, 10)
@@ -285,7 +283,7 @@ func renderLimit(v int64) string {
 // ListPackages returns configured WHM package names via listpkgs (read-only,
 // idempotent GET, retried on transport failures), for the admin product
 // form's package-name picker.
-func (c *Client) ListPackages(ctx context.Context, s ports.ServerConfig) ([]string, error) {
+func (c *Client) ListPackages(ctx context.Context, s plugin.ServerConfig) ([]string, error) {
 	resp, err := c.get(ctx, s, "listpkgs", nil, getRetries)
 	if err != nil {
 		return nil, err
@@ -308,7 +306,7 @@ func (c *Client) ListPackages(ctx context.Context, s ports.ServerConfig) ([]stri
 
 // AccountInfo fetches account state via accountsummary (idempotent GET,
 // retried on transport failures).
-func (c *Client) AccountInfo(ctx context.Context, s ports.ServerConfig, username string) (*ports.AccountInfo, error) {
+func (c *Client) AccountInfo(ctx context.Context, s plugin.ServerConfig, username string) (*plugin.AccountInfo, error) {
 	if err := requireUsername(username); err != nil {
 		return nil, err
 	}
@@ -326,7 +324,7 @@ func (c *Client) AccountInfo(ctx context.Context, s ports.ServerConfig, username
 		return nil, apperr.External(providerName, errors.New("whm accountsummary: malformed response: missing acct data"))
 	}
 	m := data.Acct[0]
-	info := &ports.AccountInfo{
+	info := &plugin.AccountInfo{
 		Username:  strField(m, "user", "username"),
 		Domain:    strField(m, "domain"),
 		Package:   strField(m, "plan", "package"),
@@ -349,12 +347,12 @@ func (c *Client) AccountInfo(ctx context.Context, s ports.ServerConfig, username
 // hostname (`gethostname`) and configured nameservers (`get_nameserver_config`)
 // for auto-population. The version call is authoritative: if it fails the whole
 // probe fails; the metadata reads never turn a good connection into a bad one.
-func (c *Client) TestConnection(ctx context.Context, s ports.ServerConfig) (*ports.ServerInfo, error) {
+func (c *Client) TestConnection(ctx context.Context, s plugin.ServerConfig) (*plugin.ServerInfo, error) {
 	resp, err := c.get(ctx, s, "version", nil, getRetries)
 	if err != nil {
 		return nil, err
 	}
-	info := &ports.ServerInfo{}
+	info := &plugin.ServerInfo{}
 	var ver struct {
 		Version string `json:"version"`
 	}
@@ -386,7 +384,7 @@ func (c *Client) TestConnection(ctx context.Context, s ports.ServerConfig) (*por
 // nameserversFromNV reads the "Basic WebHost Manager Setup" nameservers from
 // WHM's non-volatile store (nvget key=nameserver[2-4]). Best-effort: keys the
 // token cannot read or that are unset are skipped.
-func (c *Client) nameserversFromNV(ctx context.Context, s ports.ServerConfig) []string {
+func (c *Client) nameserversFromNV(ctx context.Context, s plugin.ServerConfig) []string {
 	var out []string
 	for _, key := range []string{"nameserver", "nameserver2", "nameserver3", "nameserver4"} {
 		resp, err := c.get(ctx, s, "nvget", url.Values{"key": {key}}, getRetries)
@@ -461,7 +459,7 @@ func parseNameservers(raw json.RawMessage) []string {
 }
 
 // SSOURL returns a one-time cPanel login URL via create_user_session.
-func (c *Client) SSOURL(ctx context.Context, s ports.ServerConfig, username string) (string, error) {
+func (c *Client) SSOURL(ctx context.Context, s plugin.ServerConfig, username string) (string, error) {
 	if err := requireUsername(username); err != nil {
 		return "", err
 	}

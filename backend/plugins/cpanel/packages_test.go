@@ -9,23 +9,22 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
-func testPackageSpec() ports.PackageSpec {
-	return ports.PackageSpec{
+func testPackageSpec() plugin.PackageSpec {
+	return plugin.PackageSpec{
 		Name: "whcms_s42",
-		Limits: map[domain.ProvisionKey]int64{
-			domain.SpecDisk:          10240,           // MB
-			domain.SpecBandwidth:     ports.Unlimited, // unlimited
-			domain.SpecAddonDomains:  5,
-			domain.SpecSubdomains:    10,
-			domain.SpecParkedDomains: 2,
-			domain.SpecEmailAccounts: 50,
-			domain.SpecDatabases:     20,
-			domain.SpecFTPAccounts:   8,
+		Limits: map[plugin.ProvisionKey]int64{
+			plugin.SpecDisk:          10240,            // MB
+			plugin.SpecBandwidth:     plugin.Unlimited, // unlimited
+			plugin.SpecAddonDomains:  5,
+			plugin.SpecSubdomains:    10,
+			plugin.SpecParkedDomains: 2,
+			plugin.SpecEmailAccounts: 50,
+			plugin.SpecDatabases:     20,
+			plugin.SpecFTPAccounts:   8,
 		},
 	}
 }
@@ -172,7 +171,7 @@ func TestPackageInUse_False(t *testing.T) {
 func TestPackageInUse_Errors(t *testing.T) {
 	// Empty name is a local validation error, no HTTP call.
 	c := New(Config{}, nil, nil, nil)
-	_, err := c.PackageInUse(context.Background(), ports.ServerConfig{}, "")
+	_, err := c.PackageInUse(context.Background(), plugin.ServerConfig{}, "")
 	assert.Equal(t, apperr.CodeValidation, asAppErr(t, err).Code)
 
 	// API-level failure surfaces as EXTERNAL.

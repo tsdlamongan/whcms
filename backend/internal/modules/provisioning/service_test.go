@@ -8,13 +8,13 @@ import (
 	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/cpanel"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/directadmin"
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/plugins/cpanel"
+	"github.com/tsdlamongan/whcms/backend/plugins/directadmin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"

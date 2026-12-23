@@ -16,7 +16,6 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
@@ -93,7 +92,7 @@ func TestGetPaymentMethodsSuccess(t *testing.T) {
 	assert.Equal(t, vecSigGetMethod, gotReq["signature"])
 
 	require.Len(t, methods, 3)
-	assert.Equal(t, ports.PaymentMethod{Code: "VC", Name: "Credit Card (Visa / Master)", Image: "https://images.duitku.com/hotlink-ok/VC.PNG", Fee: 5000}, methods[0])
+	assert.Equal(t, plugin.PaymentMethod{Code: "VC", Name: "Credit Card (Visa / Master)", Image: "https://images.duitku.com/hotlink-ok/VC.PNG", Fee: 5000}, methods[0])
 	assert.Equal(t, int64(4000), methods[1].Fee)
 	assert.Equal(t, int64(0), methods[2].Fee)
 
@@ -258,7 +257,7 @@ func TestCreateTransactionSuccess(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, inquiryOKResponse())
 	})
 
-	res, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	res, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID,
 		Amount:          150000,
 		Method:          "BC",
@@ -284,7 +283,7 @@ func TestCreateTransactionSuccess(t *testing.T) {
 	assert.Equal(t, float64(1440), gotReq["expiryPeriod"])
 	assert.Equal(t, vecSigInquiry, gotReq["signature"], "MD5(merchantCode+merchantOrderId+paymentAmount+apiKey)")
 
-	assert.Equal(t, &ports.CreateTxResult{
+	assert.Equal(t, &plugin.CreateTxResult{
 		Reference:  "MOCKREF-1",
 		PaymentURL: "http://localhost:9090/payment/MOCKREF-1",
 		VANumber:   "7007000000000001",
@@ -304,7 +303,7 @@ func TestCreateTransactionExplicitURLsAndNoExpiry(t *testing.T) {
 		writeJSON(t, w, http.StatusOK, inquiryOKResponse())
 	})
 
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID,
 		Amount:          150000,
 		Method:          "OV",
@@ -325,7 +324,7 @@ func TestCreateTransactionSurfacesGatewayMessage(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, http.StatusBadRequest, map[string]any{"Message": "Minimum Payment 10000 IDR"})
 	})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: "INV-1-01", Amount: 5000, Method: "BC",
 		CustomerName: "Tester", Email: "t@example.test",
 	})
@@ -337,7 +336,7 @@ func TestCreateTransactionSurfacesGatewayMessage(t *testing.T) {
 
 func TestCreateTransactionValidation(t *testing.T) {
 	c := New(testConfig("http://unused.invalid"), nil, nil, &mocks.MockIntegrationLogger{}, &mocks.MockClock{FixedTime: fixedUTC})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{})
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{})
 	require.Error(t, err)
 	e := apperr.From(err)
 	assert.Equal(t, apperr.CodeValidation, e.Code)
@@ -353,7 +352,7 @@ func TestCreateTransactionGatewayStatusNotOK(t *testing.T) {
 		resp["statusMessage"] = "payment channel unavailable"
 		writeJSON(t, w, http.StatusOK, resp)
 	})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC",
 	})
 	require.Error(t, err)
@@ -365,7 +364,7 @@ func TestCreateTransactionHTTP400(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, http.StatusBadRequest, map[string]any{"statusCode": "XX", "statusMessage": "invalid signature"})
 	})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC",
 	})
 	require.Error(t, err)
@@ -382,7 +381,7 @@ func TestCreateTransactionNeverRetries(t *testing.T) {
 		mu.Unlock()
 		w.WriteHeader(http.StatusInternalServerError)
 	})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC",
 	})
 	require.Error(t, err)
@@ -395,7 +394,7 @@ func TestCreateTransactionMalformedJSON(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("{not json"))
 	})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC",
 	})
 	require.Error(t, err)
@@ -434,7 +433,7 @@ func TestCheckTransactionStatuses(t *testing.T) {
 			assert.Equal(t, vecMerchantCode, gotReq["merchantCode"])
 			assert.Equal(t, vecOrderID, gotReq["merchantOrderId"])
 			assert.Equal(t, vecSigCheck, gotReq["signature"], "MD5(merchantCode+merchantOrderId+apiKey)")
-			assert.Equal(t, &ports.TxStatus{
+			assert.Equal(t, &plugin.TxStatus{
 				Reference:     "MOCKREF-1",
 				Amount:        150000,
 				StatusCode:    tc.statusCode,
@@ -492,7 +491,7 @@ func TestResponseBodyReadError(t *testing.T) {
 		w.WriteHeader(http.StatusOK)
 		_, _ = w.Write([]byte("short")) // fewer bytes than advertised -> client read error
 	})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC",
 	})
 	require.Error(t, err)
@@ -544,7 +543,7 @@ func TestBadBaseURLRequestCreationError(t *testing.T) {
 	ilog := &mocks.MockIntegrationLogger{}
 	c := New(Config{MerchantCode: vecMerchantCode, APIKey: vecAPIKey, BaseURL: "http://\x7f"},
 		nil, nil, ilog, &mocks.MockClock{FixedTime: fixedUTC})
-	_, err := c.CreateTransaction(context.Background(), ports.CreateTxRequest{
+	_, err := c.CreateTransaction(context.Background(), plugin.CreateTxRequest{
 		MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC",
 	})
 	require.Error(t, err)
@@ -635,7 +634,7 @@ func TestCircuitBreakerOpensAndRecovers(t *testing.T) {
 	}}
 	c := New(testConfig(srv.URL), nil, srv.Client(), &mocks.MockIntegrationLogger{}, clock)
 
-	req := ports.CreateTxRequest{MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC"}
+	req := plugin.CreateTxRequest{MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC"}
 
 	// Three consecutive failures (inquiry is non-retriable: 1 hit each) trip
 	// the breaker.
@@ -694,7 +693,7 @@ func Test4xxDoesNotTripBreaker(t *testing.T) {
 	c, _ := newTestClient(t, func(w http.ResponseWriter, r *http.Request) {
 		writeJSON(t, w, http.StatusBadRequest, map[string]any{"statusCode": "XX", "statusMessage": "invalid signature"})
 	})
-	req := ports.CreateTxRequest{MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC"}
+	req := plugin.CreateTxRequest{MerchantOrderID: vecOrderID, Amount: 150000, Method: "BC"}
 	for i := 0; i < breakerThreshold+1; i++ {
 		_, err := c.CreateTransaction(context.Background(), req)
 		require.Error(t, err)

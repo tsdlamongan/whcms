@@ -236,7 +236,7 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		// 5. Order the hosting product and pay for it. A domain is required on
 		//    the item: internal/modules/orders/activate.go derives the service's
 		//    `domain`/`username` from it, and the cpanel provisioning adapter
-		//    (internal/integration/cpanel/operations.go Create) hard-requires a
+		//    (plugins/cpanel/operations.go Create) hard-requires a
 		//    non-empty domain - without one, provision:create fails forever
 		//    ("invalid cpanel account parameters") and the service never leaves
 		//    `pending`.

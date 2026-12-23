@@ -8,21 +8,21 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 func TestSchemeAndPort(t *testing.T) {
 	tests := []struct {
 		name       string
-		cfg        ports.ServerConfig
+		cfg        plugin.ServerConfig
 		wantScheme string
 		wantPort   int
 	}{
-		{"defaults", ports.ServerConfig{Hostname: "da"}, "http", 2222},
-		{"ssl", ports.ServerConfig{Hostname: "da", UseSSL: true}, "https", 2222},
-		{"custom port", ports.ServerConfig{Hostname: "da", Port: 3333}, "http", 3333},
-		{"negative port defaults", ports.ServerConfig{Hostname: "da", Port: -1}, "http", 2222},
+		{"defaults", plugin.ServerConfig{Hostname: "da"}, "http", 2222},
+		{"ssl", plugin.ServerConfig{Hostname: "da", UseSSL: true}, "https", 2222},
+		{"custom port", plugin.ServerConfig{Hostname: "da", Port: 3333}, "http", 3333},
+		{"negative port defaults", plugin.ServerConfig{Hostname: "da", Port: -1}, "http", 2222},
 	}
 	for _, tt := range tests {
 		t.Run(tt.name, func(t *testing.T) {
@@ -126,7 +126,7 @@ func TestRedactValues(t *testing.T) {
 }
 
 func TestRequestLogIncludesHost(t *testing.T) {
-	out := requestLog(ports.ServerConfig{Hostname: "da.example.com"}, url.Values{"user": {"alice"}})
+	out := requestLog(plugin.ServerConfig{Hostname: "da.example.com"}, url.Values{"user": {"alice"}})
 	assert.Equal(t, "da.example.com", out["host"])
 	assert.Equal(t, "alice", out["user"])
 }
@@ -148,12 +148,12 @@ func TestParseDABool(t *testing.T) {
 
 func TestNilDependencyFallbacks(t *testing.T) {
 	// nopLogger and systemClock are the nil-dependency fallbacks used by New.
-	assert.NotPanics(t, func() { nopLogger{}.Log(nil, ports.IntegrationCall{}) }) //nolint:staticcheck // nil ctx fine for no-op
+	assert.NotPanics(t, func() { nopLogger{}.Log(nil, plugin.IntegrationCall{}) }) //nolint:staticcheck // nil ctx fine for no-op
 	assert.False(t, systemClock{}.Now().IsZero())
 }
 
 func TestBasicPassword(t *testing.T) {
-	assert.Equal(t, "pw", basicPassword(ports.ServerConfig{Password: "pw", APIToken: "tok"}))
-	assert.Equal(t, "tok", basicPassword(ports.ServerConfig{APIToken: "tok"}))
-	assert.Equal(t, "", basicPassword(ports.ServerConfig{}))
+	assert.Equal(t, "pw", basicPassword(plugin.ServerConfig{Password: "pw", APIToken: "tok"}))
+	assert.Equal(t, "tok", basicPassword(plugin.ServerConfig{APIToken: "tok"}))
+	assert.Equal(t, "", basicPassword(plugin.ServerConfig{}))
 }

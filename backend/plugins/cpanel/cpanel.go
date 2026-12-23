@@ -1,10 +1,10 @@
-// Package cpanel implements ports.ServerModule for WHM/cPanel servers via
+// Package cpanel implements plugin.ServerModule for WHM/cPanel servers via
 // WHM API 1: `https://<host>:2087/json-api/<fn>?api.version=1`. Authentication
 // is an API token (`Authorization: whm <user>:<token>`) when one is set,
 // otherwise HTTP Basic auth with the account password (`Authorization: Basic
 // base64(<user>:<password>)`) - mirroring WHMCS, which also accepts either.
 //
-// Operation table (ports.ServerModule -> WHM API 1 function):
+// Operation table (plugin.ServerModule -> WHM API 1 function):
 //
 //	Create          POST /json-api/createacct           (username, domain, password, plan, contactemail, ip)
 //	Suspend         POST /json-api/suspendacct          (user, reason)
@@ -31,7 +31,7 @@
 //   - Circuit-breaker-lite, per server: after BreakerThreshold consecutive
 //     transport failures, calls to that server fast-fail with EXTERNAL for
 //     BreakerCooldown.
-//   - Every HTTP attempt is recorded via ports.IntegrationLogger with
+//   - Every HTTP attempt is recorded via plugin.IntegrationLogger with
 //     sensitive keys redacted (password, passwd, token, signature,
 //     authorization, apikey/api_key, secret).
 package cpanel
@@ -51,13 +51,13 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsdlamongan/whcms/backend/internal/integration/redact"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/pkg/redact"
 )
 
 // Compile-time interface check.
-var _ ports.ServerModule = (*Client)(nil)
+var _ plugin.ServerModule = (*Client)(nil)
 
 const (
 	providerName = "cpanel"
@@ -93,13 +93,13 @@ type Config struct {
 	TLSInsecureSkipVerify bool
 }
 
-// Client talks WHM API 1 and implements ports.ServerModule.
+// Client talks WHM API 1 and implements plugin.ServerModule.
 type Client struct {
 	cfg      Config
 	plain    *http.Client // for use_ssl=false servers
 	insecure *http.Client // TLS skip-verify, for use_ssl=true servers
-	log      ports.IntegrationLogger
-	clock    ports.Clock
+	log      plugin.IntegrationLogger
+	clock    plugin.Clock
 
 	mu       sync.Mutex
 	breakers map[string]breaker // by base URL; only servers whose last call failed
@@ -111,7 +111,7 @@ type breaker struct {
 }
 
 // New builds a Client. hc, log and clock may be nil (defaults are used).
-func New(cfg Config, hc *http.Client, log ports.IntegrationLogger, clock ports.Clock) *Client {
+func New(cfg Config, hc *http.Client, log plugin.IntegrationLogger, clock plugin.Clock) *Client {
 	if cfg.Timeout <= 0 {
 		cfg.Timeout = defaultTimeout
 	}
@@ -165,7 +165,7 @@ func insecureClient(base *http.Client) *http.Client {
 
 // baseURL builds the WHM base URL from a server config. Default ports:
 // 2087 (SSL) / 2086 (plain).
-func baseURL(s ports.ServerConfig) string {
+func baseURL(s plugin.ServerConfig) string {
 	scheme, port := "http", s.Port
 	if s.UseSSL {
 		scheme = "https"
@@ -180,7 +180,7 @@ func baseURL(s ports.ServerConfig) string {
 	return fmt.Sprintf("%s://%s:%d", scheme, s.Hostname, port)
 }
 
-func (c *Client) httpClient(s ports.ServerConfig) *http.Client {
+func (c *Client) httpClient(s plugin.ServerConfig) *http.Client {
 	if s.UseSSL && c.cfg.TLSInsecureSkipVerify {
 		return c.insecure
 	}
@@ -192,7 +192,7 @@ func (c *Client) httpClient(s ports.ServerConfig) *http.Client {
 // (`Basic base64(user:password)`) - the same choice WHMCS makes, and the reason
 // password logins used to 403 (they were being sent as a bogus token). A token
 // takes precedence when both are present. Empty when no credential is set.
-func authHeader(s ports.ServerConfig) string {
+func authHeader(s plugin.ServerConfig) string {
 	switch {
 	case s.APIToken != "":
 		return "whm " + s.Username + ":" + s.APIToken
@@ -278,17 +278,17 @@ func errorFromReason(fn, reason string) error {
 
 // HTTP plumbing
 
-func (c *Client) post(ctx context.Context, s ports.ServerConfig, fn string, params url.Values) (*whmResponse, error) {
+func (c *Client) post(ctx context.Context, s plugin.ServerConfig, fn string, params url.Values) (*whmResponse, error) {
 	return c.call(ctx, s, fn, http.MethodPost, params, 0)
 }
 
-func (c *Client) get(ctx context.Context, s ports.ServerConfig, fn string, params url.Values, retries int) (*whmResponse, error) {
+func (c *Client) get(ctx context.Context, s plugin.ServerConfig, fn string, params url.Values, retries int) (*whmResponse, error) {
 	return c.call(ctx, s, fn, http.MethodGet, params, retries)
 }
 
 // call runs one WHM API function with up to `retries` extra attempts on
 // retryable (network / 5xx) failures.
-func (c *Client) call(ctx context.Context, s ports.ServerConfig, fn, method string, params url.Values, retries int) (*whmResponse, error) {
+func (c *Client) call(ctx context.Context, s plugin.ServerConfig, fn, method string, params url.Values, retries int) (*whmResponse, error) {
 	if err := c.breakerCheck(s); err != nil {
 		return nil, err
 	}
@@ -318,7 +318,7 @@ func (c *Client) call(ctx context.Context, s ports.ServerConfig, fn, method stri
 
 // doOnce performs a single HTTP attempt. The bool result reports whether the
 // failure is retryable (network error or 5xx).
-func (c *Client) doOnce(ctx context.Context, s ports.ServerConfig, fn, method string, params url.Values, endpoint string, reqLog any) (*whmResponse, bool, error) {
+func (c *Client) doOnce(ctx context.Context, s plugin.ServerConfig, fn, method string, params url.Values, endpoint string, reqLog any) (*whmResponse, bool, error) {
 	rctx, cancel := context.WithTimeout(ctx, c.cfg.Timeout)
 	defer cancel()
 
@@ -396,7 +396,7 @@ func (c *Client) doOnce(ctx context.Context, s ports.ServerConfig, fn, method st
 }
 
 func (c *Client) logCall(ctx context.Context, endpoint, method string, status int, success bool, latencyMS int64, req, resp any, errMsg string) {
-	c.log.Log(ctx, ports.IntegrationCall{
+	c.log.Log(ctx, plugin.IntegrationCall{
 		Provider:   providerName,
 		Endpoint:   endpoint,
 		Method:     method,
@@ -425,7 +425,7 @@ func rawToAny(raw []byte) any {
 
 // Circuit-breaker-lite
 
-func (c *Client) breakerCheck(s ports.ServerConfig) error {
+func (c *Client) breakerCheck(s plugin.ServerConfig) error {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	if c.clock.Now().Before(c.breakers[baseURL(s)].openUntil) {
@@ -434,7 +434,7 @@ func (c *Client) breakerCheck(s ports.ServerConfig) error {
 	return nil
 }
 
-func (c *Client) recordFailure(s ports.ServerConfig) {
+func (c *Client) recordFailure(s plugin.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	b := c.breakers[baseURL(s)]
@@ -445,7 +445,7 @@ func (c *Client) recordFailure(s ports.ServerConfig) {
 	c.breakers[baseURL(s)] = b
 }
 
-func (c *Client) recordSuccess(s ports.ServerConfig) {
+func (c *Client) recordSuccess(s plugin.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.breakers, baseURL(s))
@@ -475,7 +475,7 @@ func redactAny(v any) any { return redactor.Value(v) }
 
 type nopLogger struct{}
 
-func (nopLogger) Log(context.Context, ports.IntegrationCall) {}
+func (nopLogger) Log(context.Context, plugin.IntegrationCall) {}
 
 type systemClock struct{}
 

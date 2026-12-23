@@ -1,4 +1,4 @@
-// Package directadmin implements ports.ServerModule ("directadmin") over the
+// Package directadmin implements plugin.ServerModule ("directadmin") over the
 // DirectAdmin legacy API (https://host:2222/CMD_API_*, HTTP Basic auth).
 //
 // Command mapping (CONTRACTS.md §12 / mockserver README §3):
@@ -19,7 +19,7 @@
 // Responses are parsed as legacy URL-encoded values (`error=0&text=...&details=...`,
 // `error=1` on failure). JSON bodies are tolerated when the Content-Type says
 // so (json=yes is NOT assumed). Every call is logged through
-// ports.IntegrationLogger with secrets redacted. Failures at the transport
+// plugin.IntegrationLogger with secrets redacted. Failures at the transport
 // level (network errors, 5xx) feed a circuit-breaker-lite, per server: after
 // BreakerThreshold consecutive failures, calls to that server fast-fail with an
 // EXTERNAL error until BreakerCooldown has elapsed. Idempotent GETs retry up
@@ -38,7 +38,6 @@ import (
 	"sync"
 	"time"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
@@ -104,8 +103,8 @@ type Client struct {
 	cfg        Config
 	hc         *http.Client
 	hcInsecure *http.Client // TLS skip-verify variant, only when cfg.TLSInsecureSkipVerify
-	il         ports.IntegrationLogger
-	clk        ports.Clock
+	il         plugin.IntegrationLogger
+	clk        plugin.Clock
 
 	mu       sync.Mutex
 	breakers map[string]breaker // by base URL; only servers whose last call failed
@@ -117,11 +116,11 @@ type breaker struct {
 }
 
 // Compile-time interface check.
-var _ ports.ServerModule = (*Client)(nil)
+var _ plugin.ServerModule = (*Client)(nil)
 
 // New builds the adapter. hc may be nil (a client with cfg.Timeout is
 // created); il may be nil (calls are not logged); clk may be nil (real time).
-func New(cfg Config, hc *http.Client, il ports.IntegrationLogger, clk ports.Clock) *Client {
+func New(cfg Config, hc *http.Client, il plugin.IntegrationLogger, clk plugin.Clock) *Client {
 	cfg = cfg.withDefaults()
 	if hc == nil {
 		hc = &http.Client{Timeout: cfg.Timeout}
@@ -167,7 +166,7 @@ func (c *Client) Name() string { return providerName }
 // ip is omitted - it requires a valid IP from the reseller's own pool, so a
 // blank a.IP is rejected locally instead of round-tripping to a confusing
 // "A valid IP was not provided" from the panel.
-func (c *Client) Create(ctx context.Context, s ports.ServerConfig, a ports.CreateAccountParams) (*ports.AccountResult, error) {
+func (c *Client) Create(ctx context.Context, s plugin.ServerConfig, a plugin.CreateAccountParams) (*plugin.AccountResult, error) {
 	if a.IP == "" {
 		return nil, apperr.Validation("invalid directadmin account parameters",
 			apperr.FieldError{Field: "ip", Message: "server has no IP address configured"})
@@ -188,7 +187,7 @@ func (c *Client) Create(ctx context.Context, s ports.ServerConfig, a ports.Creat
 	if err != nil {
 		return nil, err
 	}
-	return &ports.AccountResult{
+	return &plugin.AccountResult{
 		Username: a.Username,
 		Domain:   a.Domain,
 		IP:       a.IP,
@@ -200,7 +199,7 @@ func (c *Client) Create(ctx context.Context, s ports.ServerConfig, a ports.Creat
 }
 
 // Suspend suspends an account (CMD_API_SELECT_USERS suspend=Suspend).
-func (c *Client) Suspend(ctx context.Context, s ports.ServerConfig, username, reason string) error {
+func (c *Client) Suspend(ctx context.Context, s plugin.ServerConfig, username, reason string) error {
 	params := url.Values{
 		"select0": {username},
 		"suspend": {"Suspend"},
@@ -211,7 +210,7 @@ func (c *Client) Suspend(ctx context.Context, s ports.ServerConfig, username, re
 }
 
 // Unsuspend unsuspends an account (CMD_API_SELECT_USERS suspend=Unsuspend).
-func (c *Client) Unsuspend(ctx context.Context, s ports.ServerConfig, username string) error {
+func (c *Client) Unsuspend(ctx context.Context, s plugin.ServerConfig, username string) error {
 	params := url.Values{
 		"select0": {username},
 		"suspend": {"Unsuspend"},
@@ -224,7 +223,7 @@ func (c *Client) Unsuspend(ctx context.Context, s ports.ServerConfig, username s
 // account is not an error (idempotent - same as DeletePackage - a retried
 // terminate after the account was already removed on an earlier attempt
 // must succeed, not fail forever).
-func (c *Client) Terminate(ctx context.Context, s ports.ServerConfig, username string) error {
+func (c *Client) Terminate(ctx context.Context, s plugin.ServerConfig, username string) error {
 	params := url.Values{
 		"select0":   {username},
 		"delete":    {"yes"},
@@ -238,7 +237,7 @@ func (c *Client) Terminate(ctx context.Context, s ports.ServerConfig, username s
 }
 
 // ChangePackage moves an account to another package (CMD_API_MODIFY_USER).
-func (c *Client) ChangePackage(ctx context.Context, s ports.ServerConfig, username, pkg string) error {
+func (c *Client) ChangePackage(ctx context.Context, s plugin.ServerConfig, username, pkg string) error {
 	params := url.Values{
 		"action":  {"package"},
 		"user":    {username},
@@ -249,7 +248,7 @@ func (c *Client) ChangePackage(ctx context.Context, s ports.ServerConfig, userna
 }
 
 // ChangePassword sets a new account password (CMD_API_USER_PASSWD).
-func (c *Client) ChangePassword(ctx context.Context, s ports.ServerConfig, username, password string) error {
+func (c *Client) ChangePassword(ctx context.Context, s plugin.ServerConfig, username, password string) error {
 	params := url.Values{
 		"username": {username},
 		"passwd":   {password},
@@ -267,8 +266,8 @@ func (c *Client) ChangePassword(ctx context.Context, s ports.ServerConfig, usern
 // WordPress, ClamAV, etc.) survive onto the new package, since DirectAdmin
 // has no separate feature-list object like cPanel's. Idempotent so
 // provisioning retries are safe. Size limits are in MB; a limit equal to
-// ports.Unlimited sets the paired u<field>=ON flag.
-func (c *Client) EnsurePackage(ctx context.Context, s ports.ServerConfig, spec ports.PackageSpec) error {
+// plugin.Unlimited sets the paired u<field>=ON flag.
+func (c *Client) EnsurePackage(ctx context.Context, s plugin.ServerConfig, spec plugin.PackageSpec) error {
 	if spec.Name == "" {
 		return apperr.Validation("invalid directadmin package parameters",
 			apperr.FieldError{Field: "name", Message: "is required"})
@@ -291,7 +290,7 @@ func (c *Client) EnsurePackage(ctx context.Context, s ports.ServerConfig, spec p
 // spec.TemplatePackage's current raw fields (if set) as the base - EXCEPT
 // the canonical resource-limit fields (daManagedFields: quota, bandwidth,
 // vdomains, nsubdomains, domainptr, nemails, mysql, ftp and their u<field>
-// companions), which this app fully owns via domain.ProvisionKey and must
+// companions), which this app fully owns via plugin.ProvisionKey and must
 // never silently inherit from the template, even when the admin hasn't
 // modeled that particular resource as a Dynamic Spec on this product (a
 // template with every field checked "Unlimited" - a common WHMCS/DA base
@@ -310,7 +309,7 @@ func (c *Client) EnsurePackage(ctx context.Context, s ports.ServerConfig, spec p
 // otherwise omits the key entirely - never send "OFF" as a value here. The
 // read (if any) happens once per call, reused for both the create and modify
 // attempt.
-func (c *Client) mergedPackageParams(ctx context.Context, s ports.ServerConfig, spec ports.PackageSpec, action string) (url.Values, error) {
+func (c *Client) mergedPackageParams(ctx context.Context, s plugin.ServerConfig, spec plugin.PackageSpec, action string) (url.Values, error) {
 	params := url.Values{}
 	if spec.TemplatePackage != "" {
 		tmpl, err := c.readPackageFields(ctx, s, spec.TemplatePackage)
@@ -362,9 +361,9 @@ func daManagedFields() map[string]bool {
 // CMD_API_PACKAGES_USER?package=<name> - the same read-only command
 // ListPackages already calls, switched by DirectAdmin to a single-package
 // dump when a name is given. Internal to EnsurePackage's template-clone
-// merge; deliberately not exposed on ports.ServerModule since cPanel has no
+// merge; deliberately not exposed on plugin.ServerModule since cPanel has no
 // equivalent concept (FeatureList is a live reference, never cloned).
-func (c *Client) readPackageFields(ctx context.Context, s ports.ServerConfig, name string) (url.Values, error) {
+func (c *Client) readPackageFields(ctx context.Context, s plugin.ServerConfig, name string) (url.Values, error) {
 	return c.call(ctx, s, http.MethodGet, "CMD_API_PACKAGES_USER", url.Values{"package": {name}}, true)
 }
 
@@ -381,7 +380,7 @@ func cloneValues(v url.Values) url.Values {
 
 // DeletePackage removes a user package (action=delete). A missing package is not
 // an error (idempotent terminate).
-func (c *Client) DeletePackage(ctx context.Context, s ports.ServerConfig, name string) error {
+func (c *Client) DeletePackage(ctx context.Context, s plugin.ServerConfig, name string) error {
 	if name == "" {
 		return apperr.Validation("invalid directadmin parameters",
 			apperr.FieldError{Field: "name", Message: "is required"})
@@ -405,7 +404,7 @@ func (c *Client) DeletePackage(ctx context.Context, s ports.ServerConfig, name s
 // read-only GETs, acceptable for the rare terminate/resize cleanup path it
 // guards. A user deleted mid-scan (NotFound) is skipped, any other read
 // failure surfaces so the caller can fail safe (keep the package).
-func (c *Client) PackageInUse(ctx context.Context, s ports.ServerConfig, name string) (bool, error) {
+func (c *Client) PackageInUse(ctx context.Context, s plugin.ServerConfig, name string) (bool, error) {
 	if name == "" {
 		return false, apperr.Validation("invalid directadmin parameters",
 			apperr.FieldError{Field: "name", Message: "is required"})
@@ -431,7 +430,7 @@ func (c *Client) PackageInUse(ctx context.Context, s ports.ServerConfig, name st
 
 // daPackageParams builds CMD_API_MANAGE_USER_PACKAGES form values from a
 // PackageSpec, mapping each knob to its DirectAdmin field. Unlimited limits set the paired u<field>=ON flag.
-func daPackageParams(spec ports.PackageSpec, action string) url.Values {
+func daPackageParams(spec plugin.PackageSpec, action string) url.Values {
 	params := url.Values{"action": {action}}
 	if action == "create" {
 		params.Set("add", "Submit")
@@ -447,7 +446,7 @@ func daPackageParams(spec ports.PackageSpec, action string) url.Values {
 		if !ok {
 			continue
 		}
-		if v == ports.Unlimited {
+		if v == plugin.Unlimited {
 			params.Set("u"+name, "ON")
 			params.Set(name, "0")
 		} else {
@@ -471,7 +470,7 @@ func daOnOff(b bool) string {
 // failures), for the admin product form's package-name picker. Like
 // CMD_API_SHOW_USER_CONFIG/CMD_API_SHOW_USERS, this is a read-only dump
 // command: it carries no `error=0` marker on success, only `list[]=...`.
-func (c *Client) ListPackages(ctx context.Context, s ports.ServerConfig) ([]string, error) {
+func (c *Client) ListPackages(ctx context.Context, s plugin.ServerConfig) ([]string, error) {
 	vals, err := c.call(ctx, s, http.MethodGet, "CMD_API_PACKAGES_USER", url.Values{}, true)
 	if err != nil {
 		return nil, err
@@ -484,16 +483,16 @@ func (c *Client) ListPackages(ctx context.Context, s ports.ServerConfig) ([]stri
 }
 
 // AccountInfo fetches the raw user config dump (CMD_API_SHOW_USER_CONFIG) and
-// maps it to ports.AccountInfo. The dump has no `error=0` marker on success;
+// maps it to plugin.AccountInfo. The dump has no `error=0` marker on success;
 // `error=1` marks failure (mapped to NOT_FOUND/EXTERNAL).
-func (c *Client) AccountInfo(ctx context.Context, s ports.ServerConfig, username string) (*ports.AccountInfo, error) {
+func (c *Client) AccountInfo(ctx context.Context, s plugin.ServerConfig, username string) (*plugin.AccountInfo, error) {
 	params := url.Values{"user": {username}}
 	vals, err := c.call(ctx, s, http.MethodGet, "CMD_API_SHOW_USER_CONFIG", params, true)
 	if err != nil {
 		return nil, err
 	}
 
-	info := &ports.AccountInfo{
+	info := &plugin.AccountInfo{
 		Username:  vals.Get("username"),
 		Domain:    vals.Get("domain"),
 		Package:   vals.Get("package"),
@@ -523,18 +522,18 @@ func (c *Client) AccountInfo(ctx context.Context, s ports.ServerConfig, username
 // valid admin/reseller login. DirectAdmin exposes no reseller-safe version or
 // nameserver API comparable to WHM's, so the returned ServerInfo carries no
 // auto-population metadata; a nil error simply means the connection works.
-func (c *Client) TestConnection(ctx context.Context, s ports.ServerConfig) (*ports.ServerInfo, error) {
+func (c *Client) TestConnection(ctx context.Context, s plugin.ServerConfig) (*plugin.ServerInfo, error) {
 	if _, err := c.call(ctx, s, http.MethodGet, "CMD_API_SHOW_USERS", url.Values{}, true); err != nil {
 		return nil, err
 	}
-	return &ports.ServerInfo{}, nil
+	return &plugin.ServerInfo{}, nil
 }
 
 // SSOURL returns a control-panel login URL formatted from the configured
 // login-key URL pattern. DirectAdmin has no session-creation API comparable
 // to cPanel's create_user_session, so without a configured pattern this
 // returns an EXTERNAL "unsupported" error.
-func (c *Client) SSOURL(_ context.Context, s ports.ServerConfig, username string) (string, error) {
+func (c *Client) SSOURL(_ context.Context, s plugin.ServerConfig, username string) (string, error) {
 	if c.cfg.LoginKeyURLPattern == "" {
 		return "", apperr.New(apperr.CodeExternal,
 			"directadmin: SSO unsupported: login-key URL pattern not configured")
@@ -561,7 +560,7 @@ func parseDABool(v string) bool {
 // nopLogger is used when no IntegrationLogger is provided.
 type nopLogger struct{}
 
-func (nopLogger) Log(context.Context, ports.IntegrationCall) {}
+func (nopLogger) Log(context.Context, plugin.IntegrationCall) {}
 
 // systemClock is used when no Clock is provided.
 type systemClock struct{}

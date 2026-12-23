@@ -3,10 +3,10 @@
 package plugins
 
 import (
-	"github.com/tsdlamongan/whcms/backend/internal/integration/cpanel"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/directadmin"
-	"github.com/tsdlamongan/whcms/backend/internal/integration/duitku"
 	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/plugins/cpanel"
+	"github.com/tsdlamongan/whcms/backend/plugins/directadmin"
+	"github.com/tsdlamongan/whcms/backend/plugins/duitku"
 	"github.com/tsdlamongan/whcms/backend/plugins/winpay"
 )
 

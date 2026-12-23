@@ -11,8 +11,8 @@ import (
 	"strings"
 	"time"
 
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // maxResponseBytes caps how much of a DirectAdmin response is read.
@@ -26,12 +26,12 @@ const maxLoggedBody = 2048
 // expectDump marks commands whose success response is a raw url-encoded dump
 // without an `error=0` marker (CMD_API_SHOW_USER_CONFIG). For every other
 // command a response without an `error` key is treated as unexpected.
-func (c *Client) call(ctx context.Context, s ports.ServerConfig, method, command string, params url.Values, expectDump bool) (url.Values, error) {
+func (c *Client) call(ctx context.Context, s plugin.ServerConfig, method, command string, params url.Values, expectDump bool) (url.Values, error) {
 	endpoint := "/" + command
 	start := c.clk.Now()
 
 	logCall := func(status int, success bool, response any, errMsg string) {
-		c.il.Log(ctx, ports.IntegrationCall{
+		c.il.Log(ctx, plugin.IntegrationCall{
 			Provider:   providerName,
 			Endpoint:   endpoint,
 			Method:     method,
@@ -96,7 +96,7 @@ func (c *Client) call(ctx context.Context, s ports.ServerConfig, method, command
 // network errors and 5xx responses; POSTs get exactly one attempt. The
 // response body is fully read (capped) and the connection closed before
 // returning.
-func (c *Client) do(ctx context.Context, s ports.ServerConfig, method, endpoint string, params url.Values) (*http.Response, []byte, error) {
+func (c *Client) do(ctx context.Context, s plugin.ServerConfig, method, endpoint string, params url.Values) (*http.Response, []byte, error) {
 	base := baseURL(s) + endpoint
 
 	attempts := 1
@@ -144,7 +144,7 @@ func (c *Client) do(ctx context.Context, s ports.ServerConfig, method, endpoint 
 
 // newRequest builds the command request with Basic auth. GET commands carry
 // params in the query string; POST commands as a form body.
-func (c *Client) newRequest(ctx context.Context, s ports.ServerConfig, method, base string, params url.Values) (*http.Request, error) {
+func (c *Client) newRequest(ctx context.Context, s plugin.ServerConfig, method, base string, params url.Values) (*http.Request, error) {
 	var (
 		reqURL = base
 		body   io.Reader
@@ -167,7 +167,7 @@ func (c *Client) newRequest(ctx context.Context, s ports.ServerConfig, method, b
 
 // basicPassword picks the Basic-auth secret: the server password, falling
 // back to the API token (DirectAdmin login keys are passed as the password).
-func basicPassword(s ports.ServerConfig) string {
+func basicPassword(s plugin.ServerConfig) string {
 	if s.Password != "" {
 		return s.Password
 	}
@@ -176,7 +176,7 @@ func basicPassword(s ports.ServerConfig) string {
 
 // schemeAndPort resolves the URL scheme from use_ssl and defaults the port
 // to 2222 when unset.
-func schemeAndPort(s ports.ServerConfig) (string, int) {
+func schemeAndPort(s plugin.ServerConfig) (string, int) {
 	scheme := "http"
 	if s.UseSSL {
 		scheme = "https"
@@ -188,7 +188,7 @@ func schemeAndPort(s ports.ServerConfig) (string, int) {
 	return scheme, port
 }
 
-func baseURL(s ports.ServerConfig) string {
+func baseURL(s plugin.ServerConfig) string {
 	scheme, port := schemeAndPort(s)
 	return fmt.Sprintf("%s://%s:%d", scheme, s.Hostname, port)
 }
@@ -279,13 +279,13 @@ func mapAPIError(command, text, details string) *apperr.Error {
 // circuit for BreakerCooldown; any successfully received (parsed-or-not,
 // non-5xx) response closes it.
 
-func (c *Client) breakerAllow(s ports.ServerConfig) bool {
+func (c *Client) breakerAllow(s plugin.ServerConfig) bool {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	return !c.clk.Now().Before(c.breakers[baseURL(s)].openUntil)
 }
 
-func (c *Client) breakerFailure(s ports.ServerConfig) {
+func (c *Client) breakerFailure(s plugin.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	b := c.breakers[baseURL(s)]
@@ -296,7 +296,7 @@ func (c *Client) breakerFailure(s ports.ServerConfig) {
 	c.breakers[baseURL(s)] = b
 }
 
-func (c *Client) breakerSuccess(s ports.ServerConfig) {
+func (c *Client) breakerSuccess(s plugin.ServerConfig) {
 	c.mu.Lock()
 	defer c.mu.Unlock()
 	delete(c.breakers, baseURL(s))
@@ -333,7 +333,7 @@ func redactValues(v url.Values) map[string]string {
 }
 
 // requestLog builds the redacted request payload for the integration log.
-func requestLog(s ports.ServerConfig, params url.Values) map[string]string {
+func requestLog(s plugin.ServerConfig, params url.Values) map[string]string {
 	out := redactValues(params)
 	out["host"] = s.Hostname
 	return out

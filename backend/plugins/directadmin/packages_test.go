@@ -11,23 +11,22 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
-func testDAPackageSpec() ports.PackageSpec {
-	return ports.PackageSpec{
+func testDAPackageSpec() plugin.PackageSpec {
+	return plugin.PackageSpec{
 		Name: "whcms_s42",
-		Limits: map[domain.ProvisionKey]int64{
-			domain.SpecDisk:          10240,           // MB
-			domain.SpecBandwidth:     ports.Unlimited, // unlimited
-			domain.SpecAddonDomains:  5,
-			domain.SpecSubdomains:    10,
-			domain.SpecParkedDomains: 2,
-			domain.SpecEmailAccounts: 50,
-			domain.SpecDatabases:     20,
-			domain.SpecFTPAccounts:   8,
+		Limits: map[plugin.ProvisionKey]int64{
+			plugin.SpecDisk:          10240,            // MB
+			plugin.SpecBandwidth:     plugin.Unlimited, // unlimited
+			plugin.SpecAddonDomains:  5,
+			plugin.SpecSubdomains:    10,
+			plugin.SpecParkedDomains: 2,
+			plugin.SpecEmailAccounts: 50,
+			plugin.SpecDatabases:     20,
+			plugin.SpecFTPAccounts:   8,
 		},
 	}
 }
@@ -143,10 +142,10 @@ func TestEnsurePackage_TemplatePackage_DoesNotLeakUnmodeledResourceLimits(t *tes
 	// Only "disk" is a Dynamic Spec the customer configured - every other
 	// canonical resource key is intentionally absent from Limits, as it
 	// would be for a product where the admin only modeled disk.
-	spec := ports.PackageSpec{
+	spec := plugin.PackageSpec{
 		Name:            "whcms_s42",
 		TemplatePackage: "template_pkg",
-		Limits:          map[domain.ProvisionKey]int64{domain.SpecDisk: 10240},
+		Limits:          map[plugin.ProvisionKey]int64{plugin.SpecDisk: 10240},
 	}
 	require.NoError(t, c.EnsurePackage(context.Background(), serverConfig(t, ts), spec))
 
@@ -254,7 +253,7 @@ func TestEnsurePackageModifiesWhenExists(t *testing.T) {
 
 func TestEnsurePackageMissingName(t *testing.T) {
 	c, _ := newTestClient(t, testConfig())
-	err := c.EnsurePackage(context.Background(), ports.ServerConfig{Hostname: "x"}, ports.PackageSpec{})
+	err := c.EnsurePackage(context.Background(), plugin.ServerConfig{Hostname: "x"}, plugin.PackageSpec{})
 	requireAppErr(t, err, apperr.CodeValidation)
 }
 
@@ -288,7 +287,7 @@ func TestDeletePackageNotFoundIsSuccess(t *testing.T) {
 
 func TestDeletePackageMissingName(t *testing.T) {
 	c, _ := newTestClient(t, testConfig())
-	err := c.DeletePackage(context.Background(), ports.ServerConfig{Hostname: "x"}, "")
+	err := c.DeletePackage(context.Background(), plugin.ServerConfig{Hostname: "x"}, "")
 	requireAppErr(t, err, apperr.CodeValidation)
 }
 
@@ -357,7 +356,7 @@ func TestPackageInUseSkipsUserDeletedMidScan(t *testing.T) {
 func TestPackageInUseErrors(t *testing.T) {
 	// Empty name is a local validation error.
 	c, _ := newTestClient(t, testConfig())
-	_, err := c.PackageInUse(context.Background(), ports.ServerConfig{Hostname: "x"}, "")
+	_, err := c.PackageInUse(context.Background(), plugin.ServerConfig{Hostname: "x"}, "")
 	requireAppErr(t, err, apperr.CodeValidation)
 
 	// A non-NotFound per-user read failure surfaces (fail safe at the caller).

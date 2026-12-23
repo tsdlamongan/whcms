@@ -17,10 +17,9 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // test harness
@@ -87,14 +86,14 @@ func whmFail(w http.ResponseWriter, command, reason string) {
 	_, _ = w.Write([]byte(whmBody(0, reason, command, nil)))
 }
 
-func serverConfigFor(t *testing.T, rawURL string) ports.ServerConfig {
+func serverConfigFor(t *testing.T, rawURL string) plugin.ServerConfig {
 	t.Helper()
 	u, err := url.Parse(rawURL)
 	require.NoError(t, err)
 	port, err := strconv.Atoi(u.Port())
 	require.NoError(t, err)
-	return ports.ServerConfig{
-		ID: 1, Name: "test-whm", Module: domain.ModuleCpanel,
+	return plugin.ServerConfig{
+		ID: 1, Name: "test-whm", Module: providerName,
 		Hostname: u.Hostname(), Port: port,
 		Username: "root", APIToken: "sometoken",
 		UseSSL: u.Scheme == "https",
@@ -103,7 +102,7 @@ func serverConfigFor(t *testing.T, rawURL string) ports.ServerConfig {
 
 // newHarness spins up an httptest server around handler and returns a Client
 // pointed at it plus the capture/log fixtures.
-func newHarness(t *testing.T, cfg Config, handler http.HandlerFunc) (*Client, ports.ServerConfig, *recorder, *mocks.MockIntegrationLogger) {
+func newHarness(t *testing.T, cfg Config, handler http.HandlerFunc) (*Client, plugin.ServerConfig, *recorder, *mocks.MockIntegrationLogger) {
 	t.Helper()
 	rec := &recorder{next: handler}
 	ts := httptest.NewServer(rec)
@@ -122,7 +121,7 @@ func asAppErr(t *testing.T, err error) *apperr.Error {
 	return ae
 }
 
-var testAccount = ports.CreateAccountParams{
+var testAccount = plugin.CreateAccountParams{
 	Username: "alice",
 	Domain:   "alice.example.com",
 	Password: "Str0ngPass!23",
@@ -140,13 +139,13 @@ func TestName(t *testing.T) {
 func TestBaseURL(t *testing.T) {
 	cases := []struct {
 		name string
-		in   ports.ServerConfig
+		in   plugin.ServerConfig
 		want string
 	}{
-		{"ssl default port", ports.ServerConfig{Hostname: "whm1.example.com", UseSSL: true}, "https://whm1.example.com:2087"},
-		{"plain default port", ports.ServerConfig{Hostname: "whm1.example.com"}, "http://whm1.example.com:2086"},
-		{"explicit port", ports.ServerConfig{Hostname: "localhost", Port: 9090}, "http://localhost:9090"},
-		{"explicit ssl port", ports.ServerConfig{Hostname: "localhost", Port: 2083, UseSSL: true}, "https://localhost:2083"},
+		{"ssl default port", plugin.ServerConfig{Hostname: "whm1.example.com", UseSSL: true}, "https://whm1.example.com:2087"},
+		{"plain default port", plugin.ServerConfig{Hostname: "whm1.example.com"}, "http://whm1.example.com:2086"},
+		{"explicit port", plugin.ServerConfig{Hostname: "localhost", Port: 9090}, "http://localhost:9090"},
+		{"explicit ssl port", plugin.ServerConfig{Hostname: "localhost", Port: 2083, UseSSL: true}, "https://localhost:2083"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -331,15 +330,15 @@ func TestCreate_Validation(t *testing.T) {
 
 	cases := []struct {
 		name   string
-		mutate func(*ports.CreateAccountParams)
+		mutate func(*plugin.CreateAccountParams)
 		field  string
 	}{
-		{"empty username", func(a *ports.CreateAccountParams) { a.Username = "" }, "username"},
-		{"uppercase username", func(a *ports.CreateAccountParams) { a.Username = "Alice" }, "username"},
-		{"leading digit", func(a *ports.CreateAccountParams) { a.Username = "9alice" }, "username"},
-		{"too long username", func(a *ports.CreateAccountParams) { a.Username = "abcdefghijklmnopq" }, "username"},
-		{"empty domain", func(a *ports.CreateAccountParams) { a.Domain = "" }, "domain"},
-		{"short password", func(a *ports.CreateAccountParams) { a.Password = "short" }, "password"},
+		{"empty username", func(a *plugin.CreateAccountParams) { a.Username = "" }, "username"},
+		{"uppercase username", func(a *plugin.CreateAccountParams) { a.Username = "Alice" }, "username"},
+		{"leading digit", func(a *plugin.CreateAccountParams) { a.Username = "9alice" }, "username"},
+		{"too long username", func(a *plugin.CreateAccountParams) { a.Username = "abcdefghijklmnopq" }, "username"},
+		{"empty domain", func(a *plugin.CreateAccountParams) { a.Domain = "" }, "domain"},
+		{"short password", func(a *plugin.CreateAccountParams) { a.Password = "short" }, "password"},
 	}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -361,41 +360,41 @@ func TestMutatingOps_Success(t *testing.T) {
 	cases := []struct {
 		name       string
 		fn         string
-		invoke     func(c *Client, s ports.ServerConfig) error
+		invoke     func(c *Client, s plugin.ServerConfig) error
 		wantParams map[string]string
 	}{
 		{
 			"suspend", "suspendacct",
-			func(c *Client, s ports.ServerConfig) error {
+			func(c *Client, s plugin.ServerConfig) error {
 				return c.Suspend(context.Background(), s, "alice", "Overdue on payment")
 			},
 			map[string]string{"user": "alice", "reason": "Overdue on payment"},
 		},
 		{
 			"suspend without reason", "suspendacct",
-			func(c *Client, s ports.ServerConfig) error { return c.Suspend(context.Background(), s, "alice", "") },
+			func(c *Client, s plugin.ServerConfig) error { return c.Suspend(context.Background(), s, "alice", "") },
 			map[string]string{"user": "alice"},
 		},
 		{
 			"unsuspend", "unsuspendacct",
-			func(c *Client, s ports.ServerConfig) error { return c.Unsuspend(context.Background(), s, "alice") },
+			func(c *Client, s plugin.ServerConfig) error { return c.Unsuspend(context.Background(), s, "alice") },
 			map[string]string{"user": "alice"},
 		},
 		{
 			"terminate", "removeacct",
-			func(c *Client, s ports.ServerConfig) error { return c.Terminate(context.Background(), s, "alice") },
+			func(c *Client, s plugin.ServerConfig) error { return c.Terminate(context.Background(), s, "alice") },
 			map[string]string{"user": "alice"},
 		},
 		{
 			"change package", "changepackage",
-			func(c *Client, s ports.ServerConfig) error {
+			func(c *Client, s plugin.ServerConfig) error {
 				return c.ChangePackage(context.Background(), s, "alice", "platinum")
 			},
 			map[string]string{"user": "alice", "pkg": "platinum"},
 		},
 		{
 			"change password", "passwd",
-			func(c *Client, s ports.ServerConfig) error {
+			func(c *Client, s plugin.ServerConfig) error {
 				return c.ChangePassword(context.Background(), s, "alice", "N3wPassw0rd!")
 			},
 			map[string]string{"user": "alice", "password": "N3wPassw0rd!"},
@@ -429,14 +428,14 @@ func TestMutatingOps_AccountDoesNotExist(t *testing.T) {
 	// attempt of the very same retried job.
 	ops := []struct {
 		name   string
-		invoke func(c *Client, s ports.ServerConfig) error
+		invoke func(c *Client, s plugin.ServerConfig) error
 	}{
-		{"suspend", func(c *Client, s ports.ServerConfig) error { return c.Suspend(context.Background(), s, "ghost", "r") }},
-		{"unsuspend", func(c *Client, s ports.ServerConfig) error { return c.Unsuspend(context.Background(), s, "ghost") }},
-		{"change package", func(c *Client, s ports.ServerConfig) error {
+		{"suspend", func(c *Client, s plugin.ServerConfig) error { return c.Suspend(context.Background(), s, "ghost", "r") }},
+		{"unsuspend", func(c *Client, s plugin.ServerConfig) error { return c.Unsuspend(context.Background(), s, "ghost") }},
+		{"change package", func(c *Client, s plugin.ServerConfig) error {
 			return c.ChangePackage(context.Background(), s, "ghost", "gold")
 		}},
-		{"change password", func(c *Client, s ports.ServerConfig) error {
+		{"change password", func(c *Client, s plugin.ServerConfig) error {
 			return c.ChangePassword(context.Background(), s, "ghost", "N3wPassw0rd!")
 		}},
 	}
@@ -475,7 +474,7 @@ func TestTerminate_ErrorPropagates(t *testing.T) {
 
 func TestMutatingOps_Validation(t *testing.T) {
 	c := New(Config{}, nil, nil, nil)
-	s := ports.ServerConfig{Hostname: "unused"}
+	s := plugin.ServerConfig{Hostname: "unused"}
 	ctx := context.Background()
 
 	assert.Equal(t, apperr.CodeValidation, asAppErr(t, c.Suspend(ctx, s, "", "r")).Code)
@@ -733,15 +732,15 @@ func TestParseNameservers(t *testing.T) {
 func TestAuthHeader(t *testing.T) {
 	// API token -> token scheme.
 	assert.Equal(t, "whm root:tok123",
-		authHeader(ports.ServerConfig{Username: "root", APIToken: "tok123"}))
+		authHeader(plugin.ServerConfig{Username: "root", APIToken: "tok123"}))
 	// Password only -> HTTP Basic auth (the WHMCS-compatible fallback).
 	assert.Equal(t, "Basic "+base64.StdEncoding.EncodeToString([]byte("root:s3cret")),
-		authHeader(ports.ServerConfig{Username: "root", Password: "s3cret"}))
+		authHeader(plugin.ServerConfig{Username: "root", Password: "s3cret"}))
 	// Token wins when both are set.
 	assert.Equal(t, "whm root:tok123",
-		authHeader(ports.ServerConfig{Username: "root", APIToken: "tok123", Password: "s3cret"}))
+		authHeader(plugin.ServerConfig{Username: "root", APIToken: "tok123", Password: "s3cret"}))
 	// No credential -> no header.
-	assert.Equal(t, "", authHeader(ports.ServerConfig{Username: "root"}))
+	assert.Equal(t, "", authHeader(plugin.ServerConfig{Username: "root"}))
 }
 
 func TestTestConnection_PasswordBasicAuth(t *testing.T) {
@@ -1096,7 +1095,7 @@ func TestNilDependencyDefaults(t *testing.T) {
 	assert.NotNil(t, c.plain)
 	assert.NotNil(t, c.insecure)
 	// nop logger + system clock must not panic
-	c.log.Log(context.Background(), ports.IntegrationCall{})
+	c.log.Log(context.Background(), plugin.IntegrationCall{})
 	assert.False(t, c.clock.Now().IsZero())
 }
 

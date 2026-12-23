@@ -14,9 +14,8 @@ import (
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
 
-	"github.com/tsdlamongan/whcms/backend/internal/domain"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // mockWHMAddr returns the host:port of the mockserver WHM (README §2),
@@ -50,8 +49,8 @@ func TestIntegration_MockserverWHM(t *testing.T) {
 
 	ctx := context.Background()
 	c := New(Config{}, nil, nil, nil)
-	s := ports.ServerConfig{
-		ID: 1, Name: "mock-whm", Module: domain.ModuleCpanel,
+	s := plugin.ServerConfig{
+		ID: 1, Name: "mock-whm", Module: providerName,
 		Hostname: host, Port: port,
 		Username: "root", APIToken: "goodtoken", UseSSL: false,
 	}
@@ -64,7 +63,7 @@ func TestIntegration_MockserverWHM(t *testing.T) {
 	username := "vf" + hex.EncodeToString(suffix) // 2+12 = 14 chars
 	domainName := username + ".example.com"
 
-	acct := ports.CreateAccountParams{
+	acct := plugin.CreateAccountParams{
 		Username: username, Domain: domainName,
 		Password: "Vf!" + hex.EncodeToString(suffix), Package: "gold",
 		Email: username + "@example.com",
