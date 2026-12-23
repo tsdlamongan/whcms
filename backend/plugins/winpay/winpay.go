@@ -66,17 +66,17 @@ func Plugin() plugin.GatewayPlugin {
 		ID:   id,
 		Name: "WinPay",
 		Fields: []plugin.Field{
-			{Key: "partner_id", Label: "Partner ID", Required: true, Help: "The client key you got from WinPay."},
-			{Key: "mode", Label: "Mode", Required: true, Default: "sandbox", Options: []plugin.Option{
+			{Key: "partner_id", Label: "Partner ID", Required: true, Env: "WINPAY_PARTNER_ID", Help: "The client key you got from WinPay."},
+			{Key: "mode", Label: "Mode", Required: true, Default: "sandbox", Env: "WINPAY_ENV", Options: []plugin.Option{
 				{Value: "sandbox", Label: "Sandbox"}, {Value: "production", Label: "Production"},
 			}},
-			{Key: "private_key", Label: "Your private key", Required: true, Secret: true, Multiline: true,
+			{Key: "private_key", Label: "Your private key", Required: true, Secret: true, Multiline: true, Env: "WINPAY_PRIVATE_KEY",
 				Help: "The RSA private key that belongs to the public key you gave to WinPay. Stored encrypted."},
-			{Key: "public_key", Label: "WinPay public key", Required: true, Multiline: true,
+			{Key: "public_key", Label: "WinPay public key", Required: true, Multiline: true, Env: "WINPAY_PUBLIC_KEY",
 				Help: "WinPay signs its payment notifications with this key. It is different for sandbox and production."},
-			{Key: "channels", Label: "Payment channels", Required: true, Multiple: true, Options: channels,
+			{Key: "channels", Label: "Payment channels", Required: true, Multiple: true, Options: channels, Env: "WINPAY_CHANNELS",
 				Help: "Tick only the channels WinPay activated for your account."},
-			{Key: "base_url", Label: "Base URL",
+			{Key: "base_url", Label: "Base URL", Env: "WINPAY_BASE_URL",
 				Help: "Only for a custom endpoint, such as the local mock server. Leave blank to use the URL of the selected mode."},
 		},
 		New: func(h plugin.Host) plugin.PaymentGateway {

@@ -223,6 +223,7 @@ DATABASE_URL=postgres://root:postgres@localhost:5432/whmcs?sslmode=disable
 REDIS_ADDR=localhost:6379 REDIS_PASSWORD= REDIS_DB=0
 RUSTFS_ENDPOINT=http://localhost:9000 RUSTFS_ACCESS_KEY=rustfsadmin RUSTFS_SECRET_KEY=rustfsadmin RUSTFS_BUCKET=whmcs RUSTFS_USE_SSL=false
 DUITKU_MERCHANT_CODE=DXXXX DUITKU_API_KEY=xxx DUITKU_ENV=sandbox DUITKU_BASE_URL=   # empty→derive from DUITKU_ENV; set to mockserver URL in dev/E2E. All four are fallbacks for the admin-configurable gateway.duitku.merchant_code/mode/base_url/api_key_enc settings (§10) — whichever setting is blank falls back to its matching env var
+WINPAY_PARTNER_ID= WINPAY_ENV=sandbox WINPAY_PRIVATE_KEY= WINPAY_PUBLIC_KEY= WINPAY_CHANNELS= WINPAY_BASE_URL=   # same rule for the gateway.winpay.* settings; keys are one line of base64
 RDASH_RESELLER_ID= RDASH_API_KEY= RDASH_BASE_URL=https://api.dewabiz.co.id/v1   # real Dewabiz "RDash" reseller API; mockserver in dev/E2E; RESELLER_ID/API_KEY/BASE_URL are all fallbacks for the admin-configurable registrars.reseller_id/api_key_enc/base_url columns (§5) — base_url ("custom endpoint") lets an admin flip a registrar between mock and production with no restart
 TURNSTILE_SECRET_KEY= TURNSTILE_VERIFY_URL=   # optional CAPTCHA (Cloudflare Turnstile); secret ENV-only; VERIFY_URL empty→Cloudflare, mockserver in dev/E2E
 MAIL_DRIVER=log SMTP_HOST= SMTP_PORT=587 SMTP_USER= SMTP_PASS= MAIL_HTTP_URL=   # http driver posts JSON to MAIL_HTTP_URL (mockserver); MAIL_DRIVER=smtp REQUIRES SMTP_HOST (boot fails otherwise)
