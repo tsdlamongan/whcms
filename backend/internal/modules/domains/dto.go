@@ -60,11 +60,10 @@ type UpdateDomainRequest struct {
 	Contact   *ContactInput `json:"contact"`
 }
 
-// DNSRecordInput is one DNS record in a PUT /dns body. The type set matches
-// what the registrar actually supports (no TXT/NS/SRV/CAA - SPF is its own
-// legacy record type there, not folded into TXT).
+// DNSRecordInput is one DNS record in a PUT /dns body. The type set is what
+// the registrar documents (no NS/CAA/etc.). An SRV value is "weight port target".
 type DNSRecordInput struct {
-	Type  string `json:"type" validate:"required,oneof=A AAAA CNAME MX SPF"`
+	Type  string `json:"type" validate:"required,oneof=A AAAA CNAME MX TXT SRV SPF"`
 	Host  string `json:"host" validate:"max=253"`
 	Value string `json:"value" validate:"required,max=4096"`
 	TTL   int    `json:"ttl" validate:"omitempty,min=60,max=604800"`

@@ -177,6 +177,45 @@ test.describe('cart + domain management', () => {
 		await expect(page.getByTestId('dns-addon-required')).toHaveCount(0);
 	});
 
+	test('TXT and SRV records save to the registrar and survive a reload', async ({ page }) => {
+		await page.goto(`/domains/${domainId}?tab=dns`);
+		const first = await page.getByTestId(/^dns-row-/).count();
+		const srv = first + 1;
+
+		await page.getByTestId('dns-add-row').click();
+		await page.getByTestId(`dns-type-${first}`).selectOption('SPF');
+		await expect(page.getByTestId('dns-spf-hint')).toBeVisible();
+		await page.getByTestId(`dns-type-${first}`).selectOption('TXT');
+		await expect(page.getByTestId('dns-spf-hint')).toHaveCount(0);
+		await page.getByTestId(`dns-host-${first}`).fill('_dmarc');
+		await page.getByTestId(`dns-value-${first}`).fill('v=DMARC1; p=none');
+		await expect(page.getByTestId(`dns-prio-${first}`)).toBeDisabled();
+
+		await page.getByTestId('dns-add-row').click();
+		await page.getByTestId(`dns-type-${srv}`).selectOption('SRV');
+		await expect(page.getByTestId('dns-srv-hint')).toBeVisible();
+		await page.getByTestId(`dns-host-${srv}`).fill('_sip._tcp');
+		await page.getByTestId(`dns-prio-${srv}`).fill('10');
+
+		// A bare target is not a valid SRV value: the row is refused and the edits stay.
+		await page.getByTestId(`dns-value-${srv}`).fill('sip.example.com.');
+		await page.getByTestId('dns-save').locator('button').click();
+		await expect(page.getByTestId('dns-error')).toContainText(String(srv + 1));
+		await expect(page.getByTestId(`dns-host-${srv}`)).toHaveValue('_sip._tcp');
+
+		await page.getByTestId(`dns-value-${srv}`).fill('5 443 sip.example.com.');
+		await page.getByTestId('dns-save').locator('button').click();
+		await expect(page.getByTestId('dns-unsaved-hint')).toHaveCount(0);
+		await expect(page.getByTestId('dns-error')).toHaveCount(0);
+
+		await page.reload();
+		await expect(page.getByTestId(`dns-type-${first}`)).toHaveValue('TXT');
+		await expect(page.getByTestId(`dns-value-${first}`)).toHaveValue('v=DMARC1; p=none');
+		await expect(page.getByTestId(`dns-type-${srv}`)).toHaveValue('SRV');
+		await expect(page.getByTestId(`dns-prio-${srv}`)).toHaveValue('10');
+		await expect(page.getByTestId(`dns-value-${srv}`)).toHaveValue('5 443 sip.example.com.');
+	});
+
 	test('DNS tab is gated behind the DNS Management add-on until purchased', async ({ page }) => {
 		test.setTimeout(60_000);
 		const unmanagedDomain = `${uniqueDomainLabel()}.e2e.test`;

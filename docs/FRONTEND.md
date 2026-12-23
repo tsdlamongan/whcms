@@ -83,7 +83,7 @@ upgrade (pick product+cycle → POST upgrade endpoint → redirect to created in
 ### FE-CLIENT-DOMAINS — `(client)/domains/**`
 List: DataTable (domain, registrar status badge, expiry DateText, auto-renew toggle inline PATCH). Detail `[id]`:
 tabs Overview (dates, status, renew now → POST /domains/:id/renew → redirect invoice), Nameservers (2-4 inputs,
-PATCH), DNS (records table editor: type select A/AAAA/CNAME/MX/TXT/NS, host, value, TTL, prio; add/edit/delete
+PATCH), DNS (records table editor: type select A/AAAA/CNAME/MX/TXT/SRV/SPF (the registrar's documented set), host, value, TTL, prio; add/edit/delete
 rows client-side then PUT full set), EPP (reveal button GET /domains/:id/epp shows code copyable), Contact
 (registrant form PATCH). Above the tabs, `VerificationPanel.svelte` (CONTRACTS §16): while a domain owes documents it shows the
 verification state, the documented upload/suspend/delete timeline, the per-extension requirement list (`$lib/domainDocuments.ts`), a

@@ -625,7 +625,7 @@ func TestHandlerDNS(t *testing.T) {
 		UpdateDNSFn: func(ctx context.Context, clientID, domainID int64, in []ports.DNSRecord) ([]ports.DNSRecord, error) {
 			require.Len(t, in, 1)
 			assert.Equal(t, 3600, in[0].TTL) // defaulted
-			assert.Equal(t, "A", in[0].Type)
+			assert.Contains(t, []string{"A", "TXT", "SRV"}, in[0].Type)
 			return in, nil
 		},
 	}
@@ -640,8 +640,17 @@ func TestHandlerDNS(t *testing.T) {
 	assert.Equal(t, 422, status) // lowercase type fails oneof
 
 	status, _ = doJSON(t, app, "PUT", "/api/v1/domains/10/dns",
-		`{"records":[{"type":"A","value":"1.2.3.4"}]}`)
-	assert.Equal(t, 200, status)
+		`{"records":[{"type":"CAA","host":"@","value":"0 issue \"letsencrypt.org\""}]}`)
+	assert.Equal(t, 422, status) // the registrar has no CAA
+
+	for _, body := range []string{
+		`{"records":[{"type":"A","value":"1.2.3.4"}]}`,
+		`{"records":[{"type":"TXT","host":"_dmarc","value":"v=DMARC1; p=none"}]}`,
+		`{"records":[{"type":"SRV","host":"_sip._tcp","value":"5 443 sip.example.com.","prio":10}]}`,
+	} {
+		status, _ = doJSON(t, app, "PUT", "/api/v1/domains/10/dns", body)
+		assert.Equal(t, 200, status, body)
+	}
 }
 
 func TestHandlerEPPAndRenew(t *testing.T) {
