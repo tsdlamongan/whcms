@@ -53,7 +53,7 @@ func (f *invoiceCreatorFwd) CreateInvoice(ctx context.Context, in ports.CreateIn
 
 | Forwarder | Interface | Real impl (bind after construction) | Consumed by (Deps field) |
 |---|---|---|---|
-| invoice creator | `ports.InvoiceCreator` (`CreateInvoice`) | `billing.Service` | orders.Invoices, clients.Invoices, provisioning.Billing, domains.Invoices |
+| invoice creator | `ports.InvoiceCreator` (`CreateInvoice`, `NotifyInvoiceCreated`) | `billing.Service` | orders.Invoices, clients.Invoices, provisioning.Billing, domains.Invoices |
 | service activator | `ports.ServiceActivator` (`ActivateOrder`) | `orders.Service` | billing.Activator, worker Deps.Orders |
 | service renewer | `ports.ServiceRenewer` (`RenewService`, `ApplyUpgrade`) | `provisioning.Service` | billing.Renewer |
 | domain renewer | `ports.DomainRenewer` (`RenewDomainAfterPayment`) | `domains.Service` | billing.DomainRenewer |

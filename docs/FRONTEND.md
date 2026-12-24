@@ -61,8 +61,8 @@ POST /auth/reset-password → redirect /login. All with proper error surfacing (
 `/order/product/[slug]`: configure (cycle select w/ prices, configurable options, domain input: register-new
 (availability check POST /domains/check debounced) | transfer (epp later) | own-domain), add to cart.
 `/order/domain`: standalone domain search (multi-TLD result list, prices, add register/transfer to cart).
-`/order/cart`: items list, remove, coupon apply (POST /coupons/validate), totals w/ tax preview (client-side calc
-display only; server is source of truth), proceed → if !locals.user: inline login/register panel (reuse auth
+`/order/cart`: items list, remove, coupon apply (POST /coupons/validate), totals w/ tax preview (client-side calc,
+per-product and per-TLD tax rates included, display only; server is source of truth), proceed → if !locals.user: inline login/register panel (reuse auth
 endpoints; on register instruct email verification; block checkout until verified — show state clearly);
 checkout submit → POST /api/v1/orders → redirect `/billing/invoices/<invoice_id>` (client area) to pay.
 Cart store: $state in localStorage-persisted rune store (guard browser), items typed per CONTRACTS order input.
@@ -121,7 +121,8 @@ detail tabs: Summary (profile edit + status + credit balance + add/deduct credit
 sets returned tokens via a dedicated +server.ts that swaps cookies then redirects to /dashboard), Services,
 Domains, Invoices, Tickets (embedded filtered DataTables), Notes (admin notes textarea), Contacts. CSV export
 button (streams /admin/clients/export.csv via proxy). Orders: DataTable + detail (items, linked invoice, client;
-actions accept/cancel/fraud w/ ConfirmDialog).
+actions accept/cancel/fraud w/ ConfirmDialog) + Add New Order (`/admin/orders/new`: client search, product and
+domain items, price override per item, tax exempt, apply to renewals, Calculate Total via /admin/orders/quote).
 
 ### FE-ADMIN-BILLING — `/admin/invoices/**`, `/admin/transactions`, `/admin/reports/**`, `/admin/gateways`, `/admin/plugins`
 Invoices: DataTable (filters status/date/client), detail (invoice view + items editor for draft?, add manual
