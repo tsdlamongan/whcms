@@ -2227,3 +2227,59 @@ func TestCancelServiceLeavesAnInvoicePaidMeanwhile(t *testing.T) {
 	_, err := f.svc.CancelService(context.Background(), 10, 7, 42, CancelServiceInput{Mode: CancelModeImmediate})
 	require.NoError(t, err)
 }
+
+func TestUpgradeServiceTaxRate(t *testing.T) {
+	for name, tt := range map[string]struct{ own, target, want *float64 }{
+		"follows the target product":     {target: ptr(0.0), want: ptr(0.0)},
+		"the service's own rate wins":    {own: ptr(0.0), target: ptr(11.0), want: ptr(0.0)},
+		"neither: billing's global rate": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture()
+			f.service = baseService(domain.ServiceActive)
+			f.service.TaxRate = tt.own
+			f.withUpgradeProducts(200_000)
+			lookup := f.products.GetByIDFn
+			f.products.GetByIDFn = func(ctx context.Context, id int64) (*domain.Product, error) {
+				p, err := lookup(ctx, id)
+				if id == 6 {
+					p.TaxRate = tt.target
+				}
+				return p, err
+			}
+			var got *float64
+			f.billing.CreateInvoiceFn = func(_ context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {
+				got = in.Items[0].TaxRate
+				return &domain.Invoice{ID: 77, ClientID: in.ClientID, Status: domain.InvoiceUnpaid}, nil
+			}
+			_, err := f.svc.UpgradeService(context.Background(), 10, 7, 42,
+				UpgradeServiceInput{ProductID: 6, Cycle: domain.CycleMonthly})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestAdminUpdateServiceTaxRate(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	update := func(in AdminUpdateServiceInput) (*domain.Service, error) {
+		return f.svc.AdminUpdateService(context.Background(), 10, 42, in)
+	}
+
+	got, err := update(AdminUpdateServiceInput{TaxRate: domain.TaxRatePatch{Set: true, Rate: ptr(0.0)}})
+	require.NoError(t, err)
+	require.NotNil(t, got.TaxRate)
+	assert.Zero(t, *got.TaxRate)
+
+	got, err = update(AdminUpdateServiceInput{Notes: ptr("x")})
+	require.NoError(t, err)
+	assert.NotNil(t, got.TaxRate, "an absent tax_rate leaves it alone")
+
+	got, err = update(AdminUpdateServiceInput{TaxRate: domain.TaxRatePatch{Set: true}})
+	require.NoError(t, err)
+	assert.Nil(t, got.TaxRate, "null follows the product again")
+
+	_, err = update(AdminUpdateServiceInput{TaxRate: domain.TaxRatePatch{Set: true, Rate: ptr(101.0)}})
+	assertCode(t, err, apperr.CodeValidation)
+}

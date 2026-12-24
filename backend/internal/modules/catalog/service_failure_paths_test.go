@@ -384,8 +384,10 @@ func TestUpdateProductAllFields(t *testing.T) {
 		Hidden:               ptr(true),
 		Sort:                 ptr(9),
 		WelcomeEmailTemplate: ptr("welcome"),
+		TaxRate:              domain.TaxRatePatch{Set: true, Rate: ptr(5.5)},
 	})
 	require.NoError(t, err)
+	assert.Equal(t, ptr(5.5), saved.TaxRate)
 	assert.Equal(t, int64(2), saved.GroupID)
 	assert.Equal(t, "new", saved.Slug)
 	assert.Equal(t, domain.ModuleCpanel, saved.Module)

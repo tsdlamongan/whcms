@@ -111,6 +111,7 @@ type Product struct {
 	Hidden               bool             `json:"hidden"`
 	Sort                 int              `json:"sort"`
 	WelcomeEmailTemplate string           `json:"welcome_email_template"`
+	TaxRate              *float64         `json:"tax_rate"` // percent; nil = billing.tax_rate, 0 = exempt
 	DeletedAt            *time.Time       `json:"deleted_at"`
 	CreatedAt            time.Time        `json:"created_at"`
 	UpdatedAt            time.Time        `json:"updated_at"`
@@ -217,7 +218,7 @@ type Invoice struct {
 	Status        InvoiceStatus `json:"status"`
 	Subtotal      int64         `json:"subtotal"`
 	Discount      int64         `json:"discount"`
-	TaxRate       float64       `json:"tax_rate"` // percent, e.g. 11.00
+	TaxRate       float64       `json:"tax_rate"` // percent, e.g. 11.00; 0 when the lines carry different rates
 	TaxTotal      int64         `json:"tax_total"`
 	CreditApplied int64         `json:"credit_applied"`
 	Total         int64         `json:"total"`
@@ -237,6 +238,8 @@ type InvoiceItem struct {
 	Description string                 `json:"description"`
 	Amount      int64                  `json:"amount"`
 	Taxed       bool                   `json:"taxed"`
+	TaxRate     float64                `json:"tax_rate"` // percent charged on this line
+	Total       *int64                 `json:"total"`    // paid for this line after discount and tax; nil on older invoices
 	RelatedType InvoiceItemRelatedType `json:"related_type"`
 	RelatedID   *int64                 `json:"related_id"`
 	CreatedAt   time.Time              `json:"created_at"`
@@ -341,6 +344,7 @@ type Service struct {
 	PanelMeta        json.RawMessage `json:"panel_meta"`
 	CouponID         *int64          `json:"coupon_id"`       // recurring coupon re-applied on renewals
 	PendingUpgrade   json.RawMessage `json:"pending_upgrade"` // ServiceUpgrade JSON, nil when none
+	TaxRate          *float64        `json:"tax_rate"`        // percent; nil = the product's rate, 0 = exempt
 	Notes            string          `json:"notes"`
 	CreatedAt        time.Time       `json:"created_at"`
 	UpdatedAt        time.Time       `json:"updated_at"`
@@ -428,6 +432,7 @@ type Domain struct {
 	DNSManagementEnabled   bool            `json:"dns_management_enabled"`
 	EmailForwardingEnabled bool            `json:"email_forwarding_enabled"`
 	RegistrarMeta          json.RawMessage `json:"registrar_meta"`
+	TaxRate                *float64        `json:"tax_rate"` // percent; nil = the TLD's rate, 0 = exempt
 	CreatedAt              time.Time       `json:"created_at"`
 	UpdatedAt              time.Time       `json:"updated_at"`
 
@@ -461,9 +466,12 @@ type TLDPricing struct {
 	// expired domain past its registry grace period (mirrors RDash/Dewabiz's
 	// `redemption` field on GET /account/prices). Captured for display/
 	// reference only - no functional restore workflow consumes it yet.
-	RestorePrice int64     `json:"restore_price"`
-	CreatedAt    time.Time `json:"created_at"`
-	UpdatedAt    time.Time `json:"updated_at"`
+	RestorePrice int64 `json:"restore_price"`
+	// TaxRate is this TLD's tax percent: nil follows billing.tax_rate, 0 is
+	// tax-exempt.
+	TaxRate   *float64  `json:"tax_rate"`
+	CreatedAt time.Time `json:"created_at"`
+	UpdatedAt time.Time `json:"updated_at"`
 }
 
 // PremiumDomainPricing is a manually-curated price override for one exact

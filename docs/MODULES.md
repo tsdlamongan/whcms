@@ -117,12 +117,13 @@ strong password encrypted, status pending, next_due_date = today+cycle, recurrin
 coupon, coupon_id if recurring) + enqueue provision:create (unless auto_setup=manual → leave pending, notify
 admin); domain_register/transfer → create domains row (pending, nameservers default from settings or product) +
 enqueue domain:register|transfer; other/none module → service active immediately. Order → active; notification
-order activated. Admin: list/detail/set-status (accept=activate manually, cancel → cancel unpaid invoice + restore
+order activated. Admin: create/quote an order for a client with price overrides or without tax (`admin_order.go`,
+CONTRACTS §5), list/detail/set-status (accept=activate manually, cancel → cancel unpaid invoice + restore
 stock, fraud → same + audit).
 
 ### M-BILLING `internal/modules/billing`
 FR-BILL-001..009 + credit apply + PDF + ProcessPaid dispatcher. CreateInvoice: tx → number via counters
-(`invoice:YYYYMM`), tax from settings (rate, inclusive/exclusive; taxed items only), optional auto credit apply
+(`invoice:YYYYMM`), tax from settings (rate, inclusive/exclusive; taxed items only; a product, service, domain or TLD can have its own rate, CONTRACTS §5), optional auto credit apply
 (ApplyCredit flag: deduct min(credit,total) via clients.DeductCredit, add credit_applied; if fully covered → mark
 paid immediately through payments.ApplyPayment with gateway credit)… simpler: CreateInvoice never auto-applies;
 explicit credit pay endpoint handles it. Items persisted; totals computed via domain helpers; audit. ProcessPaid

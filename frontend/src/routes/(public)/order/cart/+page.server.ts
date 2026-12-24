@@ -138,17 +138,35 @@ function parseItems(raw: string): OrderItemInput[] | null {
 /** GET /api/v1/domains/tlds response row (domain.TLDPricing JSON tags). */
 interface ActiveTLD {
 	tld: string;
+	tax_rate: number | null;
+}
+
+/** GET /api/v1/products response row (catalog.PublicGroup JSON tags). */
+interface CatalogGroup {
+	products: { id: number; tax_rate: number | null }[] | null;
 }
 
 export const load: PageServerLoad = async (event) => {
 	const captcha = await loadCaptchaConfig(event);
-	const tax = await loadTaxConfig(event);
+	const [taxConfig, catalogRes, tldsRes] = await Promise.all([
+		loadTaxConfig(event),
+		apiFetch<CatalogGroup[]>(event, '/api/v1/products'),
+		apiFetch<ActiveTLD[]>(event, '/api/v1/domains/tlds')
+	]);
 	// The extensions on sale, so a cart line for one that is not (stale cart,
 	// or the operator switched it off) is flagged up front instead of failing
 	// at checkout. null = the catalog could not be loaded: block nothing here,
 	// the server still refuses an unsold extension.
-	const tldsRes = await apiFetch<ActiveTLD[]>(event, '/api/v1/domains/tlds');
 	const sellableTlds: string[] | null = tldsRes.data ? tldsRes.data.map((t) => t.tld) : null;
+	const tldRates: Record<string, number> = {};
+	for (const t of tldsRes.data ?? []) {
+		if (t.tax_rate !== null) tldRates[t.tld] = t.tax_rate;
+	}
+	const productRates: Record<number, number> = {};
+	for (const p of (catalogRes.data ?? []).flatMap((g) => g.products ?? [])) {
+		if (p.tax_rate !== null) productRates[p.id] = p.tax_rate;
+	}
+	const tax = { ...taxConfig, tldRates, productRates };
 
 	if (!event.locals.user) {
 		return { user: null, emailVerified: false, captcha, tax, sellableTlds };

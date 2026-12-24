@@ -1,4 +1,5 @@
 import { apiFetch } from '$lib/server/api';
+import { parseTaxRate, TAX_RATE_ERROR } from '$lib/taxRate';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -14,6 +15,8 @@ export interface TLDPricingRow {
 	renew_prices: Record<string, number>;
 	transfer_price: number;
 	restore_price: number;
+	/** Percent; null follows the global rate, 0 is tax-exempt. */
+	tax_rate: number | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -94,6 +97,7 @@ interface TLDPricingBody {
 	renew_prices: Record<string, number>;
 	transfer_price: number;
 	restore_price: number;
+	tax_rate: number | null;
 }
 
 interface ParsedTld {
@@ -112,6 +116,7 @@ function parseTldForm(form: FormData): ParsedTld {
 	const maxYears = Math.round(Number(form.get('max_years') ?? 1) || 1);
 	const transferPrice = Math.max(0, Math.round(Number(form.get('transfer_price') ?? 0) || 0));
 	const restorePrice = Math.max(0, Math.round(Number(form.get('restore_price') ?? 0) || 0));
+	const taxRate = parseTaxRate(form);
 
 	let errorMessage: string | null = null;
 	if (!tld) errorMessage = 'TLD is required.';
@@ -120,6 +125,8 @@ function parseTldForm(form: FormData): ParsedTld {
 		errorMessage = 'Min/max years must be between 1 and 10.';
 	} else if (minYears > maxYears) {
 		errorMessage = 'Min years must be less than or equal to max years.';
+	} else if (Number.isNaN(taxRate)) {
+		errorMessage = TAX_RATE_ERROR;
 	}
 
 	return {
@@ -132,7 +139,8 @@ function parseTldForm(form: FormData): ParsedTld {
 			register_prices: parseYearPrices(form, 'register_price'),
 			renew_prices: parseYearPrices(form, 'renew_price'),
 			transfer_price: transferPrice,
-			restore_price: restorePrice
+			restore_price: restorePrice,
+			tax_rate: taxRate
 		},
 		errorMessage
 	};

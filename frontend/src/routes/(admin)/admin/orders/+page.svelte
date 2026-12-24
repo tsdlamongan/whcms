@@ -37,7 +37,10 @@
 	</div>
 {/if}
 
-<div style="margin-bottom:10px">
+<div style="margin-bottom:10px;display:flex;gap:8px">
+	<a href="/admin/orders/new" class="hp-btn hp-btn-primary" data-testid="order-add-new">
+		<i class="fas fa-plus" aria-hidden="true"></i>Add New Order
+	</a>
 	<button class="hp-btn" onclick={() => (filterOpen = !filterOpen)}>Search/Filter</button>
 </div>
 

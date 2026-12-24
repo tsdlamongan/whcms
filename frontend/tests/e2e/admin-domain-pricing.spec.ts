@@ -48,6 +48,7 @@ test.describe('admin domain pricing and addons', () => {
 		await form.locator('[name="max_years"]').fill('3');
 		await form.locator('[name="transfer_price"]').fill('90000');
 		await form.locator('[name="restore_price"]').fill('500000');
+		await expect(form.locator('[name="tax_rate"]')).toHaveValue('');
 		await page.getByTestId('register-price-1-input').fill('100000');
 		await page.getByTestId('register-price-2-input').fill('180000');
 		await page.getByTestId('renew-price-1-input').fill('110000');
@@ -57,6 +58,29 @@ test.describe('admin domain pricing and addons', () => {
 		const row = page.locator('tr', { hasText: `.${tld}` });
 		await expect(row.getByText('Active')).toBeVisible();
 		await expect(row).toContainText('500.000');
+
+		// Tax rate: blank = global, a percentage (comma or point), 0 = none.
+		const taxCell = row.locator('[data-testid^="tld-pricing-tax-"]');
+		await expect(taxCell).toHaveText('Global');
+		for (const { fill, label, saved } of [
+			{ fill: '1,1', label: '1.1%', saved: '1.1' },
+			{ fill: '0', label: 'None', saved: '0' },
+			{ fill: '', label: 'Global', saved: '' }
+		]) {
+			await row.locator('[data-testid^="tld-pricing-edit-"]').click();
+			await form.locator('[name="tax_rate"]').fill(fill);
+			await clickBtn(page, 'tld-pricing-form-submit');
+			await expect(taxCell).toHaveText(label, { timeout: 10_000 });
+			await expect(form).toBeHidden();
+			await row.locator('[data-testid^="tld-pricing-edit-"]').click();
+			await expect(form.locator('[name="tax_rate"]')).toHaveValue(saved);
+			await form.locator('[name="tax_rate"]').fill('101');
+			await clickBtn(page, 'tld-pricing-form-submit');
+			await expect(page.getByTestId('tld-pricing-form-error')).toContainText('0 to 100');
+			await page.keyboard.press('Escape');
+			await expect(form).toBeHidden();
+			await expect(taxCell).toHaveText(label);
+		}
 
 		// Edit: confirm the restore price round-trips, then flip active off.
 		await row.locator('[data-testid^="tld-pricing-edit-"]').click();

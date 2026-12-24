@@ -115,16 +115,17 @@ type AdminChangePasswordInput struct {
 // synchronize the control panel and, for status, validate a state-machine
 // transition - this endpoint only ever performs a plain DB field update.
 type AdminUpdateServiceInput struct {
-	Domain           *string `json:"domain" validate:"omitempty,min=1,max=255"`
-	Username         *string `json:"username" validate:"omitempty,min=1,max=64"`
-	ServerID         *int64  `json:"server_id" validate:"omitempty,min=1"`
-	BillingCycle     *string `json:"billing_cycle" validate:"omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
-	RecurringAmount  *int64  `json:"recurring_amount" validate:"omitempty,min=0"`
-	NextDueDate      *string `json:"next_due_date" validate:"omitempty,datetime=2006-01-02"`
-	RegistrationDate *string `json:"registration_date" validate:"omitempty,datetime=2006-01-02"`
-	TerminatedAt     *string `json:"terminated_at" validate:"omitempty,datetime=2006-01-02"`
-	SuspendReason    *string `json:"suspend_reason" validate:"omitempty,max=500"`
-	Notes            *string `json:"notes" validate:"omitempty,max=2000"`
+	Domain           *string             `json:"domain" validate:"omitempty,min=1,max=255"`
+	Username         *string             `json:"username" validate:"omitempty,min=1,max=64"`
+	ServerID         *int64              `json:"server_id" validate:"omitempty,min=1"`
+	BillingCycle     *string             `json:"billing_cycle" validate:"omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
+	RecurringAmount  *int64              `json:"recurring_amount" validate:"omitempty,min=0"`
+	NextDueDate      *string             `json:"next_due_date" validate:"omitempty,datetime=2006-01-02"`
+	RegistrationDate *string             `json:"registration_date" validate:"omitempty,datetime=2006-01-02"`
+	TerminatedAt     *string             `json:"terminated_at" validate:"omitempty,datetime=2006-01-02"`
+	SuspendReason    *string             `json:"suspend_reason" validate:"omitempty,max=500"`
+	Notes            *string             `json:"notes" validate:"omitempty,max=2000"`
+	TaxRate          domain.TaxRatePatch `json:"tax_rate"`
 }
 
 // AdminCreateServiceInput is the body of POST /admin/services - the "add

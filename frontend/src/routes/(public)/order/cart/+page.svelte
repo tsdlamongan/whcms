@@ -5,6 +5,7 @@
 	import Turnstile from '$lib/components/ca/Turnstile.svelte';
 	import { requiresDocuments } from '$lib/domainDocuments';
 	import { t } from '$lib/i18n';
+	import { joinTaxRates } from '$lib/money';
 	import {
 		cart,
 		cartTotals,
@@ -352,9 +353,11 @@
 							</span>
 						</div>
 					{/if}
-					{#if data.tax.enabled}
+					{#if totals.taxRates.length > 0}
 						<div class="ca-summary-row">
-							<span>{t('orderfe.cart.taxEstimate', { rate: totals.taxRate })}</span>
+							<span>
+								{t('orderfe.cart.taxEstimate', { rate: joinTaxRates(totals.taxRates) })}
+							</span>
 							<span data-testid="cart-tax">
 								<MoneyText amount={totals.tax} class="font-medium" />
 							</span>

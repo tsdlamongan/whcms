@@ -63,6 +63,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	settingssvc "github.com/tsdlamongan/whcms/backend/internal/service/settings"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
@@ -435,12 +436,17 @@ func (s *Service) RenewNow(ctx context.Context, clientID, domainID int64) (*doma
 		if open {
 			return apperr.Conflict("a renewal invoice is already open for this domain")
 		}
+		taxRate, terr := settingssvc.DomainTaxRate(ctx, s.d.TLDPricing, locked)
+		if terr != nil {
+			return terr
+		}
 		created, cerr := s.d.Invoices.CreateInvoice(ctx, ports.CreateInvoiceInput{
 			ClientID: locked.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: "Domain Renewal: " + locked.Name + " (" + strconv.Itoa(years) + " " + unit + ")",
 				Amount:      locked.RecurringAmount,
 				Taxed:       true,
+				TaxRate:     taxRate,
 				RelatedType: domain.RelatedDomainRenewal,
 				RelatedID:   locked.ID,
 			}},
@@ -1005,7 +1011,7 @@ func dateOrNil(s string) *time.Time {
 func (s *Service) AdminUpdate(ctx context.Context, actorUserID, domainID int64, in AdminUpdateDomainRequest) (*domain.Domain, error) {
 	if in.Status == nil && in.AutoRenew == nil && in.Nameservers == nil &&
 		in.RegistrationDate == nil && in.ExpiryDate == nil && in.NextDueDate == nil &&
-		in.RecurringAmount == nil && in.BillingCycle == nil {
+		in.RecurringAmount == nil && in.BillingCycle == nil && !in.TaxRate.Set {
 		return nil, apperr.Validation("nothing to update")
 	}
 	var before domain.Domain
@@ -1042,6 +1048,9 @@ func (s *Service) AdminUpdate(ctx context.Context, actorUserID, domainID int64, 
 		}
 		if in.BillingCycle != nil && *in.BillingCycle != "" {
 			dom.BillingCycle = domain.BillingCycle(*in.BillingCycle)
+		}
+		if in.TaxRate.Set {
+			dom.TaxRate = in.TaxRate.Rate
 		}
 		if in.Status != nil {
 			target := domain.DomainStatus(*in.Status)

@@ -115,10 +115,20 @@ func (s *Service) activateProductItem(ctx context.Context, order *domain.Order, 
 		return "", apperr.NotFound("product")
 	}
 
+	var opts itemOptions
+	if len(item.Options) > 0 {
+		if err := json.Unmarshal(item.Options, &opts); err != nil {
+			return "", apperr.Internal(err)
+		}
+	}
+
 	recurring := item.UnitPrice
+	if opts.RecurringPrice != nil {
+		recurring = *opts.RecurringPrice
+	}
 	var couponID *int64
 	if coupon != nil && coupon.Recurring && couponAppliesToProduct(coupon, product.ID) {
-		recurring = recurringWithCoupon(coupon, item.UnitPrice)
+		recurring = recurringWithCoupon(coupon, recurring)
 		id := coupon.ID
 		couponID = &id
 	}
@@ -144,6 +154,7 @@ func (s *Service) activateProductItem(ctx context.Context, order *domain.Order, 
 		RecurringAmount: recurring,
 		SetupFee:        item.SetupFee,
 		CouponID:        couponID,
+		TaxRate:         opts.RenewTaxRate,
 	}
 	if item.Cycle != domain.CycleOneTime {
 		due := domain.AddCycle(today, item.Cycle)
@@ -157,18 +168,12 @@ func (s *Service) activateProductItem(ctx context.Context, order *domain.Order, 
 	}
 	// Carry the chosen dynamic specs into panel_meta so provisioning can build
 	// the per-service package without reaching back into the order.
-	if product.Configurable {
-		var opts itemOptions
-		if len(item.Options) > 0 {
-			_ = json.Unmarshal(item.Options, &opts)
+	if product.Configurable && len(opts.Specs) > 0 {
+		meta, err := json.Marshal(map[string]any{domain.PanelMetaChosenSpecs: opts.Specs})
+		if err != nil {
+			return "", apperr.Internal(err)
 		}
-		if len(opts.Specs) > 0 {
-			meta, err := json.Marshal(map[string]any{domain.PanelMetaChosenSpecs: opts.Specs})
-			if err != nil {
-				return "", apperr.Internal(err)
-			}
-			svc.PanelMeta = meta
-		}
+		svc.PanelMeta = meta
 	}
 
 	if err := s.d.Services.Create(ctx, svc); err != nil {
@@ -252,6 +257,7 @@ func (s *Service) activateDomainItem(ctx context.Context, order *domain.Order, i
 		IDProtection:           containsAddon(opts.DomainAddons, string(domain.DomainAddonIDProtection)),
 		DNSManagementEnabled:   containsAddon(opts.DomainAddons, string(domain.DomainAddonDNSManagement)),
 		EmailForwardingEnabled: containsAddon(opts.DomainAddons, string(domain.DomainAddonEmailForwarding)),
+		TaxRate:                opts.RenewTaxRate,
 	}
 	if err := s.d.Domains.Create(ctx, d); err != nil {
 		return err

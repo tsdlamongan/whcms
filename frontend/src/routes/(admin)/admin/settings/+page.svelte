@@ -70,7 +70,8 @@
 	type: string,
 	value: string | number,
 	required = false,
-	hint = ''
+	hint = '',
+	step: string | undefined = undefined
 )}
 	<div class="hp-formrow">
 		<label for={`field-${key}`}>
@@ -81,6 +82,7 @@
 				id={`field-${key}`}
 				name={key}
 				{type}
+				{step}
 				{value}
 				{required}
 				class="hp-input"
@@ -221,7 +223,8 @@
 					'number',
 					data.settings.billing.tax_rate,
 					false,
-					'Applied to taxable invoice items'
+					'Applied to taxable invoice items. A product or TLD can have its own rate, set in the product form (Pricing tab) or Domain Pricing.',
+					'any'
 				)}
 				{@render checkField(
 					'Prices are tax-inclusive',

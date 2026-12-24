@@ -33,6 +33,8 @@ export interface AdminInvoiceItem {
 	description: string;
 	amount: number;
 	taxed: boolean;
+	/** Percent charged on this line; 0 on untaxed lines and on old invoices. */
+	tax_rate: number;
 	related_type: string;
 	related_id: number | null;
 	created_at?: string;

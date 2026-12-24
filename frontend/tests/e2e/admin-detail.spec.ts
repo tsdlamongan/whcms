@@ -61,7 +61,7 @@ test.describe('admin detail pages', () => {
 	});
 
 	test('order detail renders', async ({ page }) => {
-		await openFirst(page, '/admin/orders', 'a[href^="/admin/orders/"]');
+		await openFirst(page, '/admin/orders', 'a[href^="/admin/orders/"]:not([href$="/new"])');
 		await expect(page).toHaveURL(/\/admin\/orders\/\d+/);
 		await expect(page.getByTestId('order-number')).toBeVisible({ timeout: 15_000 });
 	});

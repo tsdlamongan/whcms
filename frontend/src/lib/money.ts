@@ -17,3 +17,8 @@ export function formatIDR(amount: number | null | undefined): string {
 	);
 	return `${safe < 0 ? '-' : ''}Rp${digits},-`;
 }
+
+/** Tax rates for a "Tax ({rate}%)" label: 11 -> "11", 11 and 5 -> "11% + 5". */
+export function joinTaxRates(rates: number[]): string {
+	return [...new Set(rates.filter((r) => r > 0))].join('% + ');
+}

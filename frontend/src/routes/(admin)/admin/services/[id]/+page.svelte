@@ -44,6 +44,7 @@
 	);
 	let billingCycleField = $state(untrack(() => data.service.billing_cycle));
 	let recurringAmountField = $state(untrack(() => data.service.recurring_amount ?? 0));
+	let taxRateField = $state(untrack(() => String(data.service.tax_rate ?? '')));
 	let registrationDateField = $state(
 		untrack(() => data.service.registration_date?.slice(0, 10) ?? '')
 	);
@@ -318,6 +319,22 @@
 							data-testid="service-field-recurring_amount"
 						/>
 						<div class="hp-help" style="margin-top:3px">Rupiah, whole numbers only.</div>
+					</div>
+				</div>
+				<div class="hp-formrow">
+					<label for="field-tax_rate">Tax Rate (%)</label>
+					<div class="hp-field">
+						<input
+							id="field-tax_rate"
+							name="tax_rate"
+							inputmode="decimal"
+							class="hp-input"
+							bind:value={taxRateField}
+							data-testid="service-field-tax_rate"
+						/>
+						<div class="hp-help" style="margin-top:3px">
+							Used on renewal invoices. Leave blank to use the product's rate. 0 means no tax.
+						</div>
 					</div>
 				</div>
 				<div class="hp-formrow">

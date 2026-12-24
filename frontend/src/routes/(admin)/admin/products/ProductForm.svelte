@@ -78,6 +78,7 @@
 
 	let stockEnabled = $state(untrack(() => product?.stock_enabled ?? false));
 	let stockQty = $state(untrack(() => product?.stock_qty ?? 0));
+	let taxRate = $state(untrack(() => String(product?.tax_rate ?? '')));
 
 	interface CycleState {
 		enabled: boolean;
@@ -614,6 +615,22 @@
 			</div>
 
 			<div style="margin-top:16px;border-top:1px solid #eee;padding-top:14px">
+				<div class="hp-formrow" data-testid="product-tax-rate-field">
+					<label for="field-tax_rate">Tax Rate (%)</label>
+					<div class="hp-field">
+						<input
+							id="field-tax_rate"
+							name="tax_rate"
+							inputmode="decimal"
+							bind:value={taxRate}
+							class="hp-input"
+						/>
+						<div class="hp-help" style="margin-top:3px">
+							Leave blank to use the global rate. 0 means no tax. The global rate and Enable Tax are
+							in General Settings, Billing tab.
+						</div>
+					</div>
+				</div>
 				<div class="hp-formrow" data-testid="product-stock-enabled-field">
 					<label for="field-stock_enabled">&nbsp;</label>
 					<div class="hp-field" style="flex:1 1 auto">

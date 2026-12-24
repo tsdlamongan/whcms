@@ -1,0 +1,3 @@
+ALTER TABLE domains DROP COLUMN IF EXISTS tax_rate;
+ALTER TABLE services DROP COLUMN IF EXISTS tax_rate;
+ALTER TABLE products DROP COLUMN IF EXISTS tax_rate;

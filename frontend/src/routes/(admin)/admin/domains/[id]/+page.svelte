@@ -36,6 +36,7 @@
 	let expiryDate = $state(untrack(() => (data.domain.expiry_date ?? '').slice(0, 10)));
 	let nextDueDate = $state(untrack(() => (data.domain.next_due_date ?? '').slice(0, 10)));
 	let recurringAmount = $state(untrack(() => data.domain.recurring_amount ?? 0));
+	let taxRate = $state(untrack(() => String(data.domain.tax_rate ?? '')));
 	let billingCycle = $state(untrack(() => data.domain.billing_cycle));
 
 	const cycleOptions = [
@@ -314,6 +315,22 @@
 						bind:value={recurringAmount}
 						data-testid="domain-settings-amount"
 					/>
+				</div>
+			</div>
+			<div class="hp-formrow">
+				<label for="field-tax_rate">Tax Rate (%)</label>
+				<div class="hp-field">
+					<input
+						id="field-tax_rate"
+						name="tax_rate"
+						inputmode="decimal"
+						class="hp-input"
+						bind:value={taxRate}
+						data-testid="domain-settings-tax-rate"
+					/>
+					<div class="hp-help" style="margin-top:3px">
+						Used on renewal invoices. Leave blank to use the TLD's rate. 0 means no tax.
+					</div>
 				</div>
 			</div>
 			<div class="hp-formrow">

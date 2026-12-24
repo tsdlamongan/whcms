@@ -78,6 +78,28 @@ func TestQuoteRegistration(t *testing.T) {
 		assert.EqualValues(t, 900000, q.RenewPerYear)
 	})
 
+	t.Run("every price source carries the TLD's tax rate", func(t *testing.T) {
+		rate := 11.0
+		d := newFixture()
+		d.tldPricing.GetByTLDFn = func(context.Context, string) (*domain.TLDPricing, error) {
+			return activeTLD(func(p *domain.TLDPricing) { p.TaxRate = &rate }), nil
+		}
+		check := func(source string) {
+			q, err := d.svc().QuoteRegistration(ctx, "abc.id", 1)
+			require.NoError(t, err, source)
+			assert.Equal(t, &rate, q.TaxRate, source)
+		}
+		check("tld matrix")
+		d.premiumLengthPricing.GetByTLDAndLengthFn = func(context.Context, string, int) (*domain.PremiumLengthPricing, error) {
+			return &domain.PremiumLengthPricing{Price: 900000}, nil
+		}
+		check("length tier")
+		d.premiumPricing.GetByNameFn = func(context.Context, string) (*domain.PremiumDomainPricing, error) {
+			return &domain.PremiumDomainPricing{RegisterPrice: 5_000_000}, nil
+		}
+		check("premium override")
+	})
+
 	t.Run("unconfigured or inactive tld is a validation error, never a guess", func(t *testing.T) {
 		d := newFixture()
 		_, err := d.svc().QuoteRegistration(ctx, "hunt.com", 1)

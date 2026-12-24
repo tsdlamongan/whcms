@@ -1,5 +1,6 @@
 import { clientNamesFor } from '$lib/server/adminNames';
 import { apiFetch } from '$lib/server/api';
+import { parseTaxRate, TAX_RATE_ERROR } from '$lib/taxRate';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad, RequestEvent } from './$types';
 
@@ -31,6 +32,8 @@ interface AdminService {
 	status: string;
 	billing_cycle: string;
 	recurring_amount: number;
+	/** Percent; null = the product's rate, 0 = no tax. */
+	tax_rate: number | null;
 	setup_fee: number;
 	next_due_date: string | null;
 	registration_date: string | null;
@@ -187,12 +190,20 @@ export const actions: Actions = {
 		const terminatedAt = String(form.get('terminated_at') ?? '').trim();
 		const suspendReason = String(form.get('suspend_reason') ?? '');
 		const notes = String(form.get('notes') ?? '');
+		const taxRate = parseTaxRate(form);
+		if (Number.isNaN(taxRate)) {
+			return fail(400, { action: 'update', errorMessage: TAX_RATE_ERROR });
+		}
 
 		// Structurally-important fields: only sent when non-empty, so an
 		// accidental clear never blanks them (matches next_due_date's existing
-		// behavior). Free-text fields (suspend_reason, notes) are always sent,
-		// including blank, so they can be deliberately cleared.
-		const body: Record<string, unknown> = { suspend_reason: suspendReason, notes };
+		// behavior). Free-text fields (suspend_reason, notes) and the tax rate are
+		// always sent, including blank, so they can be deliberately cleared.
+		const body: Record<string, unknown> = {
+			suspend_reason: suspendReason,
+			notes,
+			tax_rate: taxRate
+		};
 		if (domain) body.domain = domain;
 		if (username) body.username = username;
 		if (serverId) body.server_id = serverId;

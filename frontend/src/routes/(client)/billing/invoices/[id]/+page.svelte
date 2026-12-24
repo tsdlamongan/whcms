@@ -12,7 +12,7 @@
 		toast
 	} from '$lib/components';
 	import { t } from '$lib/i18n';
-	import { formatIDR } from '$lib/money';
+	import { formatIDR, joinTaxRates } from '$lib/money';
 	import type { PageProps } from './$types';
 	import { findResumablePayment, isPayable, resumedPaymentInstructions } from '../../billing';
 	import QRCode from 'qrcode';
@@ -20,6 +20,7 @@
 	let { data, form }: PageProps = $props();
 
 	const invoice = $derived(data.invoice);
+	const mixedTax = $derived(new Set(data.items.map((i) => i.tax_rate)).size > 1);
 	const payable = $derived(invoice !== null && isPayable(invoice.status));
 	const formPayment = $derived(form?.payment ?? null);
 
@@ -271,7 +272,14 @@
 						{:else}
 							{#each data.items as item (item.id)}
 								<tr data-testid={`row-invoice-item-${item.id}`}>
-									<td class="px-5 py-2.5 text-gray-700">{item.description}</td>
+									<td class="px-5 py-2.5 text-gray-700">
+										{item.description}
+										{#if mixedTax && item.tax_rate > 0}
+											<span class="block text-xs text-gray-500">
+												{t('clientBilling.detail.itemTax', { rate: item.tax_rate })}
+											</span>
+										{/if}
+									</td>
 									<td class="px-5 py-2.5 text-right text-gray-700">
 										<MoneyText amount={item.amount} currency={invoice.currency || 'IDR'} />
 									</td>
@@ -300,9 +308,11 @@
 						{#if invoice.tax_total > 0 || invoice.tax_rate > 0}
 							<tr>
 								<td class="px-5 py-2 text-right text-gray-500">
-									{t('clientBilling.detail.taxWithRate', { rate: invoice.tax_rate })}
+									{t('clientBilling.detail.taxWithRate', {
+										rate: invoice.tax_rate || joinTaxRates(data.items.map((i) => i.tax_rate))
+									})}
 								</td>
-								<td class="px-5 py-2 text-right text-gray-700">
+								<td class="px-5 py-2 text-right text-gray-700" data-testid="invoice-tax">
 									<MoneyText amount={invoice.tax_total} currency={invoice.currency || 'IDR'} />
 								</td>
 							</tr>

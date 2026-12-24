@@ -68,7 +68,7 @@ const (
 	// v2: cached payload gained per-product specs for configurable products;
 	// the version suffix keeps a pre-upgrade cached blob (which would lack
 	// specs) from being served until its TTL expires.
-	cacheKeyCatalog = "catalog:products:v2"
+	cacheKeyCatalog = "catalog:products:v3"
 	cacheKeyGroups  = "catalog:groups"
 	catalogCacheTTL = 10 * time.Minute
 )
@@ -364,6 +364,7 @@ func toPublicProduct(p domain.Product, pricing []domain.ProductPricing) PublicPr
 		StockEnabled: p.StockEnabled,
 		InStock:      !p.StockEnabled || p.StockQty > 0,
 		Pricing:      prices,
+		TaxRate:      p.TaxRate,
 	}
 }
 
@@ -630,6 +631,7 @@ func (s *Service) CreateProduct(ctx context.Context, actorUserID int64, in Produ
 		Hidden:               in.Hidden,
 		Sort:                 in.Sort,
 		WelcomeEmailTemplate: in.WelcomeEmailTemplate,
+		TaxRate:              in.TaxRate,
 	}
 	if err := s.d.Products.Create(ctx, p); err != nil {
 		return nil, wrap(err)
@@ -716,6 +718,9 @@ func (s *Service) UpdateProduct(ctx context.Context, actorUserID, id int64, in P
 	}
 	if in.WelcomeEmailTemplate != nil {
 		p.WelcomeEmailTemplate = *in.WelcomeEmailTemplate
+	}
+	if in.TaxRate.Set {
+		p.TaxRate = in.TaxRate.Rate
 	}
 	if err := s.checkModule(string(p.Module)); err != nil {
 		return nil, err
@@ -817,6 +822,7 @@ func (s *Service) DuplicateProduct(ctx context.Context, actorUserID, id int64) (
 		Hidden:               true,
 		Sort:                 src.Sort,
 		WelcomeEmailTemplate: src.WelcomeEmailTemplate,
+		TaxRate:              src.TaxRate,
 	}
 	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
 		if err := s.d.Products.Create(txCtx, dst); err != nil {

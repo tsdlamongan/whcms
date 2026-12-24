@@ -1,4 +1,5 @@
 /** Shared types + form parsing for the admin product catalog pages (FE-ADMIN-CATALOG). */
+import { parseTaxRate } from '$lib/taxRate';
 
 export const CYCLES = [
 	'one_time',
@@ -44,6 +45,8 @@ export interface ProductRow {
 	hidden: boolean;
 	sort: number;
 	welcome_email_template: string;
+	/** Percent; null = the global rate, 0 = no tax. */
+	tax_rate: number | null;
 	created_at: string;
 	updated_at: string;
 }
@@ -130,6 +133,7 @@ export interface ProductPayload {
 	hidden: boolean;
 	sort: number;
 	welcome_email_template: string;
+	tax_rate: number | null;
 }
 
 export interface PricingPayload {
@@ -185,7 +189,8 @@ export function parseProductForm(form: FormData): ParsedProductForm {
 		stock_qty: Math.max(0, num(form, 'stock_qty', 0)),
 		hidden: bool(form, 'hidden'),
 		sort: num(form, 'sort', 0),
-		welcome_email_template: String(form.get('welcome_email_template') ?? '').trim()
+		welcome_email_template: String(form.get('welcome_email_template') ?? '').trim(),
+		tax_rate: parseTaxRate(form)
 	};
 
 	const pricing: PricingPayload[] = [];
@@ -202,6 +207,7 @@ export function parseProductForm(form: FormData): ParsedProductForm {
 	if (!name || !slug || !type || groupId <= 0) errorKey = 'adcatalog.products.fillRequired';
 	else if (pricing.length === 0) errorKey = 'adcatalog.products.noCycles';
 	else if (invalidPrice) errorKey = 'adcatalog.products.invalidPrice';
+	else if (Number.isNaN(product.tax_rate)) errorKey = 'adcatalog.products.invalidTaxRate';
 
 	return { product, pricing, errorKey };
 }
@@ -215,5 +221,6 @@ export function parseProductForm(form: FormData): ParsedProductForm {
 export const TAB_FOR_ERROR_KEY: Record<string, string> = {
 	'adcatalog.products.fillRequired': 'details',
 	'adcatalog.products.noCycles': 'pricing',
-	'adcatalog.products.invalidPrice': 'pricing'
+	'adcatalog.products.invalidPrice': 'pricing',
+	'adcatalog.products.invalidTaxRate': 'pricing'
 };

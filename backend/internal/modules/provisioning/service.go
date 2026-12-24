@@ -1578,12 +1578,17 @@ func (s *Service) UpgradeService(ctx context.Context, actorUserID, clientID, ser
 		if summary := upgradeSpecSummary(upSpecs); summary != "" {
 			desc += " - " + summary
 		}
+		taxRate := svc.TaxRate
+		if taxRate == nil {
+			taxRate = target.TaxRate
+		}
 		inv, err := s.d.Billing.CreateInvoice(ctx, ports.CreateInvoiceInput{
 			ClientID: svc.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: desc,
 				Amount:      diff,
 				Taxed:       true,
+				TaxRate:     taxRate,
 				RelatedType: domain.RelatedServiceUpgrade,
 				RelatedID:   svc.ID,
 			}},
@@ -1999,7 +2004,7 @@ func (s *Service) AdminUpdateService(ctx context.Context, actorUserID, serviceID
 	}
 	if in.Domain == nil && in.Username == nil && in.ServerID == nil && in.BillingCycle == nil &&
 		in.RecurringAmount == nil && in.NextDueDate == nil && in.RegistrationDate == nil &&
-		in.TerminatedAt == nil && in.SuspendReason == nil && in.Notes == nil {
+		in.TerminatedAt == nil && in.SuspendReason == nil && in.Notes == nil && !in.TaxRate.Set {
 		return nil, apperr.Validation("nothing to update")
 	}
 	svc, err := s.d.Services.GetByID(ctx, serviceID)
@@ -2077,6 +2082,11 @@ func (s *Service) AdminUpdateService(ctx context.Context, actorUserID, serviceID
 		before["notes"] = svc.Notes
 		svc.Notes = *in.Notes
 		after["notes"] = *in.Notes
+	}
+	if in.TaxRate.Set {
+		before["tax_rate"] = svc.TaxRate
+		svc.TaxRate = in.TaxRate.Rate
+		after["tax_rate"] = in.TaxRate.Rate
 	}
 
 	if err := s.d.Services.Update(ctx, svc); err != nil {

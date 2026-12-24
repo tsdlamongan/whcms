@@ -840,6 +840,8 @@ type CreateInvoiceItem struct {
 	Description string
 	Amount      int64
 	Taxed       bool
+	TaxRate     *float64 // overrides billing.tax_rate for this line (see domain.TLDPricing); 0 = exempt
+	Discount    int64    // this line's part of CreateInvoiceInput.Discount; leave 0 on every line to let billing divide it
 	RelatedType domain.InvoiceItemRelatedType
 	RelatedID   int64
 }
@@ -858,6 +860,9 @@ type InvoiceCreator interface {
 	// CreateInvoice builds an invoice (status unpaid) for the client with the
 	// given items, applying tax settings; returns the stored invoice.
 	CreateInvoice(ctx context.Context, in CreateInvoiceInput) (*domain.Invoice, error)
+	// NotifyInvoiceCreated emails the client the invoice. Call it after the
+	// transaction that created the invoice has committed.
+	NotifyInvoiceCreated(ctx context.Context, inv *domain.Invoice)
 }
 
 // PaidInvoiceProcessor dispatches post-payment effects of a paid invoice

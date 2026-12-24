@@ -34,9 +34,9 @@ const (
 	EmailVerificationSuspendDays = 30
 )
 
-// tldOf returns the part of name after its first label ("shop.co.id" ->
+// TLDOf returns the part of name after its first label ("shop.co.id" ->
 // "co.id"), or "" for a single label.
-func tldOf(name string) string {
+func TLDOf(name string) string {
 	name = strings.ToLower(strings.TrimSpace(strings.TrimSuffix(name, ".")))
 	_, rest, ok := strings.Cut(name, ".")
 	if !ok {
@@ -55,13 +55,13 @@ func TLDRequiresDocuments(tld string) bool {
 // NameRequiresDocuments reports whether the registered name's extension
 // needs documents (e.g. "sekolah.sch.id").
 func NameRequiresDocuments(name string) bool {
-	return TLDRequiresDocuments(tldOf(name))
+	return TLDRequiresDocuments(TLDOf(name))
 }
 
 // NameRequiresEmailVerification reports whether the name's extension is one
 // of the Indonesian TLDs verified through the registrant's email.
 func NameRequiresEmailVerification(name string) bool {
-	_, ok := emailVerificationTLDs[tldOf(name)]
+	_, ok := emailVerificationTLDs[TLDOf(name)]
 	return ok
 }
 
