@@ -5,7 +5,6 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
-	"math/bits"
 	"strconv"
 	"time"
 
@@ -25,7 +24,7 @@ const domainCols = `id, client_id, registrar_id, name, status, registration_date
 	next_due_date, recurring_amount, billing_cycle, auto_renew, nameservers, epp_code_enc,
 	id_protection, dns_management_enabled, email_forwarding_enabled, registrar_meta, created_at, updated_at,
 	document_required, verification_status, status_reason, document_rejected_at,
-	registrar_refundable, refund_amount, refunded_at`
+	registrar_refundable, refund_amount, refunded_at, tax_rate`
 
 // Repo is the pgx ports.DomainRepo.
 type Repo struct {
@@ -51,7 +50,7 @@ func scanDomain(row rowScanner) (*domain.Domain, error) {
 		&d.DNSManagementEnabled, &d.EmailForwardingEnabled, &d.RegistrarMeta,
 		&d.CreatedAt, &d.UpdatedAt,
 		&d.DocumentRequired, &d.Verification, &d.StatusReason, &d.DocumentRejectedAt,
-		&d.RegistrarRefundable, &d.RefundAmount, &d.RefundedAt,
+		&d.RegistrarRefundable, &d.RefundAmount, &d.RefundedAt, &d.TaxRate,
 	)
 	if err != nil {
 		return nil, err
@@ -82,8 +81,8 @@ func (r *Repo) Create(ctx context.Context, d *domain.Domain) error {
 			nameservers, epp_code_enc, id_protection, dns_management_enabled,
 			email_forwarding_enabled, registrar_meta, document_required,
 			verification_status, status_reason, document_rejected_at,
-			registrar_refundable, refund_amount, refunded_at)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23)
+			registrar_refundable, refund_amount, refunded_at, tax_rate)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20,$21,$22,$23,$24)
 		RETURNING id, created_at, updated_at`,
 		d.ClientID, d.RegistrarID, d.Name, status, d.RegistrationDate,
 		d.ExpiryDate, d.NextDueDate, d.RecurringAmount, cycle, d.AutoRenew,
@@ -91,7 +90,7 @@ func (r *Repo) Create(ctx context.Context, d *domain.Domain) error {
 		d.DNSManagementEnabled, d.EmailForwardingEnabled,
 		jsonbOr(d.RegistrarMeta, "{}"), d.DocumentRequired,
 		d.Verification, d.StatusReason, d.DocumentRejectedAt,
-		d.RegistrarRefundable, d.RefundAmount, d.RefundedAt,
+		d.RegistrarRefundable, d.RefundAmount, d.RefundedAt, d.TaxRate,
 	).Scan(&d.ID, &d.CreatedAt, &d.UpdatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -173,7 +172,7 @@ func (r *Repo) Update(ctx context.Context, d *domain.Domain) error {
 			email_forwarding_enabled = $15, registrar_meta = $16,
 			document_required = $17, verification_status = $18, status_reason = $19,
 			document_rejected_at = $20, registrar_refundable = $21,
-			refund_amount = $22, refunded_at = $23
+			refund_amount = $22, refunded_at = $23, tax_rate = $24
 		WHERE id = $1`,
 		d.ID, d.ClientID, d.RegistrarID, d.Status, d.RegistrationDate,
 		d.ExpiryDate, d.NextDueDate, d.RecurringAmount, d.BillingCycle,
@@ -181,7 +180,7 @@ func (r *Repo) Update(ctx context.Context, d *domain.Domain) error {
 		d.IDProtection, d.DNSManagementEnabled, d.EmailForwardingEnabled,
 		jsonbOr(d.RegistrarMeta, "{}"), d.DocumentRequired, d.Verification,
 		d.StatusReason, d.DocumentRejectedAt, d.RegistrarRefundable,
-		d.RefundAmount, d.RefundedAt)
+		d.RefundAmount, d.RefundedAt, d.TaxRate)
 	if err != nil {
 		return fmt.Errorf("domains: update %d: %w", d.ID, err)
 	}
@@ -319,45 +318,37 @@ func (r *Repo) ListAwaitingVerification(ctx context.Context, limit int) ([]domai
 var _ ports.DomainPaymentSource = (*Repo)(nil)
 
 // RegistrationPayment returns what the client paid for the domain's
-// registration/transfer: the order item's invoice line, scaled to the
-// invoice's real total so the line carries its share of any discount and
-// tax. Only a paid invoice counts (an unpaid or already refunded one means
-// nothing was collected, or it was already handed back).
+// registration/transfer: the order item's invoice line with its own discount
+// and tax. Lines from before migration 000034 have no total of their own and
+// get a pro-rata share of the invoice total. Only a paid invoice counts (an
+// unpaid or already refunded one means nothing was collected, or it was
+// already handed back).
 func (r *Repo) RegistrationPayment(ctx context.Context, domainID int64) (*ports.DomainRegistrationPayment, error) {
 	var (
 		p                         ports.DomainRegistrationPayment
 		lineAmount, subtotal, due int64
+		lineTotal                 *int64
 	)
 	err := r.db.Querier(ctx).QueryRow(ctx, `
-		SELECT i.id, i.invoice_number, ii.amount, i.subtotal, i.total
+		SELECT i.id, i.invoice_number, ii.amount, ii.total, i.subtotal, i.total
 		FROM order_items oi
 		JOIN invoice_items ii ON ii.related_type = 'order_item' AND ii.related_id = oi.id
 		JOIN invoices i ON i.id = ii.invoice_id
 		WHERE oi.domain_id = $1 AND i.status = 'paid'
 		ORDER BY i.id ASC
-		LIMIT 1`, domainID).Scan(&p.InvoiceID, &p.InvoiceNumber, &lineAmount, &subtotal, &due)
+		LIMIT 1`, domainID).Scan(&p.InvoiceID, &p.InvoiceNumber, &lineAmount, &lineTotal, &subtotal, &due)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, apperr.NotFound("domain payment")
 	}
 	if err != nil {
 		return nil, fmt.Errorf("domains: registration payment %d: %w", domainID, err)
 	}
-	p.Amount = proRata(lineAmount, due, subtotal)
+	if lineTotal != nil {
+		p.Amount = *lineTotal
+	} else {
+		p.Amount = domain.ProRata(lineAmount, due, subtotal)
+	}
 	return &p, nil
-}
-
-// proRata returns amount * num / den rounded down, 0 for a non-positive
-// input. 128-bit math, so large IDR amounts cannot overflow the product.
-func proRata(amount, num, den int64) int64 {
-	if amount <= 0 || num <= 0 || den <= 0 {
-		return 0
-	}
-	hi, lo := bits.Mul64(uint64(amount), uint64(num))
-	if hi >= uint64(den) {
-		return 0 // quotient would not fit 64 bits; unreachable for sane invoices
-	}
-	q, _ := bits.Div64(hi, lo, uint64(den))
-	return int64(q)
 }
 
 func collectDomains(rows pgx.Rows) ([]domain.Domain, error) {
@@ -466,7 +457,7 @@ func (r *RegistrarRepo) List(ctx context.Context) ([]domain.Registrar, error) {
 // TLDPricingRepo
 
 const tldPricingCols = `id, tld, registrar_id, active, min_years, max_years,
-	register_prices, renew_prices, transfer_price, restore_price, created_at, updated_at`
+	register_prices, renew_prices, transfer_price, restore_price, tax_rate, created_at, updated_at`
 
 // TLDPricingRepo is the pgx ports.TLDPricingRepo.
 type TLDPricingRepo struct {
@@ -482,7 +473,7 @@ func scanTLDPricing(row rowScanner) (*domain.TLDPricing, error) {
 	var p domain.TLDPricing
 	var registerRaw, renewRaw []byte
 	err := row.Scan(&p.ID, &p.TLD, &p.RegistrarID, &p.Active, &p.MinYears, &p.MaxYears,
-		&registerRaw, &renewRaw, &p.TransferPrice, &p.RestorePrice, &p.CreatedAt, &p.UpdatedAt)
+		&registerRaw, &renewRaw, &p.TransferPrice, &p.RestorePrice, &p.TaxRate, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -533,11 +524,11 @@ func (r *TLDPricingRepo) Create(ctx context.Context, p *domain.TLDPricing) error
 	}
 	err = r.db.Querier(ctx).QueryRow(ctx, `
 		INSERT INTO tld_pricing (tld, registrar_id, active, min_years, max_years,
-			register_prices, renew_prices, transfer_price, restore_price)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
+			register_prices, renew_prices, transfer_price, restore_price, tax_rate)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10)
 		RETURNING id, created_at, updated_at`,
 		p.TLD, p.RegistrarID, p.Active, p.MinYears, p.MaxYears,
-		registerRaw, renewRaw, p.TransferPrice, p.RestorePrice,
+		registerRaw, renewRaw, p.TransferPrice, p.RestorePrice, p.TaxRate,
 	).Scan(&p.ID, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		var pgErr *pgconn.PgError
@@ -562,10 +553,10 @@ func (r *TLDPricingRepo) Update(ctx context.Context, p *domain.TLDPricing) error
 	tag, err := r.db.Querier(ctx).Exec(ctx, `
 		UPDATE tld_pricing SET
 			tld = $2, registrar_id = $3, active = $4, min_years = $5, max_years = $6,
-			register_prices = $7, renew_prices = $8, transfer_price = $9, restore_price = $10
+			register_prices = $7, renew_prices = $8, transfer_price = $9, restore_price = $10, tax_rate = $11
 		WHERE id = $1`,
 		p.ID, p.TLD, p.RegistrarID, p.Active, p.MinYears, p.MaxYears,
-		registerRaw, renewRaw, p.TransferPrice, p.RestorePrice)
+		registerRaw, renewRaw, p.TransferPrice, p.RestorePrice, p.TaxRate)
 	if err != nil {
 		var pgErr *pgconn.PgError
 		if errors.As(err, &pgErr) && pgErr.Code == pgUniqueViolation {

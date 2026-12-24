@@ -18,10 +18,12 @@ type itemPlan struct {
 	cycle      domain.BillingCycle
 	unit       int64 // recurring price incl. option deltas (domains: price * years)
 	setup      int64
+	normal     int64 // unit + setup before an admin's price override (admin orders only)
 	desc       string
 	domainName string
 	opts       itemOptions
 	years      int
+	taxRate    *float64 // the product's or TLD's own tax percent; nil = billing.tax_rate
 }
 
 // allAutoSetupOnOrder reports whether every item in the cart is a product
@@ -59,8 +61,9 @@ func requiresRegistrantContact(plans []itemPlan) bool {
 }
 
 // buildPlans validates and prices every requested item. Per-item problems are
-// collected into one VALIDATION error with items[i].field details.
-func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest) ([]itemPlan, error) {
+// collected into one VALIDATION error with items[i].field details. Hidden
+// products are only sold when allowHidden is set (orders placed by an admin).
+func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest, allowHidden bool) ([]itemPlan, error) {
 	plans := make([]itemPlan, 0, len(items))
 	var details []apperr.FieldError
 	fail := func(i int, field, msg string) {
@@ -73,7 +76,7 @@ func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest) ([]i
 	for i, it := range items {
 		switch domain.OrderItemType(it.ItemType) {
 		case domain.ItemProduct:
-			plan, errs := s.planProduct(ctx, it)
+			plan, errs := s.planProduct(ctx, it, allowHidden)
 			if len(errs) > 0 {
 				for _, fe := range errs {
 					fail(i, fe.Field, fe.Message)
@@ -105,7 +108,7 @@ func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest) ([]i
 }
 
 // planProduct prices a hosting/other product line.
-func (s *Service) planProduct(ctx context.Context, it OrderItemRequest) (itemPlan, []apperr.FieldError) {
+func (s *Service) planProduct(ctx context.Context, it OrderItemRequest, allowHidden bool) (itemPlan, []apperr.FieldError) {
 	var errs []apperr.FieldError
 	fieldErr := func(field, msg string) {
 		errs = append(errs, apperr.FieldError{Field: field, Message: msg})
@@ -124,7 +127,7 @@ func (s *Service) planProduct(ctx context.Context, it OrderItemRequest) (itemPla
 		fieldErr("product_id", "product not found")
 		return itemPlan{}, errs
 	}
-	if product.Hidden {
+	if product.Hidden && !allowHidden {
 		fieldErr("product_id", "product is not available")
 		return itemPlan{}, errs
 	}
@@ -236,6 +239,7 @@ func (s *Service) planProduct(ctx context.Context, it OrderItemRequest) (itemPla
 		desc:       desc,
 		domainName: strings.ToLower(strings.TrimSpace(it.Domain)),
 		opts:       itemOptions{Selections: selections, Specs: specSels},
+		taxRate:    product.TaxRate,
 	}, nil
 }
 
@@ -478,6 +482,7 @@ func (s *Service) planDomain(ctx context.Context, it OrderItemRequest) (itemPlan
 		domainName: name,
 		opts:       opts,
 		years:      years,
+		taxRate:    tld.TaxRate,
 	}, nil, nil
 }
 
@@ -595,6 +600,17 @@ func couponDiscount(c *domain.Coupon, plans []itemPlan) int64 {
 		return c.Value
 	}
 	return 0
+}
+
+// couponShares divides the coupon discount over the lines it covers.
+func couponShares(c *domain.Coupon, plans []itemPlan, discount int64) []int64 {
+	covered := make([]int64, len(plans))
+	for i, p := range plans {
+		if c != nil && planEligible(c, p) {
+			covered[i] = p.unit
+		}
+	}
+	return domain.Spread(discount, covered)
 }
 
 func planEligible(c *domain.Coupon, p itemPlan) bool {

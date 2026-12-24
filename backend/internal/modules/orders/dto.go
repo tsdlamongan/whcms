@@ -74,6 +74,11 @@ type itemOptions struct {
 	// at activation instead of re-deriving it from the initial term's total.
 	DomainRenewPerYear int64  `json:"domain_renew_per_year,omitempty"`
 	EPPCodeEnc         string `json:"epp_code_enc,omitempty"`
+	// RecurringPrice is a product's normal price per cycle, set when an admin
+	// overrode the price of this order only; nil = renew at unit_price.
+	RecurringPrice *int64 `json:"recurring_price,omitempty"`
+	// RenewTaxRate becomes the service's or domain's own tax percent.
+	RenewTaxRate *float64 `json:"renew_tax_rate,omitempty"`
 }
 
 // CheckoutResponse is returned by POST /orders: the created order (status

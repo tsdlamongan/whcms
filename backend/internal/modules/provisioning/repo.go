@@ -48,7 +48,7 @@ var (
 const serviceCols = `id, client_id, order_item_id, product_id, server_id, domain, username,
 	password_enc, status, billing_cycle, recurring_amount, setup_fee, next_due_date,
 	registration_date, terminated_at, suspend_reason, panel_meta, coupon_id,
-	pending_upgrade, notes, created_at, updated_at`
+	pending_upgrade, notes, tax_rate, created_at, updated_at`
 
 func scanService(row pgx.Row) (*domain.Service, error) {
 	var s domain.Service
@@ -56,7 +56,7 @@ func scanService(row pgx.Row) (*domain.Service, error) {
 		&s.Domain, &s.Username, &s.PasswordEnc, &s.Status, &s.BillingCycle,
 		&s.RecurringAmount, &s.SetupFee, &s.NextDueDate, &s.RegistrationDate,
 		&s.TerminatedAt, &s.SuspendReason, &s.PanelMeta, &s.CouponID,
-		&s.PendingUpgrade, &s.Notes, &s.CreatedAt, &s.UpdatedAt)
+		&s.PendingUpgrade, &s.Notes, &s.TaxRate, &s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -90,13 +90,13 @@ func (r *Repo) Create(ctx context.Context, s *domain.Service) error {
 		INSERT INTO services (client_id, order_item_id, product_id, server_id, domain,
 			username, password_enc, status, billing_cycle, recurring_amount, setup_fee,
 			next_due_date, registration_date, terminated_at, suspend_reason, panel_meta,
-			coupon_id, pending_upgrade, notes)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,COALESCE($16,'{}'::jsonb),$17,$18,$19)
+			coupon_id, pending_upgrade, notes, tax_rate)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,COALESCE($16,'{}'::jsonb),$17,$18,$19,$20)
 		RETURNING id, created_at, updated_at`,
 		s.ClientID, s.OrderItemID, s.ProductID, s.ServerID, s.Domain,
 		s.Username, s.PasswordEnc, s.Status, s.BillingCycle, s.RecurringAmount, s.SetupFee,
 		s.NextDueDate, s.RegistrationDate, s.TerminatedAt, s.SuspendReason, s.PanelMeta,
-		s.CouponID, s.PendingUpgrade, s.Notes,
+		s.CouponID, s.PendingUpgrade, s.Notes, s.TaxRate,
 	).Scan(&s.ID, &s.CreatedAt, &s.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("provisioning: create service: %w", err)
@@ -147,13 +147,13 @@ func (r *Repo) Update(ctx context.Context, s *domain.Service) error {
 			domain=$6, username=$7, password_enc=$8, status=$9, billing_cycle=$10,
 			recurring_amount=$11, setup_fee=$12, next_due_date=$13, registration_date=$14,
 			terminated_at=$15, suspend_reason=$16, panel_meta=COALESCE($17,'{}'::jsonb),
-			coupon_id=$18, pending_upgrade=$19, notes=$20
+			coupon_id=$18, pending_upgrade=$19, notes=$20, tax_rate=$21
 		WHERE id = $1`,
 		s.ID, s.ClientID, s.OrderItemID, s.ProductID, s.ServerID,
 		s.Domain, s.Username, s.PasswordEnc, s.Status, s.BillingCycle,
 		s.RecurringAmount, s.SetupFee, s.NextDueDate, s.RegistrationDate,
 		s.TerminatedAt, s.SuspendReason, s.PanelMeta,
-		s.CouponID, s.PendingUpgrade, s.Notes)
+		s.CouponID, s.PendingUpgrade, s.Notes, s.TaxRate)
 	if err != nil {
 		return fmt.Errorf("provisioning: update service %d: %w", s.ID, err)
 	}

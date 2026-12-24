@@ -329,6 +329,18 @@ func TestDomainRepoRegistrationPayment(t *testing.T) {
 		assert.EqualValues(t, 111000, pay.Amount)
 	})
 
+	t.Run("a line with its own total ignores the tax of the other lines", func(t *testing.T) {
+		clientID := fixtureClient(t, d)
+		// exempt domain 100.000 + hosting 100.000 with 11% tax = 211.000
+		f := newRegistrationFixture(t, d, repo, clientID, rdashID(t, d), in{"paid", 200000, 0, 211000, 100000, 100000, true})
+		_, err := d.Querier(ctx).Exec(ctx, `UPDATE invoice_items ii SET total = 100000
+			FROM order_items oi WHERE oi.id = ii.related_id AND oi.domain_id = $1`, f.domainID)
+		require.NoError(t, err)
+		pay, err := repo.RegistrationPayment(ctx, f.domainID)
+		require.NoError(t, err)
+		assert.EqualValues(t, 100000, pay.Amount)
+	})
+
 	t.Run("128-bit arithmetic: huge amounts cannot overflow", func(t *testing.T) {
 		clientID := fixtureClient(t, d)
 		const big = int64(4_000_000_000_000) // 4e12 * 4e12 = 1.6e25 > int64

@@ -104,6 +104,13 @@ func TestDomainRepoCreateGet(t *testing.T) {
 	assert.Equal(t, dom.Name, got.Name)
 	assert.EqualValues(t, 150000, got.RecurringAmount)
 	assert.JSONEq(t, `["ns1.test.id","ns2.test.id"]`, string(got.Nameservers))
+	assert.Nil(t, got.TaxRate)
+
+	rate := 11.5
+	taxed := fixtureDomain(t, repo, clientID, regID, func(x *domain.Domain) { x.TaxRate = &rate })
+	taxed, err = repo.GetByID(ctx, taxed.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &rate, taxed.TaxRate)
 
 	byName, err := repo.GetByName(ctx, dom.Name)
 	require.NoError(t, err)
@@ -149,6 +156,8 @@ func TestDomainRepoUpdate(t *testing.T) {
 	dom.RegistrarMeta = json.RawMessage(`{"order_id":"RD-9"}`)
 	dom.DNSManagementEnabled = true
 	dom.EmailForwardingEnabled = true
+	exempt := 0.0
+	dom.TaxRate = &exempt
 	require.NoError(t, repo.Update(ctx, dom))
 
 	got, err := repo.GetByID(ctx, dom.ID)
@@ -162,6 +171,7 @@ func TestDomainRepoUpdate(t *testing.T) {
 	assert.Contains(t, string(got.RegistrarMeta), "RD-9")
 	assert.True(t, got.DNSManagementEnabled)
 	assert.True(t, got.EmailForwardingEnabled)
+	assert.Equal(t, &exempt, got.TaxRate)
 
 	// Missing row -> NOT_FOUND.
 	missing := *dom
@@ -373,6 +383,8 @@ func TestTLDPricingRepo(t *testing.T) {
 		TransferPrice:  120000,
 		RestorePrice:   500000,
 	}
+	exempt, reduced := 0.0, 1.1
+	p.TaxRate = &exempt
 	require.NoError(t, repo.Create(ctx, p))
 	require.NotZero(t, p.ID)
 	t.Cleanup(func() { _ = repo.Delete(ctx, p.ID) })
@@ -383,6 +395,15 @@ func TestTLDPricingRepo(t *testing.T) {
 	assert.Equal(t, map[string]int64{"1": 150000, "2": 290000}, byID.RegisterPrices)
 	assert.EqualValues(t, 120000, byID.TransferPrice)
 	assert.EqualValues(t, 500000, byID.RestorePrice)
+	require.NotNil(t, byID.TaxRate, "0 (exempt) must not come back as unset")
+	assert.Zero(t, *byID.TaxRate)
+	for _, rate := range []*float64{&reduced, nil} {
+		byID.TaxRate = rate
+		require.NoError(t, repo.Update(ctx, byID))
+		again, err := repo.GetByID(ctx, p.ID)
+		require.NoError(t, err)
+		assert.Equal(t, rate, again.TaxRate)
+	}
 
 	byTLD, err := repo.GetByTLD(ctx, tld)
 	require.NoError(t, err)

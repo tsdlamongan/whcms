@@ -1,5 +1,6 @@
 import { clientNamesFor } from '$lib/server/adminNames';
 import { apiFetch } from '$lib/server/api';
+import { parseTaxRate, TAX_RATE_ERROR } from '$lib/taxRate';
 import { error, fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -14,6 +15,8 @@ interface AdminDomain {
 	expiry_date: string | null;
 	next_due_date: string | null;
 	recurring_amount: number;
+	/** Percent; null = the TLD's rate, 0 = no tax. */
+	tax_rate: number | null;
 	billing_cycle: string;
 	auto_renew: boolean;
 	nameservers: string[] | null;
@@ -148,7 +151,12 @@ export const actions: Actions = {
 		const status = String(form.get('status') ?? '').trim();
 		const autoRenew = form.get('auto_renew') === 'on';
 
-		const body: Record<string, unknown> = { auto_renew: autoRenew };
+		const taxRate = parseTaxRate(form);
+		if (Number.isNaN(taxRate)) {
+			return fail(400, { action: 'settings', errorMessage: TAX_RATE_ERROR });
+		}
+
+		const body: Record<string, unknown> = { auto_renew: autoRenew, tax_rate: taxRate };
 		if (status) body.status = status;
 		// Billing fields (added for manually-recorded existing domains): the
 		// backend treats an absent field as untouched and an empty date string

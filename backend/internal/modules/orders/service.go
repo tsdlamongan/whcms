@@ -19,12 +19,14 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"maps"
 	"strings"
 	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/validate"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	settingssvc "github.com/tsdlamongan/whcms/backend/internal/service/settings"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
@@ -33,9 +35,6 @@ const (
 	settingMaxOrdersPerDay      = "fraud.max_orders_per_day"
 	settingEmailDomainBlacklist = "fraud.email_domain_blacklist"
 	settingInvoiceDueDays       = "billing.invoice_due_days"
-	settingTaxEnabled           = "billing.tax_enabled"
-	settingTaxRate              = "billing.tax_rate"
-	settingTaxInclusive         = "billing.tax_inclusive"
 	settingDefaultNameservers   = "domains.default_nameservers"
 	settingRequireEmailVerify   = "security.require_email_verification"
 )
@@ -44,7 +43,6 @@ const (
 const (
 	defaultMaxOrdersPerDay = 10
 	defaultInvoiceDueDays  = 3
-	defaultTaxRate         = 11.0
 	defaultDomainYears     = 1
 	registrarName          = "rdash"
 	templateOrderActivated = "order_activated"
@@ -168,9 +166,7 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		return nil, apperr.Forbidden("email verification required before checkout")
 	}
 
-	now := s.d.Clock.Now().UTC()
-
-	plans, err := s.buildPlans(ctx, in.Items)
+	plans, err := s.buildPlans(ctx, in.Items, false)
 	if err != nil {
 		return nil, err
 	}
@@ -182,50 +178,83 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		)
 	}
 
-	var subtotal int64
-	for _, p := range plans {
-		subtotal += p.unit + p.setup
+	now := s.d.Clock.Now().UTC()
+	price, err := s.priceOrder(ctx, plans, in.CouponCode, now)
+	if err != nil {
+		return nil, err
 	}
-
-	// Coupon.
-	var coupon *domain.Coupon
-	var discount int64
-	if in.CouponCode != "" {
-		coupon, err = s.loadCoupon(ctx, in.CouponCode, now)
-		if err != nil {
-			return nil, err
-		}
-		discount = couponDiscount(coupon, plans)
-	}
-
-	// Fraud checks.
 	fraudReason, err := s.fraudReason(ctx, clientID, user.Email, now)
 	if err != nil {
 		return nil, err
 	}
-	isFraud := fraudReason != ""
+	return s.place(ctx, placement{
+		client: client, actorUserID: client.UserID, plans: plans, price: price,
+		ip: ip, notes: in.Notes, fraudReason: fraudReason, now: now,
+	})
+}
 
-	// Tax (order-level snapshot; billing recomputes identically from the same
-	// settings when it builds the invoice).
-	taxEnabled, err := s.d.Settings.GetBool(ctx, settingTaxEnabled, false)
-	if err != nil {
-		return nil, apperr.Internal(err)
+// orderPrice is what an order charges: the order row, its invoice and the admin
+// quote all come from it.
+type orderPrice struct {
+	coupon    *domain.Coupon
+	subtotal  int64
+	discount  int64
+	tax       int64
+	total     int64
+	inclusive bool
+	lines     []domain.TaxLine
+}
+
+// priceOrder applies the coupon and tax. Billing recomputes the tax from the
+// same lines and settings when it builds the invoice.
+func (s *Service) priceOrder(ctx context.Context, plans []itemPlan, couponCode string, now time.Time) (orderPrice, error) {
+	var price orderPrice
+	for _, p := range plans {
+		price.subtotal += p.unit + p.setup
 	}
-	var taxTotal int64
-	total := subtotal - discount
-	if taxEnabled {
-		rate := defaultTaxRate
-		if err := s.d.Settings.GetJSON(ctx, settingTaxRate, &rate); err != nil {
-			return nil, apperr.Internal(err)
-		}
-		inclusive, err := s.d.Settings.GetBool(ctx, settingTaxInclusive, false)
+	if couponCode != "" {
+		coupon, err := s.loadCoupon(ctx, couponCode, now)
 		if err != nil {
-			return nil, apperr.Internal(err)
+			return price, err
 		}
-		res := domain.CalcTax(subtotal-discount, rate, inclusive)
-		taxTotal = res.Tax
-		total = res.Gross
+		price.coupon = coupon
+		price.discount = couponDiscount(coupon, plans)
 	}
+	tax, err := settingssvc.LoadTax(ctx, s.d.Settings)
+	if err != nil {
+		return price, err
+	}
+	shares := couponShares(price.coupon, plans, price.discount)
+	price.lines = make([]domain.TaxLine, len(plans))
+	for i, p := range plans {
+		price.lines[i] = domain.TaxLine{Amount: p.unit + p.setup, Discount: shares[i], Rate: tax.RateFor(p.taxRate)}
+	}
+	price.inclusive = tax.Inclusive
+	price.tax, _ = domain.TaxLines(price.lines, tax.Inclusive)
+	price.total = price.subtotal - price.discount
+	if !tax.Inclusive {
+		price.total += price.tax
+	}
+	return price, nil
+}
+
+// placement is a priced order ready to be stored.
+type placement struct {
+	client      *domain.Client
+	actorUserID int64
+	plans       []itemPlan
+	price       orderPrice
+	ip, notes   string
+	fraudReason string         // non-empty stores the order as fraud
+	audit       map[string]any // extra fields for the order.create entry
+	now         time.Time
+}
+
+// place stores the order with its items and invoice in one transaction, then
+// settles or activates it when nothing has to be paid first.
+func (s *Service) place(ctx context.Context, in placement) (*CheckoutResponse, error) {
+	client, plans, price, now := in.client, in.plans, in.price, in.now
+	coupon, isFraud := price.coupon, in.fraudReason != ""
 
 	dueDays, err := s.d.Settings.GetInt(ctx, settingInvoiceDueDays, defaultInvoiceDueDays)
 	if err != nil {
@@ -234,14 +263,14 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 	dueDate := now.AddDate(0, 0, dueDays)
 
 	order := &domain.Order{
-		ClientID: clientID,
+		ClientID: client.ID,
 		Status:   domain.OrderPending,
-		Subtotal: subtotal,
-		Discount: discount,
-		TaxTotal: taxTotal,
-		Total:    total,
-		IP:       ip,
-		Notes:    in.Notes,
+		Subtotal: price.subtotal,
+		Discount: price.discount,
+		TaxTotal: price.tax,
+		Total:    price.total,
+		IP:       in.ip,
+		Notes:    in.notes,
 	}
 	if coupon != nil {
 		id := coupon.ID
@@ -305,14 +334,16 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 				Description: items[i].Description,
 				Amount:      items[i].UnitPrice + items[i].SetupFee,
 				Taxed:       true,
+				TaxRate:     plans[i].taxRate,
+				Discount:    price.lines[i].Discount,
 				RelatedType: domain.RelatedOrderItem,
 				RelatedID:   items[i].ID,
 			})
 		}
 		invoice, err = s.d.Invoices.CreateInvoice(txCtx, ports.CreateInvoiceInput{
-			ClientID: clientID,
+			ClientID: client.ID,
 			Items:    invItems,
-			Discount: discount,
+			Discount: price.discount,
 			DueDate:  dueDate,
 			Notes:    "Order " + order.OrderNumber,
 		})
@@ -344,13 +375,14 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		return nil, err
 	}
 
-	s.d.Audit.Log(ctx, client.UserID, "order.create", "order", order.ID, nil,
-		map[string]any{"order_number": order.OrderNumber, "total": order.Total, "invoice_id": invoice.ID})
+	after := map[string]any{"order_number": order.OrderNumber, "total": order.Total, "invoice_id": invoice.ID}
+	maps.Copy(after, in.audit)
+	s.d.Audit.Log(ctx, in.actorUserID, "order.create", "order", order.ID, nil, after)
 
 	switch {
 	case isFraud:
-		s.d.Audit.Log(ctx, client.UserID, "order.fraud_auto", "order", order.ID,
-			nil, map[string]any{"status": string(domain.OrderFraud), "reason": fraudReason})
+		s.d.Audit.Log(ctx, in.actorUserID, "order.fraud_auto", "order", order.ID,
+			nil, map[string]any{"status": string(domain.OrderFraud), "reason": in.fraudReason})
 	case invoice.Total <= 0:
 		// Nothing to collect (fully-discounted or Rp0-priced items, e.g. a
 		// promo domain): settle through the same idempotent entrypoint a
@@ -365,7 +397,7 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		if err := s.d.Payments.ApplyPayment(ctx, invoice.ID, ports.ApplyTx{
 			Gateway: domain.GatewayCredit, MethodCode: "credit", PaidAt: now,
 		}); err != nil {
-			s.d.Audit.Log(ctx, client.UserID, "order.autopay_zero_failed", "order", order.ID,
+			s.d.Audit.Log(ctx, in.actorUserID, "order.autopay_zero_failed", "order", order.ID,
 				nil, map[string]any{"invoice_id": invoice.ID, "error": err.Error()})
 		} else {
 			invoice.Status = domain.InvoicePaid
@@ -380,7 +412,7 @@ func (s *Service) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		// fallbacks (payment success, or an admin's manual Accept) still
 		// activate it later.
 		if err := s.ActivateOrder(ctx, order.ID); err != nil {
-			s.d.Audit.Log(ctx, client.UserID, "order.autoactivate_on_order_failed", "order", order.ID,
+			s.d.Audit.Log(ctx, in.actorUserID, "order.autoactivate_on_order_failed", "order", order.ID,
 				nil, map[string]any{"error": err.Error()})
 		} else {
 			order.Status = domain.OrderActive

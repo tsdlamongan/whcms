@@ -7,6 +7,7 @@
  * avoid SSR/hydration mismatches - SSR always renders an empty cart.
  */
 import { browser } from '$app/env';
+import { tldOf } from '$lib/domainDocuments';
 
 export type BillingCycle =
 	'one_time' | 'monthly' | 'quarterly' | 'semiannually' | 'annually' | 'biennially';
@@ -161,7 +162,8 @@ export interface OrderPayloadItem {
 export interface CartTotals {
 	subtotal: number;
 	discount: number;
-	taxRate: number;
+	/** Percentages charged in this cart; empty when nothing is taxed. */
+	taxRates: number[];
 	tax: number;
 	total: number;
 }
@@ -173,6 +175,10 @@ export interface CartTaxConfig {
 	enabled: boolean;
 	rate: number;
 	inclusive: boolean;
+	/** TLDs and product ids with a rate of their own (0 = exempt); any other line
+	 *  uses `rate`. */
+	tldRates?: Record<string, number>;
+	productRates?: Record<number, number>;
 }
 
 /** Fail-closed fallback if the real config couldn't be loaded: no tax shown,
@@ -206,6 +212,15 @@ function couponEligible(item: CartItem, coupon: AppliedCoupon): boolean {
 	return item.product_id !== undefined && coupon.applies_to.includes(item.product_id);
 }
 
+function itemTaxRate(item: CartItem, tax: CartTaxConfig): number {
+	if (!tax.enabled) return 0;
+	const own =
+		item.item_type === 'product'
+			? tax.productRates?.[item.product_id ?? 0]
+			: tax.tldRates?.[tldOf(item.domain ?? '')];
+	return own ?? tax.rate;
+}
+
 /**
  * Client-side totals preview. Display only - the backend recalculates
  * discount/tax/total when the order and invoice are created.
@@ -217,28 +232,43 @@ export function cartTotals(
 ): CartTotals {
 	const subtotal = items.reduce((sum, i) => sum + lineTotal(i), 0);
 
+	// Discount base excludes setup fees (matches typical WHMCS behaviour).
+	const covered = items.map((i) =>
+		coupon && couponEligible(i, coupon) ? lineTotal(i) - i.setup_fee : 0
+	);
+	const base = covered.reduce((sum, n) => sum + n, 0);
 	let discount = 0;
-	if (coupon && items.length > 0) {
-		// Discount base excludes setup fees (matches typical WHMCS behaviour).
-		const base = items
-			.filter((i) => couponEligible(i, coupon))
-			.reduce((sum, i) => sum + i.unit_price + optionsDelta(i), 0);
+	if (coupon) {
 		discount =
 			coupon.type === 'percentage'
-				? Math.floor((base * coupon.value) / 100)
+				? Math.round((base * coupon.value) / 100)
 				: Math.min(coupon.value, base);
 	}
 
-	const taxable = Math.max(0, subtotal - discount);
-	if (!tax.enabled || tax.rate <= 0) {
-		return { subtotal, discount, taxRate: 0, tax: 0, total: taxable };
+	// Mirrors domain.Spread + domain.TaxLines server-side: the discount is
+	// divided over the lines it covers, and lines with one rate round together.
+	const taxable = new Map<number, number>();
+	let seen = 0;
+	let given = 0;
+	items.forEach((item, i) => {
+		seen += covered[i];
+		const upTo = base > 0 ? Math.floor((discount * seen) / base) : 0;
+		const net = lineTotal(item) - (upTo - given);
+		given = upTo;
+		const rate = itemTaxRate(item, tax);
+		if (rate > 0) taxable.set(rate, (taxable.get(rate) ?? 0) + net);
+	});
+	let taxAmount = 0;
+	for (const [rate, net] of taxable) {
+		taxAmount += Math.round((net * rate) / (tax.inclusive ? 100 + rate : 100));
 	}
-	// Mirrors domain.CalcTax's exclusive/inclusive formulas server-side.
-	const taxAmount = tax.inclusive
-		? Math.round((taxable * tax.rate) / (100 + tax.rate))
-		: Math.round((taxable * tax.rate) / 100);
-	const total = tax.inclusive ? taxable : taxable + taxAmount;
-	return { subtotal, discount, taxRate: tax.rate, tax: taxAmount, total };
+	return {
+		subtotal,
+		discount,
+		taxRates: [...taxable.keys()],
+		tax: taxAmount,
+		total: subtotal - discount + (tax.inclusive ? 0 : taxAmount)
+	};
 }
 
 /** Loose domain-name validation (label.label.tld, lowercase). */

@@ -52,7 +52,7 @@ func (s *Service) QuoteRegistration(ctx context.Context, name string, years int)
 		return nil, err
 	}
 	if err == nil && premium != nil {
-		return &ports.DomainQuote{Total: premium.RegisterPrice * int64(years), RenewPerYear: premium.RenewPrice}, nil
+		return &ports.DomainQuote{Total: premium.RegisterPrice * int64(years), RenewPerYear: premium.RenewPrice, TaxRate: tld.TaxRate}, nil
 	}
 
 	tier, err := s.d.PremiumLengthPricing.GetByTLDAndLength(ctx, ext, domainLabelLength(name, ext))
@@ -60,7 +60,7 @@ func (s *Service) QuoteRegistration(ctx context.Context, name string, years int)
 		return nil, err
 	}
 	if err == nil && tier != nil {
-		return &ports.DomainQuote{Total: tier.Price * int64(years), RenewPerYear: tier.Price}, nil
+		return &ports.DomainQuote{Total: tier.Price * int64(years), RenewPerYear: tier.Price, TaxRate: tld.TaxRate}, nil
 	}
 
 	if years < tld.MinYears || years > tld.MaxYears {
@@ -70,7 +70,7 @@ func (s *Service) QuoteRegistration(ctx context.Context, name string, years int)
 	if !ok || price <= 0 {
 		return nil, apperr.Validation(fmt.Sprintf("no %d-year price is configured for .%s", years, ext))
 	}
-	return &ports.DomainQuote{Total: price, RenewPerYear: tld.RenewPrices["1"]}, nil
+	return &ports.DomainQuote{Total: price, RenewPerYear: tld.RenewPrices["1"], TaxRate: tld.TaxRate}, nil
 }
 
 // RegistrantContactFor builds the registrar contact for a client (profile plus

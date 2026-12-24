@@ -23,6 +23,10 @@ func (f *invoiceCreatorFwd) CreateInvoice(ctx context.Context, in ports.CreateIn
 	return f.inner.CreateInvoice(ctx, in)
 }
 
+func (f *invoiceCreatorFwd) NotifyInvoiceCreated(ctx context.Context, inv *domain.Invoice) {
+	f.inner.NotifyInvoiceCreated(ctx, inv)
+}
+
 // serviceActivatorFwd forwards ports.ServiceActivator to the orders service.
 type serviceActivatorFwd struct{ inner ports.ServiceActivator }
 

@@ -86,6 +86,7 @@ func TestRepoProductLifecycle(t *testing.T) {
 		pr.CGIAccess = true
 		pr.FeatureList = "custom_features"
 		pr.TemplatePackage = "template_pkg"
+		pr.TaxRate = new(float64)
 	})
 	require.NotZero(t, p.ID)
 
@@ -96,6 +97,7 @@ func TestRepoProductLifecycle(t *testing.T) {
 	assert.True(t, got.CGIAccess)
 	assert.Equal(t, "custom_features", got.FeatureList)
 	assert.Equal(t, "template_pkg", got.TemplatePackage)
+	assert.Equal(t, new(float64), got.TaxRate)
 
 	bySlug, err := repo.GetBySlug(ctx, p.Slug)
 	require.NoError(t, err)
@@ -114,6 +116,8 @@ func TestRepoProductLifecycle(t *testing.T) {
 	got.CGIAccess = false
 	got.FeatureList = ""
 	got.TemplatePackage = ""
+	rate := 11.5
+	got.TaxRate = &rate
 	require.NoError(t, repo.Update(ctx, got))
 	again, err := repo.GetByID(ctx, p.ID)
 	require.NoError(t, err)
@@ -122,6 +126,7 @@ func TestRepoProductLifecycle(t *testing.T) {
 	assert.False(t, again.CGIAccess)
 	assert.Empty(t, again.FeatureList)
 	assert.Empty(t, again.TemplatePackage)
+	assert.Equal(t, &rate, again.TaxRate)
 
 	// List with search finds it.
 	rows, total, err := repo.List(ctx, ports.ListParams{Search: "it-product-" + suffix})
@@ -164,6 +169,13 @@ func TestRepoProductLifecycle(t *testing.T) {
 	require.NoError(t, err)
 	assert.Zero(t, n)
 	err = repo.SoftDelete(ctx, p.ID)
+	assertCode(t, err, apperr.CodeNotFound)
+
+	// Its services keep renewing, so the tax rate stays readable.
+	kept, err := repo.TaxRate(ctx, p.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &rate, kept)
+	_, err = repo.TaxRate(ctx, -1)
 	assertCode(t, err, apperr.CodeNotFound)
 }
 

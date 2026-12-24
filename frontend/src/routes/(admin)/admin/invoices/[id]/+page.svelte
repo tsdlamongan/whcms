@@ -4,6 +4,7 @@
 	import { DateText, MoneyText } from '$lib/components';
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import HpPanel from '$lib/components/hp/HpPanel.svelte';
+	import { joinTaxRates } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
 	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
@@ -289,7 +290,9 @@
 										<td>
 											{item.description}
 											{#if item.taxed}
-												<span style="color:#999;font-size:11px;margin-left:6px">(Tax)</span>
+												<span style="color:#666;font-size:11px;margin-left:6px">
+													(Tax{item.tax_rate > 0 ? ` ${item.tax_rate}%` : ''})
+												</span>
 											{/if}
 										</td>
 										<td class="r"><MoneyText amount={item.amount} /></td>
@@ -313,7 +316,9 @@
 						{/if}
 						{#if invoice.tax_total > 0}
 							<div style="display:flex;justify-content:space-between;padding:2px 0">
-								<span style="color:#666">Tax ({invoice.tax_rate}%)</span>
+								<span style="color:#666">
+									Tax ({invoice.tax_rate || joinTaxRates(items.map((i) => i.tax_rate))}%)
+								</span>
 								<span><MoneyText amount={invoice.tax_total} /></span>
 							</div>
 						{/if}

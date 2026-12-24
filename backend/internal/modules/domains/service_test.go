@@ -541,6 +541,28 @@ func TestRenewNow(t *testing.T) {
 		assert.Equal(t, fixedNow.AddDate(0, 0, 7), got.DueDate)
 	})
 
+	t.Run("the invoice line carries the TLD's tax rate", func(t *testing.T) {
+		d := newFixture()
+		stubGet(d, testDomain(nil))
+		exempt := 0.0
+		d.tldPricing.GetByTLDFn = func(_ context.Context, tld string) (*domain.TLDPricing, error) {
+			assert.Equal(t, "com", tld)
+			return &domain.TLDPricing{TaxRate: &exempt}, nil
+		}
+		var got ports.CreateInvoiceInput
+		d.invoices.CreateInvoiceFn = func(_ context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {
+			got = in
+			return &domain.Invoice{ID: 42}, nil
+		}
+		_, err := d.svc().RenewNow(context.Background(), 5, 10)
+		require.NoError(t, err)
+		assert.Equal(t, &exempt, got.Items[0].TaxRate)
+
+		d.tldPricing.GetByTLDFn = func(context.Context, string) (*domain.TLDPricing, error) { return nil, errBoom }
+		_, err = d.svc().RenewNow(context.Background(), 5, 10)
+		require.Error(t, err)
+	})
+
 	t.Run("invoice creator failure propagates", func(t *testing.T) {
 		d := newFixture()
 		stubGet(d, testDomain(nil))
@@ -1565,4 +1587,21 @@ func TestRegistrarAdmin(t *testing.T) {
 		}
 		assertCode(t, d.svc().TestRegistrar(context.Background(), 99), apperr.CodeNotFound)
 	})
+}
+
+func TestAdminUpdateTaxRate(t *testing.T) {
+	d := newFixture()
+	stubGet(d, testDomain(nil))
+	d.domains.UpdateFn = func(context.Context, *domain.Domain) error { return nil }
+	exempt := 0.0
+
+	got, err := d.svc().AdminUpdate(context.Background(), 1, 10,
+		domains.AdminUpdateDomainRequest{TaxRate: domain.TaxRatePatch{Set: true, Rate: &exempt}})
+	require.NoError(t, err)
+	assert.Equal(t, &exempt, got.TaxRate)
+
+	got, err = d.svc().AdminUpdate(context.Background(), 1, 10,
+		domains.AdminUpdateDomainRequest{TaxRate: domain.TaxRatePatch{Set: true}})
+	require.NoError(t, err)
+	assert.Nil(t, got.TaxRate, "null follows the TLD again")
 }

@@ -4,6 +4,7 @@ import {
 	API_BASE,
 	authHeaders,
 	createOrder,
+	ensureSellableTld,
 	loginApi,
 	newApi,
 	payInvoiceViaMock,
@@ -358,6 +359,99 @@ test.describe('cart tax preview', () => {
 		const subtotal = Number((await page.getByTestId('cart-subtotal').innerText()).replace(/[^\d]/g, ''));
 		const tax = Number((await page.getByTestId('cart-tax').innerText()).replace(/[^\d]/g, ''));
 		expect(tax).toBe(Math.round((subtotal * 11) / 100));
+	});
+
+	test('admin can save a decimal tax rate', async ({ page, context }) => {
+		await setSessionCookies(context, adminTok);
+		await page.goto('/admin/settings');
+		await page.getByTestId('settings-tab-billing').click();
+		await page.getByTestId('settings-field-billing.tax_rate').fill('11.5');
+		await page.getByTestId('settings-save-billing').click();
+		await expect
+			.poll(async () => {
+				const res = await api.get(`${API_BASE}/api/v1/admin/settings`, { headers: authHeaders(adminTok) });
+				return (await res.json()).data.billing.tax_rate;
+			})
+			.toBe(11.5);
+	});
+
+	test('a TLD with its own tax rate and an exempt TLD are taxed per line, from cart to renewal', async ({ page }) => {
+		test.setTimeout(120_000);
+		const amount = async (testid: string) =>
+			Number((await page.getByTestId(testid).innerText()).replace(/[^\d]/g, ''));
+		const put = await api.put(`${API_BASE}/api/v1/admin/settings`, {
+			headers: authHeaders(adminTok),
+			data: { 'billing.tax_enabled': true, 'billing.tax_rate': 11, 'billing.tax_inclusive': false }
+		});
+		expect(put.ok()).toBeTruthy();
+
+		// Rp150.000 a year each: one extension taxed at 5%, one exempt.
+		const rates = { taxed: 5, exempt: 0 };
+		const tldIds: number[] = [];
+		const domains: Record<keyof typeof rates, string> = { taxed: '', exempt: '' };
+		try {
+			for (const key of ['taxed', 'exempt'] as const) {
+				const tld = uniqueDomainLabel();
+				domains[key] = `${uniqueDomainLabel()}.${tld}`;
+				const id = await ensureSellableTld(api, adminTok, tld);
+				tldIds.push(id!);
+				const row = await api.get(`${API_BASE}/api/v1/admin/tld-pricing/${id}`, { headers: authHeaders(adminTok) });
+				const res = await api.put(`${API_BASE}/api/v1/admin/tld-pricing/${id}`, {
+					headers: authHeaders(adminTok),
+					data: { ...(await row.json()).data, tax_rate: rates[key] }
+				});
+				expect(res.ok(), `set tax rate: ${await res.text()}`).toBeTruthy();
+			}
+
+			// Hosting follows the global 11%.
+			await addHostingToCart(page);
+			for (const name of Object.values(domains)) {
+				await page.goto(`/order/domain?q=${name}`);
+				await page.getByTestId(`domain-register-${name}`).click();
+				await expect(page.getByTestId(`domain-in-cart-${name}`)).toBeVisible();
+			}
+			await page.goto('/order/cart');
+			await expect(page.getByTestId('cart-items')).toContainText(domains.exempt);
+			const subtotal = await amount('cart-subtotal');
+			const tax = Math.round((subtotal - 300_000) * 0.11) + 7_500;
+			expect(await amount('cart-tax')).toBe(tax);
+			await expect(page.getByText('(11% + 5%)')).toBeVisible();
+
+			// The server charges what the cart showed.
+			await page.getByTestId('checkout-submit').click();
+			await expect(page).toHaveURL(/\/billing\/invoices\/\d+$/, { timeout: 20_000 });
+			expect(await amount('invoice-tax')).toBe(tax);
+			expect(await amount('invoice-total')).toBe(subtotal + tax);
+			const line = (name: string) => page.locator('[data-testid^="row-invoice-item-"]', { hasText: name });
+			await expect(line(domains.taxed)).toContainText('5%');
+			await expect(line(domains.exempt)).not.toContainText('%');
+
+			// Paid domains renew at their TLD's rate.
+			const invoiceId = Number(page.url().split('/').pop());
+			await payInvoiceViaMock(api, client.accessToken, invoiceId);
+			for (const key of ['taxed', 'exempt'] as const) {
+				const dom = await pollListStatus(
+					api,
+					client.accessToken,
+					'/api/v1/domains',
+					(r) => r.name === domains[key],
+					'active'
+				);
+				const res = await api.post(`${API_BASE}/api/v1/domains/${dom.id}/renew`, {
+					headers: authHeaders(client.accessToken)
+				});
+				expect(res.ok(), `renew: ${await res.text()}`).toBeTruthy();
+				expect((await res.json()).data).toMatchObject({
+					subtotal: 150_000,
+					tax_rate: rates[key],
+					tax_total: 1_500 * rates[key]
+				});
+			}
+		} finally {
+			for (const id of tldIds) {
+				await api.delete(`${API_BASE}/api/v1/admin/tld-pricing/${id}`, { headers: authHeaders(adminTok) });
+			}
+		}
 	});
 });
 

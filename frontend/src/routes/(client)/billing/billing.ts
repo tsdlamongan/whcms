@@ -12,6 +12,7 @@ export interface Invoice {
 	status: string;
 	subtotal: number;
 	discount: number;
+	/** 0 when the lines carry different rates (see InvoiceItem.tax_rate). */
 	tax_rate: number;
 	tax_total: number;
 	credit_applied: number;
@@ -31,6 +32,8 @@ export interface InvoiceItem {
 	description: string;
 	amount: number;
 	taxed: boolean;
+	/** Percent charged on this line; 0 on untaxed lines and on old invoices. */
+	tax_rate: number;
 	related_type?: string;
 	related_id?: number | null;
 }

@@ -3,6 +3,7 @@ package domains_test
 import (
 	"context"
 	"net/http/httptest"
+	"strings"
 	"testing"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
@@ -112,6 +113,19 @@ func TestHandlerTLDPricingAdmin(t *testing.T) {
 	t.Run("create rejects an invalid body", func(t *testing.T) {
 		status, _ := doJSON(t, app, "POST", "/api/v1/admin/tld-pricing/", `{"tld":""}`)
 		assert.Equal(t, 422, status)
+	})
+
+	t.Run("tax_rate is a percentage", func(t *testing.T) {
+		with := func(rate string) int {
+			status, _ := doJSON(t, app, "POST", "/api/v1/admin/tld-pricing/", strings.Replace(body, "{", `{"tax_rate":`+rate+`,`, 1))
+			return status
+		}
+		for _, ok := range []string{"null", "0", "1.1", "11", "100"} {
+			assert.Equal(t, 201, with(ok), ok)
+		}
+		for _, bad := range []string{"-1", "100.5"} {
+			assert.Equal(t, 422, with(bad), bad)
+		}
 	})
 
 	t.Run("non-admin forbidden", func(t *testing.T) {

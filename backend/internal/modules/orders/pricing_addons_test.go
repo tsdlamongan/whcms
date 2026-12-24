@@ -261,3 +261,48 @@ func TestCreateOrderDomainUnknownAddonRejected(t *testing.T) {
 	require.NotEmpty(t, ae.Details)
 	assert.Equal(t, "items[0].domain_addons", ae.Details[0].Field)
 }
+
+// .id is taxed, .my.id is exempt, and hosting follows the global rate; the
+// coupon covers hosting only, so it must not lower the .id tax.
+func TestCreateOrderPerTLDTaxRate(t *testing.T) {
+	e := newFixture()
+	rates := map[string]float64{"id": 5, "my.id": 0}
+	price := e.tldPricing.GetByTLDFn
+	e.tldPricing.GetByTLDFn = func(ctx context.Context, tld string) (*domain.TLDPricing, error) {
+		p, err := price(ctx, tld)
+		rate := rates[tld]
+		p.TaxRate = &rate
+		return p, err
+	}
+	e.settings.GetBoolFn = func(_ context.Context, key string, def bool) (bool, error) {
+		return def || key == "billing.tax_enabled", nil
+	}
+	withCoupon(e, couponFixture(func(c *domain.Coupon) { c.AppliesTo = json.RawMessage(`[10]`) }))
+	var billed ports.CreateInvoiceInput
+	create := e.invoices.CreateInvoiceFn
+	e.invoices.CreateInvoiceFn = func(ctx context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {
+		billed = in
+		return create(ctx, in)
+	}
+
+	res, err := orders.New(e.deps).CreateOrder(context.Background(), 7, "ip", orders.CreateOrderRequest{
+		CouponCode: "SAVE10",
+		Items: []orders.OrderItemRequest{
+			productItem(), // 50.000 + 10.000 setup
+			{ItemType: "domain_register", Domain: "toko.id"},
+			{ItemType: "domain_register", Domain: "toko.my.id"},
+		},
+	})
+	require.NoError(t, err)
+	assert.EqualValues(t, 5_000, res.Order.Discount)
+	// hosting (60.000 - 5.000) * 11% + .id 150.000 * 5% + .my.id 0
+	assert.EqualValues(t, 6_050+7_500, res.Order.TaxTotal)
+	assert.EqualValues(t, 360_000-5_000+13_550, res.Order.Total)
+
+	require.Len(t, billed.Items, 3)
+	assert.Nil(t, billed.Items[0].TaxRate)
+	assert.InDelta(t, 5, *billed.Items[1].TaxRate, 0)
+	assert.InDelta(t, 0, *billed.Items[2].TaxRate, 0)
+	assert.Equal(t, []int64{5_000, 0, 0},
+		[]int64{billed.Items[0].Discount, billed.Items[1].Discount, billed.Items[2].Discount})
+}

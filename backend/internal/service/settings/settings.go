@@ -10,6 +10,7 @@ import (
 	"net/url"
 	"strings"
 
+	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
@@ -116,8 +117,7 @@ func (s *Service) Grouped(ctx context.Context) (map[string]map[string]any, error
 	return out, nil
 }
 
-// defaultTaxRate mirrors the fallback orders/billing services use when
-// billing.tax_rate has never been explicitly set.
+// defaultTaxRate applies when billing.tax_rate has never been set.
 const defaultTaxRate = 11.0
 
 // PublicTaxConfig is the browser-facing tax config (order/cart price
@@ -128,18 +128,78 @@ type PublicTaxConfig struct {
 	Inclusive bool    `json:"inclusive"`
 }
 
-// TaxConfig returns the effective, default-applied tax settings - the exact
-// same billing.tax_enabled/tax_rate/tax_inclusive reads orders/billing
-// services use when computing the real, authoritative tax at order/invoice
-// time (CONTRACTS §10). Never errors: a settings read failure degrades to
-// "tax disabled" rather than breaking the public config endpoint, matching
-// captcha.Guard.PublicConfig's convention.
+// RateFor returns the percent to charge: override when set (0 = exempt), else
+// the global rate. Always 0 while tax is disabled.
+func (c PublicTaxConfig) RateFor(override *float64) float64 {
+	switch {
+	case !c.Enabled:
+		return 0
+	case override != nil:
+		return *override
+	default:
+		return max(0, c.Rate)
+	}
+}
+
+// LoadTax reads the billing.tax_* settings. Checkout, invoicing and the domain
+// sniper all use it, so they cannot charge different rates.
+func LoadTax(ctx context.Context, repo ports.SettingsRepo) (PublicTaxConfig, error) {
+	cfg := PublicTaxConfig{Rate: defaultTaxRate}
+	var err error
+	if cfg.Enabled, err = repo.GetBool(ctx, "billing.tax_enabled", false); err != nil {
+		return PublicTaxConfig{}, apperr.Internal(err)
+	}
+	if err = repo.GetJSON(ctx, "billing.tax_rate", &cfg.Rate); err != nil {
+		return PublicTaxConfig{}, apperr.Internal(err)
+	}
+	if cfg.Inclusive, err = repo.GetBool(ctx, "billing.tax_inclusive", false); err != nil {
+		return PublicTaxConfig{}, apperr.Internal(err)
+	}
+	return cfg, nil
+}
+
+// ProductTaxRates reads a product's own tax percent (the catalog repo).
+type ProductTaxRates interface {
+	TaxRate(ctx context.Context, productID int64) (*float64, error)
+}
+
+// ServiceTaxRate returns the tax percent of a service: its own, else its
+// product's. nil when neither has one.
+func ServiceTaxRate(ctx context.Context, products ProductTaxRates, svc *domain.Service) (*float64, error) {
+	if svc.TaxRate != nil {
+		return svc.TaxRate, nil
+	}
+	return products.TaxRate(ctx, svc.ProductID)
+}
+
+// DomainTaxRate returns the tax percent of a domain: its own, else its TLD's.
+// nil when neither has one (or the TLD is no longer priced).
+func DomainTaxRate(ctx context.Context, repo ports.TLDPricingRepo, dom *domain.Domain) (*float64, error) {
+	if dom.TaxRate != nil {
+		return dom.TaxRate, nil
+	}
+	tld, err := repo.GetByTLD(ctx, domain.TLDOf(dom.Name))
+	if err != nil {
+		if apperr.From(err).Code == apperr.CodeNotFound {
+			return nil, nil
+		}
+		return nil, err
+	}
+	if tld == nil {
+		return nil, nil
+	}
+	return tld.TaxRate, nil
+}
+
+// TaxConfig returns the effective tax settings for the public config
+// endpoint. Never errors: a settings read failure degrades to "tax disabled"
+// rather than breaking the endpoint, matching captcha.Guard.PublicConfig.
 func (s *Service) TaxConfig(ctx context.Context) PublicTaxConfig {
-	enabled, _ := s.repo.GetBool(ctx, "billing.tax_enabled", false)
-	rate := defaultTaxRate
-	_ = s.repo.GetJSON(ctx, "billing.tax_rate", &rate)
-	inclusive, _ := s.repo.GetBool(ctx, "billing.tax_inclusive", false)
-	return PublicTaxConfig{Enabled: enabled, Rate: rate, Inclusive: inclusive}
+	cfg, err := LoadTax(ctx, s.repo)
+	if err != nil {
+		return PublicTaxConfig{Rate: defaultTaxRate}
+	}
+	return cfg
 }
 
 // Company returns the public name and logo URL shown in the page header.
