@@ -56,12 +56,10 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	r.Get("/network-status", publicLimit, h.PublicList)
 	r.Get("/network-status/:id", publicLimit, h.PublicGet)
 
-	admin := r.Group("/admin",
+	issues := r.Group("/admin/network-issues",
 		h.mw.RequireAuth(),
 		h.mw.RequireRole("admin", "staff"),
 		h.mw.RequirePermission("network"))
-
-	issues := admin.Group("/network-issues")
 	issues.Get("/", h.AdminList)
 	issues.Post("/", h.AdminCreate)
 	issues.Get("/:id", h.AdminGet)

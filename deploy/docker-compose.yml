@@ -64,11 +64,14 @@ x-backend-env: &backend-env
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
   ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:-admin@example.com}
   ADMIN_ALERT_WEBHOOK_URL: ${ADMIN_ALERT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_URL: ${EVENT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
   # Where the installation wizard's bootstrap phase persists a config it
   # collected through the web form (docs/CONTRACTS.md §15). Every var above
   # already has a dev default, so that phase never actually triggers in this
   # compose file — this only matters if you deliberately blank one out.
   ENV_FILE: /data/app.env
+  INSTALL_CODE: ${INSTALL_CODE:-}
 
 services:
   postgres:
@@ -198,6 +201,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.frontend
+      args:
+        THEME: ${THEME:-default}
     image: whcms/frontend:${TAG:-dev}
     restart: unless-stopped
     environment:
@@ -207,7 +212,7 @@ services:
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-25M}
       # Server-side base URL of the Go API (BFF pattern, CONTRACTS.md §13).
       API_URL: http://api:8080
-      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-WHCMS}
+      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-}
       ORIGIN: ${ORIGIN:-http://localhost:3000}
     ports:
       - "3000:3000"

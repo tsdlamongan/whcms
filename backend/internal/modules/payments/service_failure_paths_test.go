@@ -7,6 +7,7 @@ package payments
 import (
 	"context"
 	"errors"
+	"net/http"
 	"testing"
 	"time"
 
@@ -14,6 +15,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -106,10 +108,10 @@ func TestApplyPaymentTxWriteErrorsPropagate(t *testing.T) {
 func TestCallbackUnknownCheckStatusIsExternalError(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	h.addPendingTx("INV-202607-000001-01", 150000)
-	h.gateway.CheckTransactionFn = func(ctx context.Context, mo string) (*ports.TxStatus, error) {
+	h.gateway.CheckTransactionFn = func(ctx context.Context, mo plugin.TxRef) (*ports.TxStatus, error) {
 		return &ports.TxStatus{StatusCode: "99"}, nil
 	}
-	err := h.svc.HandleCallback(context.Background(), callbackPayload("INV-202607-000001-01"))
+	err := h.callback("INV-202607-000001-01")
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeExternal, apperr.From(err).Code)
 	assert.Zero(t, h.processPaid)
@@ -122,42 +124,30 @@ func TestCallbackCancelledOnSettledTxIsNoop(t *testing.T) {
 		ID: 60, InvoiceID: 10, Gateway: domain.GatewayDuitku,
 		MerchantOrderID: &mo, Status: domain.TxFailed,
 	})
-	h.gateway.CheckTransactionFn = func(ctx context.Context, mo string) (*ports.TxStatus, error) {
+	h.gateway.CheckTransactionFn = func(ctx context.Context, mo plugin.TxRef) (*ports.TxStatus, error) {
 		return &ports.TxStatus{StatusCode: ports.TxStatusCancelled}, nil
 	}
-	require.NoError(t, h.svc.HandleCallback(context.Background(), callbackPayload(mo)))
+	require.NoError(t, h.callback(mo))
 	assert.Equal(t, domain.TxFailed, h.tx(60).Status, "settled tx untouched")
 }
 
-func TestCallbackFailedResultOnSettledTxIsNoop(t *testing.T) {
-	h := newFixture(t, unpaidInvoice())
-	mo := "INV-202607-000001-01"
-	h.txs = append(h.txs, domain.Transaction{
-		ID: 61, InvoiceID: 10, Gateway: domain.GatewayDuitku,
-		MerchantOrderID: &mo, Status: domain.TxExpired,
-	})
-	p := callbackPayload(mo)
-	p.ResultCode = "01"
-	require.NoError(t, h.svc.HandleCallback(context.Background(), p))
-	assert.Equal(t, domain.TxExpired, h.tx(61).Status)
-}
-
-func TestCallbackUsesPaymentCodeAndCallbackAmountFallback(t *testing.T) {
+func TestCallbackUsesMethodFromWebhookAndStoredAmount(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	tr := h.addPendingTx("INV-202607-000001-01", 150000)
-	h.gateway.CheckTransactionFn = func(ctx context.Context, mo string) (*ports.TxStatus, error) {
-		// Gateway omits amount + reference: fall back to the callback values.
+	h.gateway.CheckTransactionFn = func(ctx context.Context, mo plugin.TxRef) (*ports.TxStatus, error) {
+		// Gateway omits amount + reference: keep the stored ones.
 		return &ports.TxStatus{StatusCode: ports.TxStatusSuccess}, nil
 	}
-	p := callbackPayload("INV-202607-000001-01")
-	p.PaymentCode = "OV"
-	require.NoError(t, h.svc.HandleCallback(context.Background(), p))
+	h.gateway.ParseWebhookFn = func(context.Context, *http.Request) (*plugin.WebhookEvent, error) {
+		return &plugin.WebhookEvent{MerchantOrderID: "INV-202607-000001-01", Method: "OV"}, nil
+	}
+	require.NoError(t, h.callback("INV-202607-000001-01"))
 
 	got := h.tx(tr.ID)
 	assert.Equal(t, domain.TxSuccess, got.Status)
-	assert.Equal(t, "OV", got.MethodCode, "paymentCode from callback wins")
-	assert.Equal(t, int64(150000), got.Amount, "amount parsed from callback form value")
-	assert.Equal(t, "DREF-1", got.GatewayReference, "reference from callback fallback")
+	assert.Equal(t, "OV", got.MethodCode, "the channel the payer really used wins")
+	assert.Equal(t, int64(150000), got.Amount)
+	assert.Equal(t, tr.GatewayReference, got.GatewayReference)
 	assert.Equal(t, 1, h.processPaid)
 }
 
@@ -165,10 +155,12 @@ func TestCallbackWithoutIntegrationLoggerStillRejects(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	h.addPendingTx("INV-202607-000001-01", 150000)
 	h.svc.d.IntLog = nil
-	h.gateway.VerifyCallbackSignatureFn = func(p ports.CallbackPayload) bool { return false }
+	h.gateway.ParseWebhookFn = func(context.Context, *http.Request) (*plugin.WebhookEvent, error) {
+		return nil, plugin.ErrBadSignature
+	}
 
-	err := h.svc.HandleCallback(context.Background(), callbackPayload("INV-202607-000001-01"))
-	require.ErrorIs(t, err, ErrBadSignature)
+	err := h.callback("INV-202607-000001-01")
+	require.ErrorIs(t, err, plugin.ErrBadSignature)
 }
 
 func TestPayWithCreditFullyCoveredByAppliedCredit(t *testing.T) {
@@ -176,7 +168,7 @@ func TestPayWithCreditFullyCoveredByAppliedCredit(t *testing.T) {
 	inv.CreditApplied = inv.Total // remaining 0
 	h := newFixture(t, inv)
 
-	res, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "credit")
+	res, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "credit")
 	require.NoError(t, err)
 	assert.Equal(t, "paid", res.Status)
 	assert.Zero(t, res.Amount)
@@ -191,7 +183,7 @@ func TestPayWithCreditLockErrors(t *testing.T) {
 		h.invoiceRepo().GetByIDForUpdateFn = func(ctx context.Context, id int64) (*domain.Invoice, error) {
 			return nil, apperr.Internal(errors.New("lock timeout"))
 		}
-		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "credit")
+		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "credit")
 		require.Error(t, err)
 	})
 	t.Run("nil invoice", func(t *testing.T) {
@@ -199,7 +191,7 @@ func TestPayWithCreditLockErrors(t *testing.T) {
 		h.invoiceRepo().GetByIDForUpdateFn = func(ctx context.Context, id int64) (*domain.Invoice, error) {
 			return nil, nil
 		}
-		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "credit")
+		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "credit")
 		require.Error(t, err)
 		assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
 	})
@@ -210,7 +202,7 @@ func TestPayWithCreditLockErrors(t *testing.T) {
 			c.Status = domain.InvoicePaid
 			return &c, nil
 		}
-		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "credit")
+		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "credit")
 		require.Error(t, err)
 		assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
 		assert.Empty(t, h.credits.calls)
@@ -220,7 +212,7 @@ func TestPayWithCreditLockErrors(t *testing.T) {
 		h.invoiceRepo().GetItemsFn = func(ctx context.Context, invoiceID int64) ([]domain.InvoiceItem, error) {
 			return nil, apperr.Internal(errors.New("db down"))
 		}
-		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "credit")
+		_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "credit")
 		require.Error(t, err)
 		assert.Empty(t, h.credits.calls)
 	})
@@ -231,7 +223,7 @@ func TestPayInvoiceGetInvoiceErrorPropagates(t *testing.T) {
 	h.invoiceRepo().GetByIDFn = func(ctx context.Context, id int64) (*domain.Invoice, error) {
 		return nil, apperr.Internal(errors.New("db down"))
 	}
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeInternal, apperr.From(err).Code)
 }
@@ -241,7 +233,7 @@ func TestPayInvoiceNilClientNotFound(t *testing.T) {
 	h.svc.d.Clients.(*mocks.MockClientRepo).GetByIDFn = func(ctx context.Context, id int64) (*domain.Client, error) {
 		return nil, nil
 	}
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
 }
@@ -251,7 +243,7 @@ func TestPayInvoiceClientRepoErrorPropagates(t *testing.T) {
 	h.svc.d.Clients.(*mocks.MockClientRepo).GetByIDFn = func(ctx context.Context, id int64) (*domain.Client, error) {
 		return nil, apperr.Internal(errors.New("db down"))
 	}
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.Error(t, err)
 }
 
@@ -265,7 +257,7 @@ func TestPayInvoiceUserLookupFailureMeansEmptyEmail(t *testing.T) {
 		gotEmail = req.Email
 		return &ports.CreateTxResult{Reference: "R", PaymentURL: "u"}, nil
 	}
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.NoError(t, err, "missing user email must not block payment")
 	assert.Empty(t, gotEmail)
 }
@@ -275,7 +267,7 @@ func TestPayInvoiceNextAttemptErrorPropagates(t *testing.T) {
 	h.txRepo().NextAttemptFn = func(ctx context.Context, invoiceID int64) (int64, error) {
 		return 0, apperr.Internal(errors.New("db down"))
 	}
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.Error(t, err)
 }
 
@@ -283,7 +275,7 @@ func TestPayInvoiceZeroRemainingConflict(t *testing.T) {
 	inv := unpaidInvoice()
 	inv.CreditApplied = inv.Total
 	h := newFixture(t, inv)
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.Error(t, err)
 	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
 }
@@ -296,7 +288,7 @@ func TestPayInvoiceTxCreateErrorPropagates(t *testing.T) {
 	h.txRepo().CreateFn = func(ctx context.Context, tr *domain.Transaction) error {
 		return apperr.Internal(errors.New("write failed"))
 	}
-	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "VA")
+	_, err := h.svc.PayInvoice(context.Background(), 7, 5, 10, "", "VA")
 	require.Error(t, err)
 }
 
@@ -334,19 +326,20 @@ func TestGetPaymentMethodsCacheSetFailureIsNonFatal(t *testing.T) {
 	assert.Len(t, methods, 1)
 }
 
-func TestResolveReturnRepoErrorFallsBack(t *testing.T) {
+func TestResolveReturnInfoRepoErrorFallsBack(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	h.txRepo().GetByMerchantOrderIDFn = func(ctx context.Context, mo string) (*domain.Transaction, error) {
 		return nil, apperr.Internal(errors.New("db down"))
 	}
-	assert.Equal(t, "http://front.test/billing",
-		h.svc.ResolveReturn(context.Background(), "INV-202607-000001-01"))
+	info, err := h.svc.ResolveReturnInfo(context.Background(), "INV-202607-000001-01", 5)
+	require.NoError(t, err)
+	assert.Zero(t, *info)
 }
 
 func TestReconcileOneCheckErrorPropagates(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	tr := h.addPendingTx("INV-202607-000001-01", 150000)
-	h.gateway.CheckTransactionFn = func(ctx context.Context, mo string) (*ports.TxStatus, error) {
+	h.gateway.CheckTransactionFn = func(ctx context.Context, mo plugin.TxRef) (*ports.TxStatus, error) {
 		return nil, apperr.External("duitku", errors.New("timeout"))
 	}
 	require.Error(t, h.svc.ReconcileOne(context.Background(), tr.ID))
@@ -356,7 +349,7 @@ func TestReconcileOneCheckErrorPropagates(t *testing.T) {
 func TestReconcileOneUsesStoredAmountWhenCheckOmitsIt(t *testing.T) {
 	h := newFixture(t, unpaidInvoice())
 	tr := h.addPendingTx("INV-202607-000001-01", 150000)
-	h.gateway.CheckTransactionFn = func(ctx context.Context, mo string) (*ports.TxStatus, error) {
+	h.gateway.CheckTransactionFn = func(ctx context.Context, mo plugin.TxRef) (*ports.TxStatus, error) {
 		return &ports.TxStatus{StatusCode: ports.TxStatusSuccess}, nil
 	}
 	require.NoError(t, h.svc.ReconcileOne(context.Background(), tr.ID))

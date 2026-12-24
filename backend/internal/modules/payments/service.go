@@ -6,7 +6,7 @@
 //
 // Route table (mounted on the /api/v1 group by the composition root):
 //
-//	GET  /payments/methods?invoice_id=   payable methods for an invoice (cached 10m per amount)  [auth]
+//	GET  /payments/methods?invoice_id=   payable methods for an invoice (cached 1m per amount)  [auth]
 //	POST /invoices/:id/pay               {method} start a Duitku payment or pay with credit      [auth+client]
 //	POST /webhooks/duitku                Duitku callback (form-urlencoded, signature-verified)   [public]
 //	GET  /payments/return                ?merchantOrderId= redirect back to the frontend invoice [auth, rate-limited, own invoice only]
@@ -23,7 +23,6 @@ import (
 	"fmt"
 	"log/slog"
 	"net/http"
-	"strconv"
 	"strings"
 	"time"
 
@@ -31,10 +30,10 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 	"github.com/tsdlamongan/whcms/backend/pkg/httpx"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // Duitku callback result codes ("00" success, anything else failed).
-const resultCodeSuccess = "00"
 
 // methodExpiryMinutesKey is the optional settings key (JSON object mapping
 // Duitku method code -> expiry minutes) consulted by expiryMinutesFor
@@ -47,22 +46,21 @@ const (
 	// defaultExpiryMinutes is the payment expiry passed to the gateway when
 	// the method has no specific override (24h).
 	defaultExpiryMinutes = 1440
-	// methodsCacheTTL is how long payment-method lists are cached per amount.
-	methodsCacheTTL = 10 * time.Minute
+	// methodsCacheTTL is how long payment-method lists are cached per amount. Short,
+	// so a change on the admin gateways page reaches clients soon.
+	methodsCacheTTL = time.Minute
 	// reconcileMinAge is how old a pending transaction must be before the
 	// reconciliation cron re-checks it.
 	reconcileMinAge = 5 * time.Minute
+	// expiredGrace is how long after its expiry an unpaid transaction is still polled.
+	expiredGrace = 24 * time.Hour
 )
 
-// ErrBadSignature is returned by HandleCallback when the webhook signature
-// does not verify; the handler maps it to HTTP 400.
-var ErrBadSignature = errors.New("invalid callback signature")
-
-// CreditDeducter is the narrow consumer-side interface onto the clients
-// module (MODULES.md §2 exact signature; satisfied by the clients service at
-// wiring time). It must fail with a CONFLICT/VALIDATION apperr when the
-// client's balance is insufficient.
-type CreditDeducter interface {
+// CreditLedger is the narrow consumer-side interface onto the clients module.
+// DeductCredit must fail with a CONFLICT/VALIDATION apperr when the client's
+// balance is insufficient.
+type CreditLedger interface {
+	AddCredit(ctx context.Context, clientID int64, delta int64, reason string, relatedInvoiceID int64) error
 	DeductCredit(ctx context.Context, clientID int64, amount int64, reason string, relatedInvoiceID int64) error
 }
 
@@ -80,17 +78,15 @@ type Deps struct {
 	Transactions ports.TransactionRepo // *Repo in production
 	Clients      ports.ClientRepo
 	Users        ports.UserRepo
-	// Gateways is the payment gateway registry, keyed by domain.Gateway code
-	// ("duitku", "manual", ...). GatewayOrder controls aggregation/display
-	// order in GetPaymentMethods; DefaultGateway is where any method code
-	// that isn't one of PayInvoice's special sentinels ("credit",
-	// ManualMethodBankTransfer) routes - preserving raw Duitku channel codes
-	// (e.g. "VA"/"OV") unprefixed, exactly as before this registry existed.
+	// Gateways holds the gateways by plugin ID, plus "manual". GatewayOrder is
+	// the order clients see them in. DefaultGateway takes a pay request that
+	// names a method but no gateway.
 	Gateways       map[string]ports.PaymentGateway
 	GatewayOrder   []string
 	DefaultGateway string
 	Processor      ports.PaidInvoiceProcessor
-	Credits        CreditDeducter
+	Credits        CreditLedger
+	Notifier       ports.NotificationSender
 	Cache          ports.Cache
 	Clock          ports.Clock
 	Audit          ports.AuditLogger
@@ -135,18 +131,18 @@ func (s *Service) audit(ctx context.Context, actorUserID int64, action string, e
 	}
 }
 
-// duitkuGateway returns the fixed Duitku adapter. HandleCallback/ReconcileOne
-// are inherently Duitku-specific (webhook payload shape, external status
-// polling) - a manual (or any future non-polled) gateway has neither, so
-// this deliberately looks up a FIXED registry key rather than dispatching on
-// a transaction's own Gateway field. Returns an apperr (never panics in the
-// request path) if wiring ever omits the "duitku" entry.
-func (s *Service) duitkuGateway() (ports.PaymentGateway, error) {
-	gw, ok := s.d.Gateways[string(domain.GatewayDuitku)]
-	if !ok || gw == nil {
-		return nil, apperr.Internal(errors.New("payments: duitku gateway not wired"))
+func (s *Service) gateway(code string) (ports.PaymentGateway, error) {
+	gw := s.d.Gateways[code]
+	if gw == nil {
+		return nil, apperr.NotFound("payment gateway")
 	}
 	return gw, nil
+}
+
+// createdTx is what the gateway returned when it opened t.
+func createdTx(t *domain.Transaction) (created ports.CreateTxResult) {
+	_ = json.Unmarshal(t.Raw, &created) // zero value for a row without gateway data
+	return created
 }
 
 func isNotFound(err error) bool {
@@ -176,11 +172,9 @@ func invoicePayable(status domain.InvoiceStatus) bool {
 
 // GetPaymentMethods returns the payment channels available for the
 // invoice's remaining amount, aggregated across every registered gateway
-// (in Deps.GatewayOrder) and cached 10 minutes per amount. clientID 0 =
-// admin/staff. If the DEFAULT gateway errors, that error propagates (today's
-// exact single-gateway behavior); a non-default gateway erroring or
-// returning an empty list (e.g. manual disabled/unconfigured) is simply
-// omitted from the aggregate - checkout still works with what's left.
+// (in Deps.GatewayOrder) and cached 1 minute per amount. clientID 0 =
+// admin/staff. A failing gateway is left out so checkout still works with the
+// others; its error is returned only when no gateway has a method to offer.
 func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int64) ([]ports.PaymentMethod, error) {
 	inv, err := s.getOwnedInvoice(ctx, clientID, invoiceID)
 	if err != nil {
@@ -207,6 +201,7 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 		}
 	}
 	methods = nil
+	var gatewayErr error
 	for _, code := range s.d.GatewayOrder {
 		gw := s.d.Gateways[code]
 		if gw == nil {
@@ -214,10 +209,8 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 		}
 		ms, err := gw.GetPaymentMethods(ctx, amount)
 		if err != nil {
-			if code == s.d.DefaultGateway {
-				return nil, err
-			}
-			s.log.WarnContext(ctx, "payments: optional gateway methods lookup failed, omitting",
+			gatewayErr = err
+			s.log.WarnContext(ctx, "payments: gateway methods lookup failed, omitting",
 				"gateway", code, "error", err)
 			continue
 		}
@@ -225,6 +218,12 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 			ms[i].Gateway = code
 		}
 		methods = append(methods, ms...)
+	}
+	if gatewayErr != nil {
+		if len(methods) == 0 {
+			return nil, gatewayErr
+		}
+		return methods, nil // a partial list must not be cached
 	}
 	if s.d.Cache != nil {
 		if err := s.d.Cache.SetJSON(ctx, key, methods, methodsCacheTTL); err != nil {
@@ -243,7 +242,7 @@ func (s *Service) GetPaymentMethods(ctx context.Context, clientID, invoiceID int
 // NextAttempt) so two concurrent calls for the SAME invoice - a double-clicked
 // "Pay Now" or a client retry racing the original request - always get
 // distinct merchantOrderIds instead of colliding on the unique constraint.
-func (s *Service) PayInvoice(ctx context.Context, actorUserID, clientID, invoiceID int64, method string) (*PaymentInstruction, error) {
+func (s *Service) PayInvoice(ctx context.Context, actorUserID, clientID, invoiceID int64, gateway, method string) (*PaymentInstruction, error) {
 	method = strings.TrimSpace(method)
 	if method == "" {
 		return nil, apperr.Validation("method is required",
@@ -259,14 +258,16 @@ func (s *Service) PayInvoice(ctx context.Context, actorUserID, clientID, invoice
 	if inv.Currency != "" && inv.Currency != "IDR" {
 		return nil, apperr.Conflict("only IDR invoices are supported")
 	}
-	switch method {
-	case "credit":
+	if method == "credit" {
 		return s.payWithCredit(ctx, actorUserID, inv.ID)
-	case ManualMethodBankTransfer:
-		return s.payWithGateway(ctx, actorUserID, inv, string(domain.GatewayManual), method)
-	default:
-		return s.payWithGateway(ctx, actorUserID, inv, string(domain.GatewayDuitku), method)
 	}
+	if gateway == "" {
+		gateway = s.d.DefaultGateway
+		if method == ManualMethodBankTransfer {
+			gateway = string(domain.GatewayManual)
+		}
+	}
+	return s.payWithGateway(ctx, actorUserID, inv, gateway, method)
 }
 
 // expiryMinutesFor resolves the payment expiry for a method, honoring an
@@ -288,9 +289,9 @@ func (s *Service) expiryMinutesFor(ctx context.Context, method string) int {
 }
 
 func (s *Service) payWithGateway(ctx context.Context, actorUserID int64, inv *domain.Invoice, gatewayCode, method string) (*PaymentInstruction, error) {
-	gw, ok := s.d.Gateways[gatewayCode]
-	if !ok || gw == nil {
-		return nil, apperr.Internal(fmt.Errorf("payments: gateway %q not wired", gatewayCode))
+	gw, err := s.gateway(gatewayCode)
+	if err != nil {
+		return nil, err
 	}
 
 	remaining := inv.Total - inv.CreditApplied
@@ -331,7 +332,7 @@ func (s *Service) payWithGateway(ctx context.Context, actorUserID int64, inv *do
 		Phone:           client.Phone,
 		CustomerName:    client.FullName(),
 		ReturnURL:       s.d.FrontendURL + "/payments/return",
-		CallbackURL:     s.d.AppBaseURL + "/api/v1/webhooks/duitku",
+		CallbackURL:     s.d.AppBaseURL + "/api/v1/webhooks/" + gatewayCode,
 		ExpiryMinutes:   expiryMinutes,
 	})
 	if err != nil {
@@ -382,6 +383,7 @@ func (s *Service) payWithGateway(ctx context.Context, actorUserID int64, inv *do
 		PaymentURL:      res.PaymentURL,
 		VANumber:        res.VANumber,
 		QRString:        res.QRString,
+		QRImageURL:      res.QRImageURL,
 		BankAccounts:    res.BankAccounts,
 		Note:            res.Note,
 		Amount:          grossAmount,
@@ -444,20 +446,56 @@ func (s *Service) payWithCredit(ctx context.Context, actorUserID, invoiceID int6
 // ApplyPayment - THE idempotent core (ports.PaymentApplier)
 
 // ApplyPayment marks an invoice paid exactly once. Inside one DB transaction
-// it row-locks the invoice; already paid/refunded invoices are a silent
-// no-op (safe webhook re-delivery). Otherwise it validates the amount covers
-// the remaining total (short -> CONFLICT, overpay -> logged and accepted),
-// upserts the success transaction (matching merchant_order_id, or a new row
-// for credit/manual), transitions the invoice to paid via the domain state
-// machine, and dispatches billing.ProcessPaid in the SAME transaction.
+// it row-locks the invoice, validates the amount covers the remaining total
+// (short -> CONFLICT, overpay -> logged and accepted), upserts the success
+// transaction (matching merchant_order_id, or a new row for credit/manual),
+// transitions the invoice to paid via the domain state machine, and
+// dispatches billing.ProcessPaid in the SAME transaction.
+//
+// Money that arrives for an invoice that is already paid, refunded or
+// cancelled goes to the client's credit balance instead (creditStrayPayment).
+// Re-deliveries of a settled transaction are a silent no-op.
 func (s *Service) ApplyPayment(ctx context.Context, invoiceID int64, tx ports.ApplyTx) error {
-	return s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+	var credited int64
+	var invoiceNumber string
+	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
 		inv, err := s.d.Invoices.GetByIDForUpdate(ctx, invoiceID)
 		if err != nil {
 			return err
 		}
 		if inv == nil {
 			return apperr.NotFound("invoice")
+		}
+		invoiceNumber = inv.InvoiceNumber
+
+		var existing *domain.Transaction
+		if tx.MerchantOrderID != "" {
+			existing, err = s.d.Transactions.GetByMerchantOrderID(ctx, tx.MerchantOrderID)
+			if err != nil && !isNotFound(err) {
+				return err
+			}
+		}
+		if existing != nil {
+			if existing.InvoiceID != invoiceID {
+				return apperr.Conflict("transaction belongs to a different invoice")
+			}
+			if existing.Status == domain.TxCredited || existing.Status == domain.TxRefunded {
+				return nil
+			}
+		}
+
+		paidAt := tx.PaidAt
+		if paidAt.IsZero() {
+			paidAt = s.now()
+		}
+		raw := tx.Raw
+		if len(raw) == 0 {
+			raw = []byte("{}")
+		}
+
+		if existing != nil && existing.Status != domain.TxSuccess && invoiceClosed(inv.Status) {
+			credited = min(tx.Amount, existing.Amount) // the gateway fee is not the client's money
+			return s.creditStrayPayment(ctx, inv, existing, tx, credited, raw, paidAt)
 		}
 		if inv.Status == domain.InvoicePaid || inv.Status == domain.InvoiceRefunded {
 			return nil // idempotent no-op: already settled
@@ -477,39 +515,9 @@ func (s *Service) ApplyPayment(ctx context.Context, invoiceID int64, tx ports.Ap
 				"invoice_id", invoiceID, "amount", tx.Amount, "due", remaining)
 		}
 
-		paidAt := tx.PaidAt
-		if paidAt.IsZero() {
-			paidAt = s.now()
-		}
-		raw := tx.Raw
-		if len(raw) == 0 {
-			raw = []byte("{}")
-		}
-
-		var existing *domain.Transaction
-		if tx.MerchantOrderID != "" {
-			existing, err = s.d.Transactions.GetByMerchantOrderID(ctx, tx.MerchantOrderID)
-			if err != nil && !isNotFound(err) {
-				return err
-			}
-		}
 		if existing != nil {
-			if existing.InvoiceID != invoiceID {
-				return apperr.Conflict("transaction belongs to a different invoice")
-			}
 			if existing.Status != domain.TxSuccess {
-				existing.Status = domain.TxSuccess
-				if tx.MethodCode != "" {
-					existing.MethodCode = tx.MethodCode
-				}
-				if tx.GatewayReference != "" {
-					existing.GatewayReference = tx.GatewayReference
-				}
-				existing.Amount = tx.Amount
-				existing.Fee = tx.Fee
-				existing.Raw = raw
-				existing.PaidAt = &paidAt
-				if err := s.d.Transactions.Update(ctx, existing); err != nil {
+				if err := s.settleTx(ctx, existing, domain.TxSuccess, tx, raw, paidAt); err != nil {
 					return err
 				}
 			}
@@ -544,94 +552,114 @@ func (s *Service) ApplyPayment(ctx context.Context, invoiceID int64, tx ports.Ap
 		// Post-payment effects (activation, renewals, PDF, receipt) - same tx.
 		return s.d.Processor.ProcessPaid(ctx, invoiceID)
 	})
+	if err == nil && credited > 0 && s.d.Notifier != nil {
+		if alertErr := s.d.Notifier.AlertAdmin(ctx, "Payment moved to client credit: "+invoiceNumber,
+			fmt.Sprintf("Invoice %s was already closed when payment %s arrived. Rp%d was added to the client's credit balance.",
+				invoiceNumber, tx.MerchantOrderID, credited)); alertErr != nil {
+			s.log.WarnContext(ctx, "payments: stray payment alert failed", "invoice_id", invoiceID, "error", alertErr)
+		}
+	}
+	return err
+}
+
+// invoiceClosed reports whether the invoice can no longer absorb a payment.
+func invoiceClosed(status domain.InvoiceStatus) bool {
+	return status == domain.InvoicePaid || status == domain.InvoiceRefunded || status == domain.InvoiceCancelled
+}
+
+// creditStrayPayment books a confirmed payment for a closed invoice as client
+// credit. The transaction ends as "credited", not "success": an invoice may
+// hold only one success row, and revenue reports count those.
+func (s *Service) creditStrayPayment(ctx context.Context, inv *domain.Invoice, t *domain.Transaction, tx ports.ApplyTx, amount int64, raw []byte, paidAt time.Time) error {
+	if err := s.settleTx(ctx, t, domain.TxCredited, tx, raw, paidAt); err != nil {
+		return err
+	}
+	if err := s.d.Credits.AddCredit(ctx, inv.ClientID, amount,
+		"Payment received for closed invoice "+inv.InvoiceNumber, inv.ID); err != nil {
+		return err
+	}
+	s.audit(ctx, 0, "payment.credited", inv.ID, nil, map[string]any{
+		"transaction_id": t.ID, "merchant_order_id": tx.MerchantOrderID,
+		"invoice_status": inv.Status, "amount": amount,
+	})
+	return nil
+}
+
+func (s *Service) settleTx(ctx context.Context, t *domain.Transaction, status domain.TransactionStatus, tx ports.ApplyTx, raw []byte, paidAt time.Time) error {
+	t.Status = status
+	if tx.MethodCode != "" {
+		t.MethodCode = tx.MethodCode
+	}
+	if tx.GatewayReference != "" {
+		t.GatewayReference = tx.GatewayReference
+	}
+	t.Amount = tx.Amount
+	t.Fee = tx.Fee
+	t.Raw = raw
+	t.PaidAt = &paidAt
+	return s.d.Transactions.Update(ctx, t)
 }
 
 // Webhook
 
-// HandleCallback processes one Duitku webhook delivery. Unknown
-// merchantOrderId -> NOT_FOUND (404); bad signature -> ErrBadSignature (400).
-// No resultCode is ever trusted alone - CheckTransaction double-verifies
-// before ApplyPayment (resultCode "00") or before marking a transaction
-// Failed (resultCode != "00"), because Duitku's callback signature does not
-// bind resultCode. A nil return means the handler answers 200 "OK"
-// (including idempotent re-deliveries and still-pending no-ops).
+// HandleCallback processes one webhook delivery for a gateway and returns the
+// JSON body to answer with (nil: plain "OK"). The webhook only says which order
+// to look at: confirm asks the gateway itself before anything is settled.
 //
-// Every invocation - success, no-op, or failure - is recorded via IntLog
-// (deferred so it fires on every return path exactly once), since this is
-// the only positive evidence an operator has that Duitku actually reached
-// this endpoint at all: unlike every other integration in this codebase,
-// there is no matching outbound call to compare against.
-func (s *Service) HandleCallback(ctx context.Context, p ports.CallbackPayload) (err error) {
+// Every call is integration-logged, since that is the only evidence an operator
+// has that the gateway reached this endpoint.
+func (s *Service) HandleCallback(ctx context.Context, gateway string, r *http.Request) (reply any, err error) {
+	gw, err := s.gateway(gateway)
+	if err != nil {
+		return nil, err
+	}
+	var data any
 	if s.d.IntLog != nil {
 		defer func() {
 			s.d.IntLog.Log(ctx, ports.IntegrationCall{
-				Provider:   "duitku",
-				Endpoint:   "/api/v1/webhooks/duitku",
-				Method:     "POST",
+				Provider:   gateway,
+				Endpoint:   "/api/v1/webhooks/" + gateway,
+				Method:     http.MethodPost,
 				StatusCode: webhookLogStatus(err),
 				Success:    err == nil,
-				Request: map[string]any{
-					"merchantOrderId": p.MerchantOrderID,
-					"merchantCode":    p.MerchantCode,
-					"amount":          p.Amount,
-					"resultCode":      p.ResultCode,
-					"reference":       p.Reference,
-				},
-				Error: errString(err),
+				Request:    data,
+				Error:      errString(err),
 			})
 		}()
 	}
 
-	gw, err := s.duitkuGateway()
+	ev, err := gw.ParseWebhook(ctx, r)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	t, err := s.d.Transactions.GetByMerchantOrderID(ctx, p.MerchantOrderID)
+	data = ev.Data
+	t, err := s.d.Transactions.GetByMerchantOrderID(ctx, ev.MerchantOrderID)
 	if err != nil {
-		return err
+		return nil, err
 	}
-	if t == nil {
-		return apperr.NotFound("transaction")
+	if t == nil || t.Gateway != domain.Gateway(gateway) {
+		return nil, apperr.NotFound("transaction")
 	}
-	if !gw.VerifyCallbackSignature(p) {
-		return ErrBadSignature
+	switch t.Status {
+	case domain.TxSuccess, domain.TxCredited, domain.TxRefunded:
+		return ev.Reply, nil // settling replaced the gateway data a status check needs
 	}
+	method := ev.Method
+	if method == "" {
+		method = t.MethodCode
+	}
+	raw, _ := json.Marshal(ev.Data)
+	return ev.Reply, s.confirm(ctx, gw, t, method, raw, domain.TxFailed)
+}
 
-	raw, _ := json.Marshal(p)
-	if p.ResultCode != resultCodeSuccess {
-		// Settled transactions are a no-op regardless of what the callback
-		// says.
-		if t.Status != domain.TxPending {
-			return nil
-		}
-
-		// Double verification: never mark failed from the callback alone.
-		// Duitku's callback signature (MD5 of merchantCode+amount+
-		// merchantOrderId+apiKey) does not bind resultCode, so a signature
-		// valid for one resultCode is valid for any resultCode on the same
-		// order - CheckTransaction must independently confirm the failure
-		// before we close the transaction out.
-		st, err := gw.CheckTransaction(ctx, p.MerchantOrderID)
-		if err != nil {
-			return err
-		}
-		if st.StatusCode != ports.TxStatusCancelled {
-			// Pending, success, or any other/ambiguous status: leave the
-			// transaction pending so the reconciliation cron (which only
-			// ever scans status='pending') keeps following up rather than
-			// prematurely - and irreversibly - closing it out.
-			return nil
-		}
-		t.Status = domain.TxFailed
-		t.Raw = raw
-		if p.Reference != "" {
-			t.GatewayReference = p.Reference
-		}
-		return s.d.Transactions.Update(ctx, t)
-	}
-
-	// Double verification: never mark paid from the callback alone.
-	st, err := gw.CheckTransaction(ctx, p.MerchantOrderID)
+// confirm asks the gateway for the real status of t and applies it. closed is
+// the status a cancelled transaction ends in.
+func (s *Service) confirm(ctx context.Context, gw ports.PaymentGateway, t *domain.Transaction, method string, raw []byte, closed domain.TransactionStatus) error {
+	st, err := gw.CheckTransaction(ctx, plugin.TxRef{
+		MerchantOrderID: *t.MerchantOrderID,
+		Method:          t.MethodCode,
+		Created:         createdTx(t),
+	})
 	if err != nil {
 		return err
 	}
@@ -639,20 +667,19 @@ func (s *Service) HandleCallback(ctx context.Context, p ports.CallbackPayload) (
 	case ports.TxStatusSuccess:
 		amount := st.Amount
 		if amount <= 0 {
-			amount = parseAmount(p.Amount)
+			amount = t.Amount
 		}
 		ref := st.Reference
 		if ref == "" {
-			ref = p.Reference
+			ref = t.GatewayReference
 		}
-		method := p.PaymentCode
-		if method == "" {
-			method = t.MethodCode
+		if raw == nil {
+			raw, _ = json.Marshal(st)
 		}
 		return s.ApplyPayment(ctx, t.InvoiceID, ports.ApplyTx{
-			Gateway:          domain.GatewayDuitku,
+			Gateway:          t.Gateway,
 			MethodCode:       method,
-			MerchantOrderID:  p.MerchantOrderID,
+			MerchantOrderID:  *t.MerchantOrderID,
 			GatewayReference: ref,
 			Amount:           amount,
 			Fee:              st.Fee,
@@ -660,28 +687,33 @@ func (s *Service) HandleCallback(ctx context.Context, p ports.CallbackPayload) (
 			PaidAt:           s.now(),
 		})
 	case ports.TxStatusPending:
-		return nil // leave the transaction pending; reconciliation follows up
-	case ports.TxStatusCancelled:
-		if t.Status == domain.TxPending {
-			t.Status = domain.TxFailed
-			t.Raw = raw
-			return s.d.Transactions.Update(ctx, t)
+		if t.Status != domain.TxPending || t.ExpiresAt == nil || s.now().Before(t.ExpiresAt.Add(expiredGrace)) {
+			return nil
 		}
-		return nil
+		// Some gateways call an expired payment unpaid forever. A late webhook
+		// still settles the closed row.
+		t.Status = domain.TxExpired
+		return s.d.Transactions.Update(ctx, t)
+	case ports.TxStatusCancelled:
+		if t.Status != domain.TxPending {
+			return nil
+		}
+		t.Status = closed
+		return s.d.Transactions.Update(ctx, t)
 	default:
-		return apperr.Newf(apperr.CodeExternal, "duitku returned unknown status code %q", st.StatusCode)
+		return apperr.Newf(apperr.CodeExternal, "%s returned unknown status code %q", t.Gateway, st.StatusCode)
 	}
 }
 
 // webhookLogStatus approximates the HTTP status Handler.Webhook would answer
 // with for err, purely for the integration log entry (mirrors handler.go's
-// own error->status mapping: ErrBadSignature -> 400, apperr codes ->
+// own error->status mapping: plugin.ErrBadSignature -> 400, apperr codes ->
 // httpx.StatusFor, anything else -> 500).
 func webhookLogStatus(err error) int {
 	if err == nil {
 		return http.StatusOK
 	}
-	if errors.Is(err, ErrBadSignature) {
+	if errors.Is(err, plugin.ErrBadSignature) {
 		return http.StatusBadRequest
 	}
 	var ae *apperr.Error
@@ -698,46 +730,7 @@ func errString(err error) string {
 	return err.Error()
 }
 
-// parseAmount parses a Duitku amount string ("150000" or "150000.00") into
-// whole IDR; 0 when unparseable.
-func parseAmount(raw string) int64 {
-	raw = strings.TrimSpace(raw)
-	if i := strings.IndexByte(raw, '.'); i >= 0 {
-		raw = raw[:i]
-	}
-	n, err := strconv.ParseInt(raw, 10, 64)
-	if err != nil {
-		return 0
-	}
-	return n
-}
-
 // Return URL
-
-// ResolveReturn maps a gateway return visit to the frontend invoice page:
-// FRONTEND_URL/billing/invoices/<id>?paid=<status>. Unknown or missing
-// merchantOrderId falls back to the billing overview.
-//
-// Kept for backward compatibility (and its own tests); no longer used by the
-// GET /payments/return HTTP handler - see ResolveReturnInfo below.
-func (s *Service) ResolveReturn(ctx context.Context, merchantOrderID string) string {
-	fallback := s.d.FrontendURL + "/billing"
-	if merchantOrderID == "" {
-		return fallback
-	}
-	t, err := s.d.Transactions.GetByMerchantOrderID(ctx, merchantOrderID)
-	if err != nil || t == nil {
-		if err != nil && !isNotFound(err) {
-			s.log.WarnContext(ctx, "payments: return lookup failed", "error", err)
-		}
-		return fallback
-	}
-	status := string(t.Status)
-	if inv, err := s.d.Invoices.GetByID(ctx, t.InvoiceID); err == nil && inv != nil && inv.Status == domain.InvoicePaid {
-		status = "success"
-	}
-	return fmt.Sprintf("%s/billing/invoices/%d?paid=%s", s.d.FrontendURL, t.InvoiceID, status)
-}
 
 // ReturnInfo is the GET /payments/return JSON payload (RECONCILE.md/CONTRACTS.md
 // §9: `{invoice_id, status}`). The gateway's own returnUrl points straight at
@@ -780,31 +773,34 @@ func (s *Service) ResolveReturnInfo(ctx context.Context, merchantOrderID string,
 
 // Reconciliation (cron)
 
-// ReconcilePending re-checks every Duitku transaction pending for more than
-// five minutes and returns how many were reconciled without error. Item
-// failures are logged and skipped so one bad transaction never blocks the
-// rest.
+// ReconcilePending re-checks every gateway transaction pending for more than
+// five minutes and returns how many were reconciled without error. A failing
+// item or gateway is logged and skipped so it never blocks the rest.
 func (s *Service) ReconcilePending(ctx context.Context) (int, error) {
 	cutoff := s.now().Add(-reconcileMinAge)
-	pending, err := s.d.Transactions.ListPending(ctx, domain.GatewayDuitku, cutoff)
-	if err != nil {
-		return 0, err
-	}
 	n := 0
-	for _, t := range pending {
-		if err := s.ReconcileOne(ctx, t.ID); err != nil {
-			s.log.WarnContext(ctx, "payments: reconcile failed",
-				"transaction_id", t.ID, "error", err)
+	for _, code := range s.d.GatewayOrder {
+		if code == string(domain.GatewayManual) {
 			continue
 		}
-		n++
+		pending, err := s.d.Transactions.ListPending(ctx, domain.Gateway(code), cutoff)
+		if err != nil {
+			return n, err
+		}
+		for _, t := range pending {
+			if err := s.ReconcileOne(ctx, t.ID); err != nil {
+				s.log.WarnContext(ctx, "payments: reconcile failed",
+					"transaction_id", t.ID, "gateway", code, "error", err)
+				continue
+			}
+			n++
+		}
 	}
 	return n, nil
 }
 
-// ReconcileOne re-checks one pending Duitku transaction: statusCode "00" ->
-// ApplyPayment (pending -> paid); "02" -> expired; "01"/other -> left pending.
-// Non-pending transactions are a no-op.
+// ReconcileOne re-checks one pending gateway transaction. Anything else is a
+// no-op.
 func (s *Service) ReconcileOne(ctx context.Context, transactionID int64) error {
 	t, err := s.d.Transactions.GetByID(ctx, transactionID)
 	if err != nil {
@@ -813,44 +809,14 @@ func (s *Service) ReconcileOne(ctx context.Context, transactionID int64) error {
 	if t == nil {
 		return apperr.NotFound("transaction")
 	}
-	if t.Status != domain.TxPending || t.Gateway != domain.GatewayDuitku || t.MerchantOrderID == nil {
+	if t.Status != domain.TxPending || t.Gateway == domain.GatewayManual || t.MerchantOrderID == nil {
 		return nil
 	}
-	gw, err := s.duitkuGateway()
+	gw, err := s.gateway(string(t.Gateway))
 	if err != nil {
 		return err
 	}
-	st, err := gw.CheckTransaction(ctx, *t.MerchantOrderID)
-	if err != nil {
-		return err
-	}
-	switch st.StatusCode {
-	case ports.TxStatusSuccess:
-		amount := st.Amount
-		if amount <= 0 {
-			amount = t.Amount
-		}
-		ref := st.Reference
-		if ref == "" {
-			ref = t.GatewayReference
-		}
-		raw, _ := json.Marshal(st)
-		return s.ApplyPayment(ctx, t.InvoiceID, ports.ApplyTx{
-			Gateway:          domain.GatewayDuitku,
-			MethodCode:       t.MethodCode,
-			MerchantOrderID:  *t.MerchantOrderID,
-			GatewayReference: ref,
-			Amount:           amount,
-			Fee:              st.Fee,
-			Raw:              raw,
-			PaidAt:           s.now(),
-		})
-	case ports.TxStatusCancelled:
-		t.Status = domain.TxExpired
-		return s.d.Transactions.Update(ctx, t)
-	default:
-		return nil // still pending at the gateway
-	}
+	return s.confirm(ctx, gw, t, t.MethodCode, nil, domain.TxExpired)
 }
 
 // Admin

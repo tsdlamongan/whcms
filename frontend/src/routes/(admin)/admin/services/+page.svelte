@@ -36,7 +36,7 @@
 </script>
 
 <svelte:head>
-	<title>Services — {appName} Admin</title>
+	<title>Services — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Services</h1>

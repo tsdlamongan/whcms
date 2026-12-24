@@ -59,7 +59,7 @@
 </script>
 
 <svelte:head>
-	<title>{ticket ? `Ticket ${ticket.ticket_number}` : 'Support Tickets'} — {appName} Admin</title>
+	<title>{ticket ? `Ticket ${ticket.ticket_number}` : 'Support Tickets'} — {appName()} Admin</title>
 </svelte:head>
 
 {#if data.notFound || !ticket}

@@ -43,7 +43,7 @@
 </script>
 
 <svelte:head>
-	<title>Activity Log — {appName} Admin</title>
+	<title>Activity Log — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Activity Log</h1>

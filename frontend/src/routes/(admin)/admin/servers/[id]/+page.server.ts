@@ -1,6 +1,7 @@
 import { apiFetch } from '$lib/server/api';
 import { error, fail, redirect } from '@sveltejs/kit';
 import { parseServerForm, parseTestConnectionForm } from '../serverForm';
+import type { ServerModuleRow } from '../../products/catalog';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Admin server detail - domain.Server JSON tags (secrets never returned). */
@@ -40,16 +41,17 @@ interface TestConnectionResult {
 }
 
 export const load: PageServerLoad = async (event) => {
-	const [serverRes, groupsRes] = await Promise.all([
+	const [serverRes, groupsRes, modulesRes] = await Promise.all([
 		apiFetch<AdminServer>(event, `/api/v1/admin/servers/${event.params.id}`),
-		apiFetch<AdminServerGroup[]>(event, '/api/v1/admin/server-groups')
+		apiFetch<AdminServerGroup[]>(event, '/api/v1/admin/server-groups'),
+		apiFetch<ServerModuleRow[]>(event, '/api/v1/admin/server-modules')
 	]);
 
 	if (serverRes.error || !serverRes.data) {
 		error(serverRes.status >= 400 ? serverRes.status : 500, serverRes.error?.message ?? 'error');
 	}
 
-	return { server: serverRes.data, groups: groupsRes.data ?? [] };
+	return { server: serverRes.data, groups: groupsRes.data ?? [], modules: modulesRes.data ?? [] };
 };
 
 export const actions: Actions = {

@@ -9,7 +9,7 @@ export const variables = defineEnvVars({
 	},
 	PUBLIC_APP_NAME: {
 		public: true,
-		description: 'Product brand name shown in page titles and UI chrome',
-		schema: (value) => value || 'WHCMS'
+		description: 'Overrides the company name from the admin settings in page titles and UI chrome',
+		schema: (value) => value || ''
 	}
 });

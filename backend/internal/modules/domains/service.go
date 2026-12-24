@@ -813,6 +813,7 @@ func (s *Service) renewOwedTerm(ctx context.Context, domainID int64, paid bool) 
 	if err != nil {
 		return err
 	}
+	s.d.Audit.Log(ctx, 0, "domain.renew", "domain", dom.ID, nil, eventData(dom))
 	if userID, err := s.clientUserID(ctx, dom.ClientID); err == nil {
 		s.notify(ctx, userID, tplDomainRenewed, dom)
 	}
@@ -838,12 +839,17 @@ func (s *Service) SyncDomainJob(ctx context.Context, domainID int64) error {
 		return s.settleRejected(ctx, domainID, info)
 	}
 	var ev syncEvents
+	var before domain.DomainStatus
 	dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) (err error) {
+		before = d.Status
 		ev, err = s.mutateFromSync(ctx, d, info)
 		return err
 	})
 	if err != nil {
 		return err
+	}
+	if dom.Status != before {
+		s.d.Audit.Log(ctx, 0, "domain.status", "domain", dom.ID, map[string]any{"status": before}, eventData(dom))
 	}
 	s.dispatchSyncEvents(ctx, dom, ev)
 	return nil
@@ -1554,7 +1560,15 @@ func (s *Service) activateFromResult(ctx context.Context, dom *domain.Domain, re
 			dom.RegistrarMeta = raw
 		}
 	}
-	return s.d.Domains.Update(ctx, dom)
+	if err := s.d.Domains.Update(ctx, dom); err != nil {
+		return err
+	}
+	s.d.Audit.Log(ctx, 0, "domain.register", "domain", dom.ID, nil, eventData(dom))
+	return nil
+}
+
+func eventData(dom *domain.Domain) map[string]any {
+	return map[string]any{"name": dom.Name, "client_id": dom.ClientID, "status": dom.Status, "expiry_date": dom.ExpiryDate}
 }
 
 // heldByRegistrar reports whether the registrar accepted the order but keeps

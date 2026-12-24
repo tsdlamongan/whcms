@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-	<title>{title} — {appName} Admin</title>
+	<title>{title} — {appName()} Admin</title>
 </svelte:head>
 
 {#if data.loadError || !data.product}
@@ -137,6 +137,7 @@
 			pricing={data.pricing}
 			groups={data.groups}
 			serverGroups={data.serverGroups}
+			modules={data.modules}
 			templateKeys={data.templateKeys}
 			action="?/save"
 			errorText={productError}

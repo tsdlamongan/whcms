@@ -34,7 +34,7 @@
 	</button>
 
 	<a class="hp-brand" href="/admin">
-		<i class="fas fa-cloud" aria-hidden="true"></i><span data-testid="app-name">{appName}</span>
+		<i class="fas fa-cloud" aria-hidden="true"></i><span data-testid="app-name">{appName()}</span>
 	</a>
 
 	<!-- Add New (+) -->

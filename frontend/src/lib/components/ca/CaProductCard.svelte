@@ -1,6 +1,6 @@
 <script lang="ts">
 	/**
-	 * Twenty-One "Browse our Products/Services" card (DESIGN §7b): a white card with
+	 * Client area "Browse our Products/Services" card: a white card with
 	 * a centered title, an optional subtitle, and a full-width OUTLINE-primary CTA
 	 * (matching WHMCS's portal-home cards). Distinct from the §8 store product card
 	 * (gray header + feature list + green "Order Now"), which the /order catalog

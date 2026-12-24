@@ -44,7 +44,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('portal.snipe.list.title')} — {appName}</title>
+	<title>{t('portal.snipe.list.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={breadcrumb} />

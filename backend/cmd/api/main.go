@@ -59,6 +59,11 @@ func run() error {
 	// file is not an error.
 	_ = config.ApplyEnvFile(installer.EnvFilePath())
 
+	setupCode, err := installer.EnsureSetupCode()
+	if err != nil {
+		return err
+	}
+
 	cfg, cfgErr := config.Load()
 	if cfgErr != nil {
 		// Required config still missing/invalid - serve the installation
@@ -67,7 +72,7 @@ func run() error {
 		// operator finishes the form; the branch below then runs normally.
 		bootstrapLog := logger.New("development")
 		slog.SetDefault(bootstrapLog)
-		return installer.RunBootstrap(bootstrapLog, cfgErr)
+		return installer.RunBootstrap(bootstrapLog, cfgErr, setupCode)
 	}
 	log := logger.New(cfg.AppEnv)
 	slog.SetDefault(log)
@@ -107,6 +112,10 @@ func run() error {
 		return err
 	}
 
+	if st, err := app.Install.Status(ctx); err == nil && !st.Installed {
+		log.Warn("no admin account yet: open /install and enter this setup code", "setup_code", setupCode)
+	}
+
 	mw := &transporthttp.Middleware{
 		Tokens:  app.Tokens,
 		Limiter: ratelimit.New(rdb),
@@ -119,7 +128,7 @@ func run() error {
 	// The API is never reachable directly from the public internet - the
 	// container only `expose`s :8080 (deploy/docker-compose*.yml) - so the
 	// only path in is the frontend's internal-network hop (or the platform
-	// edge proxy for the Duitku webhook route), both of which land on a
+	// edge proxy for the webhook routes), both of which land on a
 	// private/loopback peer address. Trust exactly that hop to read the real
 	// client IP from X-Forwarded-For; otherwise c.IP() (used by RateLimit and
 	// the login lockout key, see transport/http/middleware.go) always
@@ -187,8 +196,8 @@ func run() error {
 	transporthttp.NewPublicConfigHandler(app.Captcha, app.Settings, mw).Register(api)
 
 	// --- Installation wizard, app-level phase (docs/CONTRACTS.md §15) -
-	// unauthenticated by necessity (there's no admin yet); the service layer
-	// re-checks ExistsAnyAdmin on every mutating call instead. -------------
+	// there is no admin to authenticate yet, so creating the first one needs
+	// the setup code from the server log. ----------------------------------
 	install.NewHandler(app.Install, mw).RegisterRoutes(api)
 
 	// --- 15 feature modules - each RegisterRoutes creates its own /admin

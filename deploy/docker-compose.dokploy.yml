@@ -40,8 +40,8 @@ x-backend-env: &backend-env
   APP_ENV: ${APP_ENV:-production}
   APP_PORT: "8080"
   # Public base URL of the Go API. With the platform routing <host>/api to this
-  # service, that is the same host as the frontend — the Duitku callback URL is
-  # built as APP_BASE_URL + /api/v1/webhooks/duitku.
+  # service, that is the same host as the frontend — a gateway callback URL is
+  # built as APP_BASE_URL + /api/v1/webhooks/<gateway>.
   APP_BASE_URL: ${APP_BASE_URL:-http://localhost:8080}
   FRONTEND_URL: ${FRONTEND_URL:-http://localhost:3000}
   JWT_SECRET: ${JWT_SECRET:-}
@@ -79,7 +79,10 @@ x-backend-env: &backend-env
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
   ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:-}
   ADMIN_ALERT_WEBHOOK_URL: ${ADMIN_ALERT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_URL: ${EVENT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
   ENV_FILE: /data/app.env
+  INSTALL_CODE: ${INSTALL_CODE:-}
 
 services:
   postgres:
@@ -173,6 +176,8 @@ services:
     build:
       context: ..
       dockerfile: deploy/Dockerfile.frontend
+      args:
+        THEME: ${THEME:-default}
     image: whcms/frontend:${TAG:-latest}
     restart: unless-stopped
     logging: *default-logging
@@ -183,7 +188,7 @@ services:
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-25M}
       # Server-side base URL of the Go API (BFF pattern, CONTRACTS.md §13).
       API_URL: http://api:8080
-      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-WHCMS}
+      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-}
       # Behind the platform proxy, derive the origin from X-Forwarded-*
       # instead of pinning ORIGIN — lets apex and www share one deployment.
       PROTOCOL_HEADER: x-forwarded-proto

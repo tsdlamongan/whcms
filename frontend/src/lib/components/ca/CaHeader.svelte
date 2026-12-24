@@ -1,10 +1,11 @@
 <script lang="ts">
+	import { page } from '$app/state';
 	import { appName } from '$lib/appName';
 	import { t } from '$lib/i18n';
 	import { cart } from '$lib/stores/cart.svelte';
 
 	/**
-	 * Twenty-One header (DESIGN §4): brand + KB search (hidden < xl) + cart badge.
+	 * Client area header: brand + KB search (hidden < xl) + cart badge.
 	 * The optional href/testid props let host layouts preserve legacy testids
 	 * (`order-home-link` on /order, `nav-brand` in the client area) without
 	 * forking the component.
@@ -38,11 +39,18 @@
 
 <header class="ca-header">
 	<div class="ca-container ca-navbar">
-		<!-- Brand: /logo.png would be used here if present in static/; falls back to
-		     the app-name text brand. -->
 		<a class="ca-brand" href={brandHref} data-testid={brandTestid}>
-			<span class="ca-brand-badge">{appName.slice(0, 1)}</span>
-			<span data-testid="app-name">{appName}</span>
+			{#if page.data.brand?.logoUrl}
+				<img
+					class="ca-logo-img"
+					src={page.data.brand.logoUrl}
+					alt={appName()}
+					data-testid="brand-logo"
+				/>
+			{:else}
+				<span class="ca-brand-badge">{appName().slice(0, 1)}</span>
+				<span data-testid="app-name">{appName()}</span>
+			{/if}
 		</a>
 
 		<!-- KB search (hidden below xl via .ca-search) -->

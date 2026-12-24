@@ -6,6 +6,8 @@ import (
 	"testing"
 
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -93,11 +95,11 @@ func TestCreateTransactionNoAccountsRejected(t *testing.T) {
 
 func TestCheckTransactionNotSupported(t *testing.T) {
 	c := New(func(ctx context.Context) (Config, error) { return enabledConfig(), nil })
-	_, err := c.CheckTransaction(context.Background(), "INV-202607-000001-01")
+	_, err := c.CheckTransaction(context.Background(), plugin.TxRef{})
 	require.Error(t, err)
 }
 
-func TestVerifyCallbackSignatureAlwaysFalse(t *testing.T) {
-	c := New(func(ctx context.Context) (Config, error) { return enabledConfig(), nil })
-	assert.False(t, c.VerifyCallbackSignature(ports.CallbackPayload{Signature: "anything"}))
+func TestParseWebhookNotFound(t *testing.T) {
+	_, err := New(nil).ParseWebhook(context.Background(), nil)
+	assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
 }

@@ -126,7 +126,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('orderfe.domain.title')} — {appName}</title>
+	<title>{t('orderfe.domain.title')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('orderfe.domain.title')}</h1>
@@ -182,7 +182,8 @@
 				description={t('orderfe.domain.emptyDesc')}
 			>
 				{#snippet icon()}
-					<i class="fas fa-search" style="font-size:34px;color:#c7ccd1;" aria-hidden="true"></i>
+					<i class="fas fa-search" style="font-size:34px;color:var(--ca-faint);" aria-hidden="true"
+					></i>
 				{/snippet}
 			</EmptyState>
 		</div>
@@ -365,7 +366,9 @@
 		</div>
 
 		{#if transferError}
-			<p style="margin-top:10px;color:#c43c35;font-size:0.9rem;" role="alert">{transferError}</p>
+			<p style="margin-top:10px;color:var(--ca-danger);font-size:0.9rem;" role="alert">
+				{transferError}
+			</p>
 		{/if}
 
 		<button

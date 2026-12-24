@@ -28,7 +28,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('auth.login')} — {appName}</title>
+	<title>{t('auth.login')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('auth.loginTitle')}</h1>
@@ -153,7 +153,7 @@
 		height: 38px;
 		display: flex;
 		align-items: center;
-		color: #adb5bd;
+		color: var(--ca-muted);
 		font-size: 14px;
 		pointer-events: none;
 	}
@@ -174,7 +174,7 @@
 		justify-content: center;
 		background: none;
 		border: none;
-		color: #6c757d;
+		color: var(--ca-muted);
 		cursor: pointer;
 	}
 	.pw-toggle:hover {
@@ -204,7 +204,7 @@
 		padding: 0;
 		background: none;
 		border: none;
-		color: #6c757d;
+		color: var(--ca-muted);
 		font-family: inherit;
 		font-size: 0.85rem;
 		cursor: pointer;
@@ -222,14 +222,14 @@
 	}
 	.login-remember {
 		font-size: 0.9rem;
-		color: #555;
+		color: var(--ca-text-soft);
 	}
 
 	.login-footer {
 		margin: 22px 0 0;
 		text-align: center;
 		font-size: 0.9rem;
-		color: #6c757d;
+		color: var(--ca-muted);
 	}
 	.login-create {
 		font-weight: 600;

@@ -80,7 +80,7 @@
 </script>
 
 <svelte:head>
-	<title>Knowledgebase Categories — {appName} Admin</title>
+	<title>Knowledgebase Categories — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Knowledgebase Categories</h1>

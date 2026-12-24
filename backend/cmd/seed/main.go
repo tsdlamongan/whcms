@@ -1,6 +1,7 @@
 // Command seed populates the freshly-migrated local "whmcs" database with
 // the minimum fixtures the Fase 5 E2E flows need (docs/E2E.md §4):
 //   - an admin user and a staff user (staff has no "settings" permission),
+//   - the four bundled plugins, installed,
 //   - a cpanel server + server group and a directadmin server + server group,
 //     both pointing at the mockserver (localhost:9090),
 //   - a shared_hosting product bound to the cpanel server group with
@@ -115,6 +116,14 @@ func run() error {
 		return fmt.Errorf("seed staff: %w", err)
 	}
 	slog.Info("seeded staff user", "id", staffID, "email", staffEmail)
+
+	if _, err := pool.Exec(ctx, `
+		INSERT INTO settings (key, value) VALUES
+			('plugin.gateway.duitku', 'true'), ('plugin.gateway.winpay', 'true'),
+			('plugin.server.cpanel', 'true'), ('plugin.server.directadmin', 'true')
+		ON CONFLICT (key) DO UPDATE SET value = EXCLUDED.value`); err != nil {
+		return fmt.Errorf("seed installed plugins: %w", err)
+	}
 
 	// --- cpanel server group + server ----------------------------------------
 	cpanelGroupID, err := seedServerGroup(ctx, pool, "E2E cPanel Group", "round_robin")

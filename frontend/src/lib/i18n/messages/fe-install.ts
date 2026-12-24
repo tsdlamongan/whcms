@@ -4,6 +4,11 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 	id: {
 		install: {
 			title: 'Pemasangan {name}',
+			setupCode: {
+				label: 'Kode pemasangan',
+				hint: 'Ada di log server API, pada baris yang memuat setup_code.',
+				wrong: 'Kode pemasangan salah. Salin kode terbaru dari log server API.'
+			},
 			infra: {
 				heading: 'Hubungkan infrastruktur',
 				intro:
@@ -66,16 +71,17 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				submit: 'Simpan & selesai',
 				submitting: 'Menyimpan…',
 				skip: 'Lewati, lakukan nanti'
-			},
-			errors: {
-				invalidBody: 'Permintaan tidak valid',
-				generic: 'Terjadi kesalahan, silakan coba lagi'
 			}
 		}
 	},
 	en: {
 		install: {
 			title: '{name} Installation',
+			setupCode: {
+				label: 'Setup code',
+				hint: 'It is in the API server log, on the line with setup_code.',
+				wrong: 'Wrong setup code. Copy the latest one from the API server log.'
+			},
 			infra: {
 				heading: 'Connect your infrastructure',
 				intro:
@@ -138,10 +144,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				submit: 'Save & finish',
 				submitting: 'Saving…',
 				skip: 'Skip, do this later'
-			},
-			errors: {
-				invalidBody: 'Invalid request',
-				generic: 'Something went wrong, please try again'
 			}
 		}
 	}

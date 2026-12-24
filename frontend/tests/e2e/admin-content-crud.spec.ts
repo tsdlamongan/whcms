@@ -1,4 +1,4 @@
-import { expect, test, type APIRequestContext } from './fixtures';
+import { expect, test, type APIRequestContext, type APIResponse } from './fixtures';
 import { adminToken, clickBtn, newApi, setSessionCookies, unique } from './helpers';
 
 /**
@@ -12,6 +12,14 @@ import { adminToken, clickBtn, newApi, setSessionCookies, unique } from './helpe
  * mockserver :9090). Unique, timestamp-suffixed names keep it safe under the
  * shared, never-reset backend + DB; only this spec's own rows are asserted on.
  */
+
+/** One setting of the Duitku gateway in a GET /admin/gateways response. */
+async function duitkuField(res: APIResponse, key: string) {
+	const { gateways } = (await res.json()).data as {
+		gateways: { id: string; fields: { key: string }[] }[];
+	};
+	return gateways.find((g) => g.id === 'duitku')?.fields.find((f) => f.key === key);
+}
 
 test.describe('admin content CRUD', () => {
 	let api: APIRequestContext;
@@ -239,31 +247,32 @@ test.describe('admin content CRUD', () => {
 		await page.goto('/admin/gateways');
 
 		const apiKey = unique('duitku-key');
-		await page.getByTestId('gateway-api-key').locator('input[type="password"]').fill(apiKey);
-		await clickBtn(page, 'gateway-save');
+		await page.getByTestId('gateway-duitku-api_key').locator('input[type="password"]').fill(apiKey);
+		await clickBtn(page, 'gateway-duitku-save');
 		await expect(page.getByRole('status')).toBeVisible({ timeout: 10_000 });
 
 		const res = await api.get('http://localhost:8080/api/v1/admin/gateways', {
 			headers: { Authorization: `Bearer ${token}` }
 		});
 		expect(res.ok()).toBeTruthy();
-		const saved = (await res.json()).data as { duitku: { api_key_set: boolean } };
-		expect(saved.duitku.api_key_set).toBe(true);
+		expect(await duitkuField(res, 'api_key')).toMatchObject({ set: true, stored: true, value: '' });
 
 		await page.reload();
-		await expect(page.getByTestId('gateway-api-key').locator('input[type="password"]')).toHaveValue('');
-		await expect(page.getByTestId('gateway-clear-api-key')).toBeVisible();
+		await expect(page.getByTestId('gateway-duitku-api_key').locator('input[type="password"]')).toHaveValue('');
+		await expect(page.getByTestId('gateway-duitku-api_key-clear')).toBeVisible();
 
 		// Clear the stored key: DUITKU_API_KEY env fallback keeps it "set".
-		await page.getByTestId('gateway-clear-api-key').check();
-		await clickBtn(page, 'gateway-save');
+		await page.getByTestId('gateway-duitku-api_key-clear').check();
+		await clickBtn(page, 'gateway-duitku-save');
 		await expect(page.getByRole('status')).toBeVisible({ timeout: 10_000 });
 
 		const afterClear = await api.get('http://localhost:8080/api/v1/admin/gateways', {
 			headers: { Authorization: `Bearer ${token}` }
 		});
-		const clearedData = (await afterClear.json()).data as { duitku: { api_key_set: boolean } };
-		expect(clearedData.duitku.api_key_set, 'env DUITKU_API_KEY is still the fallback').toBe(true);
+		expect(
+			await duitkuField(afterClear, 'api_key'),
+			'env DUITKU_API_KEY is still the fallback'
+		).toMatchObject({ set: true, stored: false });
 	});
 
 	test('gateways: Duitku Base URL override saves, persists, and clears back to the mode-derived default', async ({
@@ -278,30 +287,28 @@ test.describe('admin content CRUD', () => {
 		// back to blank (mode-derived / DUITKU_BASE_URL env fallback) rather
 		// than leaving a stray override behind for later specs.
 		const override = 'https://sandbox.duitku.com';
-		await page.getByTestId('gateway-base-url').locator('input').fill(override);
-		await clickBtn(page, 'gateway-save');
+		await page.getByTestId('gateway-duitku-base_url').locator('input').fill(override);
+		await clickBtn(page, 'gateway-duitku-save');
 		await expect(page.getByRole('status')).toBeVisible({ timeout: 10_000 });
 
 		const res = await api.get('http://localhost:8080/api/v1/admin/gateways', {
 			headers: { Authorization: `Bearer ${token}` }
 		});
 		expect(res.ok()).toBeTruthy();
-		const saved = (await res.json()).data as { duitku: { base_url: string } };
-		expect(saved.duitku.base_url).toBe(override);
+		expect(await duitkuField(res, 'base_url')).toMatchObject({ value: override });
 
 		await page.reload();
-		await expect(page.getByTestId('gateway-base-url').locator('input')).toHaveValue(override);
+		await expect(page.getByTestId('gateway-duitku-base_url').locator('input')).toHaveValue(override);
 
 		// Clear it back to blank so downstream specs keep hitting the mockserver.
-		await page.getByTestId('gateway-base-url').locator('input').fill('');
-		await clickBtn(page, 'gateway-save');
+		await page.getByTestId('gateway-duitku-base_url').locator('input').fill('');
+		await clickBtn(page, 'gateway-duitku-save');
 		await expect(page.getByRole('status')).toBeVisible({ timeout: 10_000 });
 
 		const afterClear = await api.get('http://localhost:8080/api/v1/admin/gateways', {
 			headers: { Authorization: `Bearer ${token}` }
 		});
-		const clearedData = (await afterClear.json()).data as { duitku: { base_url: string } };
-		expect(clearedData.duitku.base_url).toBe('');
+		expect(await duitkuField(afterClear, 'base_url')).toMatchObject({ stored: false });
 	});
 
 	test('gateways: Manual bank-transfer accounts save, persist, and clear', async ({ page }) => {

@@ -14,6 +14,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/platform/db"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/repository"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -137,6 +138,13 @@ func TestAuditRepoCreateAndList(t *testing.T) {
 	assert.GreaterOrEqual(t, total, int64(1))
 	require.NotEmpty(t, rows)
 	assert.Equal(t, entry.ID, rows[0].ID, "newest first")
+
+	got, err := repo.GetByID(ctx, entry.ID)
+	require.NoError(t, err)
+	assert.Equal(t, entry.Action, got.Action)
+	assert.JSONEq(t, `{"v":2}`, string(got.After))
+	_, err = repo.GetByID(ctx, 0)
+	assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
 }
 
 func TestEmailLogRepoLifecycle(t *testing.T) {

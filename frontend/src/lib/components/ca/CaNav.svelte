@@ -4,7 +4,7 @@
 	import { accountMenu, isActivePath, primaryNav, type CaNavItem, type CaNavLink } from './nav';
 
 	/**
-	 * Twenty-One primary navigation (DESIGN §5). Dropdown open/close mechanics
+	 * Client area primary navigation. Dropdown open/close mechanics
 	 * mirror HpNavbar (a single `openMenu` key + a full-screen scrim). The
 	 * hamburger drives a self-contained slide-in drawer for < md.
 	 *
@@ -174,7 +174,7 @@
 {/if}
 <nav class="ca-navmob" class:open={drawerOpen} aria-label={t('portal.nav.menu')}>
 	<div class="ca-navmob-head">
-		<span>{appName}</span>
+		<span>{appName()}</span>
 		<button
 			type="button"
 			class="ca-navmob-close"

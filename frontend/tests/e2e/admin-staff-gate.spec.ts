@@ -65,6 +65,38 @@ test.describe('administrators page', () => {
 		await setSessionCookies(context, token);
 	});
 
+	test('a permission opens its own module and nothing else', async () => {
+		const areas: Record<string, string> = {
+			clients: 'clients',
+			orders: 'orders',
+			billing: 'invoices',
+			payments: 'transactions',
+			services: 'services',
+			domains: 'domains',
+			support: 'tickets',
+			products: 'products',
+			servers: 'servers',
+			settings: 'email-templates',
+			logs: 'email-log',
+			announcements: 'announcements',
+			knowledgebase: 'kb/articles',
+			network: 'network-issues'
+		};
+		for (const allowed of ['support', 'products', 'network']) {
+			const email = `${unique('perm-staff')}@e2e.test`;
+			const created = await api.post(`${API_BASE}/api/v1/admin/staff`, {
+				headers: authHeaders(token),
+				data: { email, password: 'StaffPerm!2026', status: 'active', permissions: { [allowed]: true } }
+			});
+			expect(created.ok(), await created.text()).toBeTruthy();
+			const staff = await loginApi(api, email, 'StaffPerm!2026');
+			for (const [module, path] of Object.entries(areas)) {
+				const res = await api.get(`${API_BASE}/api/v1/admin/${path}`, { headers: authHeaders(staff.accessToken) });
+				expect(res.status(), `${allowed} staff on /admin/${path}`).toBe(module === allowed ? 200 : 403);
+			}
+		}
+	});
+
 	test('a wrong password keeps the list locked, the right one unlocks it, a new login re-locks it', async ({ page }) => {
 		await page.goto('/admin/staff');
 		await expect(page.getByTestId('staff-gate')).toBeVisible();

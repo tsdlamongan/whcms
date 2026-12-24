@@ -158,7 +158,7 @@ type AdminCreateServiceInput struct {
 type ServerInput struct {
 	GroupID     *int64 `json:"group_id" validate:"omitempty,min=1"`
 	Name        string `json:"name" validate:"required,max=100"`
-	Module      string `json:"module" validate:"required,oneof=cpanel directadmin none"`
+	Module      string `json:"module" validate:"required,max=50"`
 	Hostname    string `json:"hostname" validate:"required,hostname|ip,max=255"`
 	Port        int    `json:"port" validate:"min=0,max=65535"`
 	Username    string `json:"username" validate:"max=100"`
@@ -189,13 +189,20 @@ type ServerGroupInput struct {
 	Strategy string `json:"strategy" validate:"required,oneof=round_robin least_used"`
 }
 
+// ServerModuleInfo is one control panel an admin can choose.
+type ServerModuleInfo struct {
+	ID   string `json:"id"`
+	Name string `json:"name"`
+	Port int    `json:"port"`
+}
+
 // TestConnectionInput is the body of POST /admin/servers/test-connection - a
 // pre-save connectivity probe driven by the current form values. When ID > 0
 // (editing an existing server) any blank secret is filled from the stored
 // (encrypted) value, so the admin can re-test without re-entering the token.
 type TestConnectionInput struct {
 	ID       int64  `json:"id" validate:"omitempty,min=1"`
-	Module   string `json:"module" validate:"omitempty,oneof=cpanel directadmin none"`
+	Module   string `json:"module" validate:"omitempty,max=50"`
 	Hostname string `json:"hostname" validate:"omitempty,hostname|ip,max=255"`
 	Port     int    `json:"port" validate:"min=0,max=65535"`
 	Username string `json:"username" validate:"max=100"`

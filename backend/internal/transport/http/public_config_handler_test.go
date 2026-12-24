@@ -30,6 +30,10 @@ type stubTaxConfig struct {
 
 func (s stubTaxConfig) TaxConfig(context.Context) settingssvc.PublicTaxConfig { return s.cfg }
 
+func (stubTaxConfig) Company(context.Context) (string, string) {
+	return "Hosting Kita", "https://cdn.example/logo.png"
+}
+
 func (s stubTaxConfig) RequireEmailVerification(context.Context) bool { return s.requireVerify }
 
 // passMW implements transporthttp.PublicConfigMiddlewares with a no-op limiter.
@@ -54,6 +58,7 @@ func TestPublicConfigGet(t *testing.T) {
 	require.Equal(t, 200, resp.StatusCode)
 
 	body, _ := io.ReadAll(resp.Body)
+	assert.Contains(t, string(body), `"company":{"name":"Hosting Kita","logo_url":"https://cdn.example/logo.png"}`)
 	var env struct {
 		Data struct {
 			Captcha captcha.PublicConfig `json:"captcha"`

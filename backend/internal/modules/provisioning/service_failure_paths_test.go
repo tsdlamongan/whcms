@@ -9,7 +9,9 @@ import (
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -28,16 +30,60 @@ func TestWrapPassesApperrThrough(t *testing.T) {
 	assert.Equal(t, apperr.CodeInternal, ae.Code)
 }
 
-func TestPanelURL(t *testing.T) {
-	assert.Equal(t, "https://h:2083", panelURL(domain.ModuleCpanel, "h"))
-	assert.Equal(t, "https://h:2222", panelURL(domain.ModuleDirectAdmin, "h"))
-	assert.Empty(t, panelURL(domain.ModuleNone, "h"))
+func TestShippedPanels(t *testing.T) {
+	f := newFixture()
+	for id, want := range map[domain.ServerModuleName]string{
+		domain.ModuleCpanel: "https://h:2083", domain.ModuleDirectAdmin: "https://h:2222",
+	} {
+		p, ok := f.svc.panel(id)
+		require.True(t, ok)
+		assert.Equal(t, want, p.ClientURL("h"))
+	}
+	modules, err := f.svc.ListModules(context.Background())
+	require.NoError(t, err)
+	assert.Equal(t, []ServerModuleInfo{
+		{ID: "cpanel", Name: "cPanel/WHM", Port: 2087}, {ID: "directadmin", Name: "DirectAdmin", Port: 2222},
+	}, modules)
+	_, ok := f.svc.panel(domain.ModuleNone)
+	assert.False(t, ok)
 }
 
-func TestDefaultPort(t *testing.T) {
-	assert.Equal(t, 2087, defaultPort(domain.ModuleCpanel))
-	assert.Equal(t, 2222, defaultPort(domain.ModuleDirectAdmin))
-	assert.Equal(t, 0, defaultPort(domain.ModuleNone))
+func TestUninstalledPanelCannotBeChosen(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	f.uninstalled = []string{"cpanel"}
+	modules, err := f.svc.ListModules(ctx)
+	require.NoError(t, err)
+	assert.Equal(t, []ServerModuleInfo{{ID: "directadmin", Name: "DirectAdmin", Port: 2222}}, modules)
+	_, err = f.svc.CreateServer(ctx, 1, ServerInput{Name: "A", Module: "cpanel", Hostname: "a.example"})
+	assertCode(t, err, apperr.CodeValidation)
+
+	f.installedErr = apperr.Internal(errors.New("db down"))
+	_, err = f.svc.ListModules(ctx)
+	assertCode(t, err, apperr.CodeInternal)
+	_, err = f.svc.CreateServer(ctx, 1, ServerInput{Name: "A", Module: "directadmin", Hostname: "a.example"})
+	assertCode(t, err, apperr.CodeInternal)
+}
+
+// A panel nobody hardcoded must work from the server form to a live account.
+func TestAnotherPanelPlugin(t *testing.T) {
+	f := newFixture()
+	_, err := f.svc.CreateServer(context.Background(), 1, ServerInput{Name: "A", Module: "acme", Hostname: "a.example"})
+	assert.Equal(t, apperr.CodeValidation, apperr.From(err).Code, "not registered yet")
+
+	acme := &mocks.MockServerModule{TestConnectionFn: func(_ context.Context, s ports.ServerConfig) (*ports.ServerInfo, error) {
+		assert.Equal(t, 8443, s.Port)
+		return &ports.ServerInfo{Version: "1.0"}, nil
+	}}
+	f.svc.d.Modules["acme"] = acme
+	f.svc.d.Panels = append(f.svc.d.Panels, plugin.ServerPlugin{ID: "acme", Name: "Acme Panel", Port: 8443})
+
+	server, err := f.svc.CreateServer(context.Background(), 1, ServerInput{Name: "A", Module: "acme", Hostname: "a.example"})
+	require.NoError(t, err)
+	assert.Equal(t, 8443, server.Port)
+	res, err := f.svc.TestConnection(context.Background(), TestConnectionInput{Module: "acme", Hostname: "a.example"})
+	require.NoError(t, err)
+	assert.True(t, res.OK)
 }
 
 func TestMetaHelpers(t *testing.T) {

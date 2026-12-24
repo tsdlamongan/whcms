@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { page } from '$app/state';
-	import CaShell from '$lib/components/ca/CaShell.svelte';
+	import { Shell } from '$theme';
 	import { t } from '$lib/i18n';
 	import type { LayoutProps } from './$types';
 
@@ -22,7 +22,7 @@
 			: 'portal'
 	);
 
-	// Breadcrumb strip (WHMCS Twenty-One): "Portal Home" on the home page and
+	// Breadcrumb strip: "Portal Home" on the home page and
 	// "Portal Home / <Page>" on the other portal pages. Auth pages get none.
 	const SUB_CRUMB: Record<string, string> = {
 		'/announcements': 'portal.nav.announcements',
@@ -43,6 +43,6 @@
 	});
 </script>
 
-<CaShell {variant} user={data.user} {breadcrumb}>
+<Shell {variant} user={data.user} {breadcrumb}>
 	{@render children()}
-</CaShell>
+</Shell>

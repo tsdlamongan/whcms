@@ -18,6 +18,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
+const testSetupCode = "SETUP-CODE"
+
 func discardLogger() *slog.Logger {
 	return slog.New(slog.NewTextHandler(io.Discard, nil))
 }
@@ -61,12 +63,42 @@ func doJSON(t *testing.T, app *fiber.App, method, path, body string) (int, envel
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set(SetupCodeHeader, testSetupCode)
 	resp, err := app.Test(req)
 	require.NoError(t, err)
 	defer resp.Body.Close()
 	var env envelope
 	require.NoError(t, json.NewDecoder(resp.Body).Decode(&env))
 	return resp.StatusCode, env
+}
+
+func TestBootstrapRoutesRequireSetupCode(t *testing.T) {
+	envPath := filepath.Join(t.TempDir(), "app.env")
+	for _, configured := range []string{testSetupCode, ""} {
+		app, _ := newBootstrapApp(discardLogger(), envPath, nil, configured)
+		for _, route := range []string{"test-db", "test-redis", "test-s3", "test-mail", "save"} {
+			for _, sent := range []string{"", "guess"} {
+				req := httptest.NewRequest("POST", "/api/v1/install/bootstrap/"+route, strings.NewReader(`{}`))
+				req.Header.Set("Content-Type", "application/json")
+				req.Header.Set(SetupCodeHeader, sent)
+				resp, err := app.Test(req)
+				require.NoError(t, err)
+				resp.Body.Close()
+				assert.Equal(t, fiber.StatusForbidden, resp.StatusCode, "%s with code %q", route, sent)
+			}
+		}
+	}
+	assert.NoFileExists(t, envPath)
+}
+
+func TestEnsureSetupCode(t *testing.T) {
+	clearEnv(t, "INSTALL_CODE")
+	code, err := EnsureSetupCode()
+	require.NoError(t, err)
+	assert.Len(t, code, 26)
+	again, err := EnsureSetupCode()
+	require.NoError(t, err)
+	assert.Equal(t, code, again, "kept in the environment for the re-exec")
 }
 
 func TestEnvFilePath(t *testing.T) {
@@ -81,7 +113,7 @@ func TestStatusReportsMissingRequiredVars(t *testing.T) {
 	clearEnv(t, "DATABASE_URL", "JWT_SECRET", "APP_ENCRYPTION_KEY")
 	t.Setenv("JWT_SECRET", "already-set")
 
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), assert.AnError)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), assert.AnError, testSetupCode)
 	status, env := doJSON(t, app, "GET", "/api/v1/install/status", "")
 	require.Equal(t, fiber.StatusOK, status)
 
@@ -93,7 +125,7 @@ func TestStatusReportsMissingRequiredVars(t *testing.T) {
 }
 
 func TestTestDBRequiresURL(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-db", `{}`)
 	assert.Equal(t, fiber.StatusUnprocessableEntity, status)
 	require.NotNil(t, env.Error)
@@ -101,7 +133,7 @@ func TestTestDBRequiresURL(t *testing.T) {
 }
 
 func TestTestDBRejectsUnreachable(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-db",
 		`{"database_url":"postgres://root:wrongpass@localhost:1/nope?sslmode=disable&connect_timeout=1"}`)
 	assert.Equal(t, fiber.StatusUnprocessableEntity, status)
@@ -110,7 +142,7 @@ func TestTestDBRejectsUnreachable(t *testing.T) {
 }
 
 func TestTestRedisRequiresAddr(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-redis", `{}`)
 	assert.Equal(t, fiber.StatusUnprocessableEntity, status)
 	require.NotNil(t, env.Error)
@@ -118,7 +150,7 @@ func TestTestRedisRequiresAddr(t *testing.T) {
 }
 
 func TestTestS3RequiresFields(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-s3", `{}`)
 	assert.Equal(t, fiber.StatusUnprocessableEntity, status)
 	require.NotNil(t, env.Error)
@@ -126,7 +158,7 @@ func TestTestS3RequiresFields(t *testing.T) {
 }
 
 func TestTestMailLogDriverAlwaysOK(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-mail", `{"mail_driver":"log"}`)
 	assert.Equal(t, fiber.StatusOK, status)
 	assert.Nil(t, env.Error)
@@ -137,7 +169,7 @@ func TestTestMailLogDriverAlwaysOK(t *testing.T) {
 }
 
 func TestTestMailNonLogRequiresRecipient(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-mail",
 		`{"mail_driver":"http","mail_http_url":"http://localhost:9090/mail/send"}`)
 	assert.Equal(t, fiber.StatusUnprocessableEntity, status)
@@ -147,7 +179,7 @@ func TestTestMailNonLogRequiresRecipient(t *testing.T) {
 
 func TestSaveRequiresDatabaseURL(t *testing.T) {
 	envPath := filepath.Join(t.TempDir(), "app.env")
-	app, _ := newBootstrapApp(discardLogger(), envPath, nil)
+	app, _ := newBootstrapApp(discardLogger(), envPath, nil, testSetupCode)
 
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/save", `{}`)
 	assert.Equal(t, fiber.StatusUnprocessableEntity, status)
@@ -166,7 +198,7 @@ func TestSaveRejectsInvalidMailDriver(t *testing.T) {
 	// passes for the wrong reason (or fails, as it did here).
 	clearEnv(t, "DATABASE_URL", "JWT_SECRET", "APP_ENCRYPTION_KEY", "MAIL_DRIVER")
 	envPath := filepath.Join(t.TempDir(), "app.env")
-	app, _ := newBootstrapApp(discardLogger(), envPath, nil)
+	app, _ := newBootstrapApp(discardLogger(), envPath, nil, testSetupCode)
 
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/save",
 		`{"database_url":"postgres://root:postgres@localhost:5432/whmcs_e2e?sslmode=disable","mail_driver":"pigeon"}`)
@@ -181,7 +213,7 @@ func TestSaveRejectsInvalidMailDriver(t *testing.T) {
 func TestSaveWritesFileGeneratesSecretsAndSchedulesRestart(t *testing.T) {
 	clearEnv(t, "DATABASE_URL", "JWT_SECRET", "APP_ENCRYPTION_KEY")
 	envPath := filepath.Join(t.TempDir(), "nested", "app.env")
-	app, h := newBootstrapApp(discardLogger(), envPath, nil)
+	app, h := newBootstrapApp(discardLogger(), envPath, nil, testSetupCode)
 
 	dsn := "postgres://root:postgres@localhost:5432/whmcs_e2e?sslmode=disable"
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/save",

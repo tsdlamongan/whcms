@@ -12,7 +12,8 @@
 		type PricingRow,
 		type ProductGroupRow,
 		type ProductRow,
-		type ServerGroupRow
+		type ServerGroupRow,
+		type ServerModuleRow
 	} from './catalog';
 
 	interface Props {
@@ -21,6 +22,7 @@
 		pricing?: PricingRow[];
 		groups: ProductGroupRow[];
 		serverGroups: ServerGroupRow[];
+		modules: ServerModuleRow[];
 		templateKeys: string[];
 		/** Form action, e.g. '?/save'. Omit for the default action. */
 		action?: string;
@@ -42,6 +44,7 @@
 		pricing = [],
 		groups,
 		serverGroups,
+		modules,
 		templateKeys,
 		action,
 		errorText = null,
@@ -340,8 +343,12 @@
 				<div class="hp-field">
 					<select id="field-module" name="module" bind:value={module_} class="hp-select">
 						<option value="none">No module (manual)</option>
-						<option value="cpanel">cPanel/WHM</option>
-						<option value="directadmin">DirectAdmin</option>
+						{#each modules as m (m.id)}
+							<option value={m.id}>{m.name}</option>
+						{/each}
+						{#if module_ !== 'none' && !modules.some((m) => m.id === module_)}
+							<option value={module_}>{module_} (not installed)</option>
+						{/if}
 					</select>
 				</div>
 			</div>

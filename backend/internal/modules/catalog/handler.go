@@ -98,19 +98,19 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	r.Get("/products/:slug", publicLimit, h.PublicProduct)
 	r.Post("/coupons/validate", publicLimit, h.ValidateCoupon)
 
-	admin := r.Group("/admin",
-		h.mw.RequireAuth(),
-		h.mw.RequireRole("admin", "staff"),
-		h.mw.RequirePermission("products"))
+	// A group's middleware also runs for the /admin routes of modules mounted
+	// after this one, so the permission belongs on the sub-groups.
+	admin := r.Group("/admin", h.mw.RequireAuth(), h.mw.RequireRole("admin", "staff"))
+	perm := h.mw.RequirePermission("products")
 
-	groups := admin.Group("/product-groups")
+	groups := admin.Group("/product-groups", perm)
 	groups.Get("/", h.AdminListGroups)
 	groups.Post("/", h.AdminCreateGroup)
 	groups.Get("/:id", h.AdminGetGroup)
 	groups.Patch("/:id", h.AdminUpdateGroup)
 	groups.Delete("/:id", h.AdminDeleteGroup)
 
-	products := admin.Group("/products")
+	products := admin.Group("/products", perm)
 	products.Get("/", h.AdminListProducts)
 	products.Post("/", h.AdminCreateProduct)
 	products.Get("/:id", h.AdminGetProduct)
@@ -123,13 +123,13 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	products.Get("/:id/specs", h.AdminListSpecs)
 	products.Post("/:id/specs", h.AdminCreateSpec)
 
-	specs := admin.Group("/product-specs")
+	specs := admin.Group("/product-specs", perm)
 	specs.Patch("/:id", h.AdminUpdateSpec)
 	specs.Delete("/:id", h.AdminDeleteSpec)
 	specs.Put("/:id/pricing", h.AdminUpsertSpecPricing)
 	specs.Delete("/:id/pricing/:cycle", h.AdminDeleteSpecPricing)
 
-	options := admin.Group("/config-options")
+	options := admin.Group("/config-options", perm)
 	options.Get("/", h.AdminOptionTree)
 	options.Post("/groups", h.AdminCreateOptionGroup)
 	options.Patch("/groups/:id", h.AdminUpdateOptionGroup)
@@ -141,7 +141,7 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	options.Patch("/values/:id", h.AdminUpdateOptionValue)
 	options.Delete("/values/:id", h.AdminDeleteOptionValue)
 
-	coupons := admin.Group("/coupons")
+	coupons := admin.Group("/coupons", perm)
 	coupons.Get("/", h.AdminListCoupons)
 	coupons.Post("/", h.AdminCreateCoupon)
 	coupons.Get("/:id", h.AdminGetCoupon)

@@ -206,7 +206,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>{service ? productLabel(service) : t('clientsvc.detail.title')} — {appName}</title>
+	<title>{service ? productLabel(service) : t('clientsvc.detail.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={breadcrumbs} />

@@ -6,7 +6,7 @@ package notifications
 // contains the global variables:
 //
 //	{{.CompanyName}}     settings company.name (default "WHCMS")
-//	{{.CompanyLogo}}     settings company.logo_key (storage object key, may be "")
+//	{{.CompanyLogo}}     settings company.logo_url (may be "")
 //	{{.CompanyAddress}}  settings company.address (may be "")
 //	{{.CompanyEmail}}    settings company.email (may be "")
 //	{{.FrontendURL}}     config FRONTEND_URL (e.g. https://panel.example.com)

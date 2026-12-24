@@ -318,7 +318,7 @@
 </script>
 
 <svelte:head>
-	<title>Domain Pricing — {appName} Admin</title>
+	<title>Domain Pricing — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Domain Pricing</h1>

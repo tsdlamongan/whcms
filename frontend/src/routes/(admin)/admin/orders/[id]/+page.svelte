@@ -87,7 +87,7 @@
 </script>
 
 <svelte:head>
-	<title>{order?.order_number ?? 'Order'} — {appName} Admin</title>
+	<title>{order?.order_number ?? 'Order'} — {appName()} Admin</title>
 </svelte:head>
 
 {#if !order}

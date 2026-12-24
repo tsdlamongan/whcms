@@ -211,6 +211,7 @@ func newFixture() *fixtures {
 		Options:  f.options,
 		Specs:    f.specs,
 		Coupons:  f.coupons,
+		Modules:  []string{"cpanel", "directadmin"},
 		Tx:       &mocks.MockTxManager{},
 		Cache:    f.cache,
 		Audit:    f.audit,
@@ -1385,4 +1386,11 @@ func TestListGroupsAdminIncludesHidden(t *testing.T) {
 	_, err := f.svc.ListGroups(context.Background(), true)
 	require.NoError(t, err)
 	assert.True(t, gotInclude)
+}
+
+func TestProductModuleMustBeInstalled(t *testing.T) {
+	f := newFixture()
+	in := catalog.ProductInput{GroupID: 1, Name: "P", Type: "shared_hosting", Module: "acme", PackageName: "gold"}
+	_, err := f.svc.CreateProduct(context.Background(), 1, in)
+	assertCode(t, err, apperr.CodeValidation)
 }

@@ -9,41 +9,41 @@ interface BankAccount {
 	account_holder: string;
 }
 
-/** GET /admin/gateways response - adminops.GatewaysConfig. */
-interface GatewaysConfig {
-	duitku: {
-		merchant_code: string;
-		mode: string;
-		base_url: string;
-		api_key_set: boolean;
-	};
-	manual: {
-		enabled: boolean;
-		accounts: BankAccount[];
-		instructions: string;
-	};
+/** One setting of a gateway plugin - pluginconfig.FieldState. */
+export interface GatewayField {
+	key: string;
+	label: string;
+	help: string;
+	required: boolean;
+	secret: boolean;
+	multiline: boolean;
+	multiple: boolean;
+	options: { value: string; label: string }[] | null;
+	value: string;
+	/** A value exists, saved here or in the environment. */
+	set: boolean;
+	/** The value is saved here, so it can be cleared. */
+	stored: boolean;
 }
 
-export interface DuitkuConfig {
-	merchantCode: string;
-	mode: string;
-	baseUrl: string;
-	apiKeySet: boolean;
+/** adminops.GatewayConfig. */
+export interface Gateway {
+	id: string;
+	name: string;
+	configured: boolean;
+	fields: GatewayField[];
+}
+
+/** GET /admin/gateways response - adminops.GatewaysConfig. */
+interface GatewaysConfig {
+	gateways: Gateway[];
+	manual: ManualConfig;
 }
 
 export interface ManualConfig {
 	enabled: boolean;
 	accounts: BankAccount[];
 	instructions: string;
-}
-
-function normalizeDuitku(cfg: GatewaysConfig | null | undefined): DuitkuConfig {
-	return {
-		merchantCode: cfg?.duitku?.merchant_code ?? '',
-		mode: cfg?.duitku?.mode ?? 'sandbox',
-		baseUrl: cfg?.duitku?.base_url ?? '',
-		apiKeySet: cfg?.duitku?.api_key_set ?? false
-	};
 }
 
 function normalizeManual(cfg: GatewaysConfig | null | undefined): ManualConfig {
@@ -58,66 +58,39 @@ export const load: PageServerLoad = async (event) => {
 	const res = await apiFetch<GatewaysConfig>(event, '/api/v1/admin/gateways');
 
 	return {
-		duitku: normalizeDuitku(res.data),
+		gateways: res.data?.gateways ?? [],
 		manual: normalizeManual(res.data),
 		errorMessage: res.error?.message ?? null
 	};
 };
 
 export const actions: Actions = {
-	duitku: async (event) => {
+	// GatewayForm.svelte names its inputs "value:<key>", "secret:<key>" and
+	// "clear:<key>". A secret left blank is not sent, which keeps the saved one.
+	gateway: async (event) => {
 		const form = await event.request.formData();
-		const merchantCode = String(form.get('merchant_code') ?? '').trim();
-		const mode = String(form.get('mode') ?? 'sandbox');
-		const baseUrl = String(form.get('base_url') ?? '').trim();
-
-		if (!merchantCode) {
-			return fail(400, {
-				action: 'duitku',
-				errorKey: 'adminBilling.gateways.errMerchantCode',
-				merchantCode,
-				mode,
-				baseUrl
-			});
-		}
-		if (mode !== 'sandbox' && mode !== 'production') {
-			return fail(400, {
-				action: 'duitku',
-				errorKey: 'adminBilling.gateways.errMode',
-				merchantCode,
-				mode,
-				baseUrl
-			});
+		const gateway = String(form.get('gateway') ?? '');
+		const values: Record<string, string> = {};
+		for (const name of new Set(form.keys())) {
+			const [kind, key] = name.split(':');
+			if (!key) continue;
+			const value = form.getAll(name).map(String).filter(Boolean).join(',');
+			if (kind === 'value' || (kind === 'secret' && value)) values[key] = value;
+			else if (kind === 'clear') values[key] = '';
 		}
 
-		// api_key is tri-state: omit entirely to leave the stored key
-		// untouched, send "" only when "Clear stored key" is checked,
-		// otherwise send whatever new value was typed.
-		const body: Record<string, unknown> = { merchant_code: merchantCode, mode, base_url: baseUrl };
-		const clearApiKey = form.get('clear_api_key') === 'on';
-		const apiKeyInput = String(form.get('api_key') ?? '');
-		if (clearApiKey) {
-			body.api_key = '';
-		} else if (apiKeyInput !== '') {
-			body.api_key = apiKeyInput;
-		}
-
-		const res = await apiFetch(event, '/api/v1/admin/gateways', {
+		const res = await apiFetch(event, `/api/v1/admin/gateways/${encodeURIComponent(gateway)}`, {
 			method: 'PUT',
-			body
+			body: { values }
 		});
-
 		if (res.error) {
 			return fail(res.status >= 400 ? res.status : 500, {
-				action: 'duitku',
-				errorMessage: res.error.message,
-				merchantCode,
-				mode,
-				baseUrl
+				action: gateway,
+				errorMessage: res.error.message
 			});
 		}
 
-		return { success: true, action: 'duitku' };
+		return { success: true, action: gateway };
 	},
 
 	manual: async (event) => {

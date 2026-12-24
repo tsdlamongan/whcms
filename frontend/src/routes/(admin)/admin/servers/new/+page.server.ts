@@ -1,6 +1,7 @@
 import { apiFetch } from '$lib/server/api';
 import { fail, redirect } from '@sveltejs/kit';
 import { parseServerForm, parseTestConnectionForm } from '../serverForm';
+import type { ServerModuleRow } from '../../products/catalog';
 import type { Actions, PageServerLoad } from './$types';
 
 interface AdminServerGroup {
@@ -22,8 +23,11 @@ interface TestConnectionResult {
 }
 
 export const load: PageServerLoad = async (event) => {
-	const groupsRes = await apiFetch<AdminServerGroup[]>(event, '/api/v1/admin/server-groups');
-	return { groups: groupsRes.data ?? [] };
+	const [groupsRes, modulesRes] = await Promise.all([
+		apiFetch<AdminServerGroup[]>(event, '/api/v1/admin/server-groups'),
+		apiFetch<ServerModuleRow[]>(event, '/api/v1/admin/server-modules')
+	]);
+	return { groups: groupsRes.data ?? [], modules: modulesRes.data ?? [] };
 };
 
 export const actions: Actions = {

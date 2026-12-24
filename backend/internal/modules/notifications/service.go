@@ -592,7 +592,7 @@ func (s *Service) loadTemplate(ctx context.Context, key, locale string) (*domain
 // block notifications.
 func (s *Service) globals(ctx context.Context) map[string]any {
 	companyName, _ := s.d.Settings.GetString(ctx, "company.name", "WHCMS")
-	companyLogo, _ := s.d.Settings.GetString(ctx, "company.logo_key", "")
+	companyLogo, _ := s.d.Settings.GetString(ctx, "company.logo_url", "")
 	companyAddress, _ := s.d.Settings.GetString(ctx, "company.address", "")
 	companyEmail, _ := s.d.Settings.GetString(ctx, "company.email", "")
 	return map[string]any{

@@ -1,4 +1,5 @@
 <script lang="ts">
+	import { appName } from '$lib/appName';
 	import { enhance } from '$app/forms';
 	import { goto } from '$app/navigation';
 	import {
@@ -41,7 +42,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('nav.dashboard')} — {t('common.appName')}</title>
+	<title>{t('nav.dashboard')} — {appName()}</title>
 </svelte:head>
 
 <div class="mb-6">

@@ -23,6 +23,12 @@
 		active?: boolean;
 	}
 
+	interface ModuleOption {
+		id: string;
+		name: string;
+		port: number;
+	}
+
 	interface GroupOption {
 		id: number;
 		name: string;
@@ -44,6 +50,8 @@
 		/** Test-connection action, e.g. "?/test". Omit to hide the Test button. */
 		testAction?: string;
 		groups: GroupOption[];
+		/** The installed control panels. */
+		modules: ModuleOption[];
 		initial?: ServerFormInitial;
 		/** Toast message key on success (resolved to English text locally). */
 		successKey: string;
@@ -55,17 +63,19 @@
 		action,
 		testAction,
 		groups,
+		modules,
 		initial = {},
 		successKey,
 		submitLabel = 'Save'
 	}: Props = $props();
 
 	const init = untrack(() => initial);
+	const firstModule = untrack(() => modules[0]);
 
 	let name = $state(init.name ?? '');
-	let module = $state(init.module ?? 'cpanel');
+	let module = $state(init.module ?? firstModule?.id ?? '');
 	let hostname = $state(init.hostname ?? '');
-	let port = $state(init.port ?? 2087);
+	let port = $state(init.port ?? firstModule?.port ?? 0);
 	let username = $state(init.username ?? '');
 	let password = $state('');
 	let apiToken = $state('');
@@ -105,13 +115,13 @@
 
 	// The known default management ports; switching module/SSL updates the port
 	// only while it still holds one of these (never a value the admin typed).
-	const KNOWN_PORTS = new Set([2082, 2083, 2086, 2087, 2222]);
+	const knownPorts = $derived(new Set([2082, 2083, 2086, ...modules.map((m) => m.port)]));
 	function defaultPortFor(mod: string, ssl: boolean): number {
-		if (mod === 'directadmin') return 2222;
-		return ssl ? 2087 : 2086;
+		if (mod === 'cpanel' && !ssl) return 2086;
+		return modules.find((m) => m.id === mod)?.port ?? port;
 	}
 	function syncPort() {
-		if (!port || port <= 0 || KNOWN_PORTS.has(port)) {
+		if (!port || port <= 0 || knownPorts.has(port)) {
 			port = defaultPortFor(module, useSsl);
 		}
 	}
@@ -227,9 +237,18 @@
 				required
 				data-testid="server-field-module"
 			>
-				<option value="cpanel">cPanel/WHM</option>
-				<option value="directadmin">DirectAdmin</option>
+				{#each modules as m (m.id)}
+					<option value={m.id}>{m.name}</option>
+				{/each}
+				{#if module && !modules.some((m) => m.id === module)}
+					<option value={module}>{module} (not installed)</option>
+				{/if}
 			</select>
+			{#if modules.length === 0}
+				<div class="hp-help" style="margin-top:3px">
+					No control panel is installed yet. Install one under <a href="/admin/plugins">Plugins</a>.
+				</div>
+			{/if}
 		</div>
 	</div>
 	<div class="hp-formrow">

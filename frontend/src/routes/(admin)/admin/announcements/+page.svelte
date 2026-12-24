@@ -39,7 +39,7 @@
 </script>
 
 <svelte:head>
-	<title>Announcements — {appName} Admin</title>
+	<title>Announcements — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Announcements</h1>

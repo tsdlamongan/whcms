@@ -10,7 +10,7 @@
 </script>
 
 <svelte:head>
-	<title>New Network Status Entry — {appName} Admin</title>
+	<title>New Network Status Entry — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Add Network Status Entry</h1>

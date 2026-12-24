@@ -1,7 +1,7 @@
-import { PUBLIC_APP_NAME } from '$app/env/public';
+import { page } from '$app/state';
 
 /**
- * Product brand name shown in page titles and UI chrome.
- * Configurable via PUBLIC_APP_NAME (see .env.example at the repo root); falls back to "WHCMS".
+ * Brand name for page titles and chrome: PUBLIC_APP_NAME when it is set, else
+ * the company name from the admin settings (loadBrand). Call it while rendering.
  */
-export const appName = PUBLIC_APP_NAME;
+export const appName = (): string => page.data.brand?.name ?? 'WHCMS';

@@ -1,5 +1,5 @@
 # Product Requirements Document (PRD)
-## Billing & Automation Platform — "WHMCS Clone"
+## Billing & Automation Platform untuk penyedia hosting
 
 | Field | Detail |
 |---|---|
@@ -23,7 +23,7 @@
 7. [Requirement Fungsional](#7-requirement-fungsional)
 8. [Spesifikasi Integrasi Eksternal](#8-spesifikasi-integrasi-eksternal)
 9. [Requirement Non-Fungsional](#9-requirement-non-fungsional)
-10. [Requirement UI/UX (Kemiripan dengan WHMCS)](#10-requirement-uiux)
+10. [Requirement UI/UX](#10-requirement-uiux)
 11. [Model Data](#11-model-data)
 12. [Desain API](#12-desain-api)
 13. [Strategi Testing & Quality Gate](#13-strategi-testing--quality-gate)
@@ -204,7 +204,7 @@ Men-deploy & memelihara sistem. Butuh containerisasi, konfigurasi via environmen
 ### 6.4 Struktur Repositori (usulan monorepo)
 
 ```
-/whmcs-clone
+/whcms
 ├── /backend                 # Go Fiber v3
 │   ├── /cmd
 │   │   ├── /api             # entrypoint HTTP server
@@ -628,9 +628,9 @@ Men-deploy & memelihara sistem. Butuh containerisasi, konfigurasi via environmen
 
 ## 10. Requirement UI/UX
 
-Tujuan: **secara style & layout benar-benar mirip WHMCS**, agar pengguna eks-WHMCS langsung familiar, sambil terasa modern & responsif.
+Tujuan: istilah dan alur yang **sudah dikenal pengguna panel billing hosting** (termasuk eks-WHMCS), dengan tampilan milik proyek ini sendiri yang modern & responsif. Desain yang berlaku ada di [`DESIGN.md`](DESIGN.md).
 
-### 10.1 Struktur Layout (mengikuti WHMCS)
+### 10.1 Struktur Layout
 
 **Admin Area:**
 - **Top navbar**: logo, pencarian global, quick-actions, notifikasi, profil admin.
@@ -644,7 +644,7 @@ Tujuan: **secara style & layout benar-benar mirip WHMCS**, agar pengguna eks-WHM
 - **Halaman order/checkout** bergaya WHMCS (grup produk → konfigurasi → keranjang → checkout).
 
 ### 10.2 Design System / Tema
-- Palet & tipografi menyerupai WHMCS default (warna aksen biru, latar netral, tabel bergaris, badge status berwarna: hijau=Active/Paid, kuning=Pending/Unpaid, merah=Overdue/Suspended/Terminated, abu=Cancelled).
+- Palet & tipografi: lihat [`DESIGN.md`](DESIGN.md) (warna aksen biru, latar netral, tabel bergaris, badge status berwarna: hijau=Active/Paid, kuning=Pending/Unpaid, merah=Overdue/Suspended/Terminated, abu=Cancelled).
 - Komponen Svelte reusable: `DataTable`, `StatCard`, `StatusBadge`, `Modal`, `FormField`, `Tabs`, `InvoiceView`, `Sidebar`, `Toast`.
 - **Responsif** penuh (desktop → mobile), tidak seperti WHMCS lama yang kurang mobile-friendly (peningkatan yang diizinkan).
 - Dukungan **dark mode** (opsional/P2) tanpa mengubah struktur.

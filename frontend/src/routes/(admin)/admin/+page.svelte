@@ -193,7 +193,7 @@
 </script>
 
 <svelte:head>
-	<title>Dashboard — {appName} Admin</title>
+	<title>Dashboard — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Dashboard</h1>

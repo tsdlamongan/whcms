@@ -97,6 +97,12 @@ type MailDeliverer interface {
 	DeliverEmail(ctx context.Context, emailLogID int64) error
 }
 
+// EventDeliverer sends one audit entry to the event webhook (implemented by
+// *eventhook.Hook).
+type EventDeliverer interface {
+	Deliver(ctx context.Context, auditLogID int64) error
+}
+
 // Housekeeper prunes old log rows (implemented by adminops.*Service).
 type Housekeeper interface {
 	Housekeep(ctx context.Context) (int, error)
@@ -112,6 +118,7 @@ type Deps struct {
 	Payments      PaymentJobs              // payments module
 	Notifications MailDeliverer            // notifications module
 	AdminOps      Housekeeper              // adminops module
+	Events        EventDeliverer           // integration/eventhook
 	Notifier      ports.NotificationSender // notifications module (AlertAdmin on final retry)
 	Locker        ports.Locker             // platform/lock (cron single-flight)
 	Log           *slog.Logger             // optional; slog.Default() when nil
@@ -140,6 +147,7 @@ func RegisterHandlers(mux *asynq.ServeMux, d Deps) {
 	mux.HandleFunc(jobs.TypeMailSend, h.wrap(h.mailSend))
 	mux.HandleFunc(jobs.TypeInvoiceGeneratePDF, h.wrap(h.invoiceGeneratePDF))
 	mux.HandleFunc(jobs.TypePaymentReconcileOne, h.wrap(h.paymentReconcileOne))
+	mux.HandleFunc(jobs.TypeEventDeliver, h.wrap(h.eventDeliver))
 
 	// Periodic (cron) jobs - single-flight under the Redis lock.
 	mux.HandleFunc(jobs.TypeCronInvoicesGenerate, h.wrap(h.cron(jobs.TypeCronInvoicesGenerate, d.Billing.GenerateRenewalInvoices)))

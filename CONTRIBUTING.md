@@ -46,8 +46,8 @@ remote. `make format` fixes what it can. Bypass a single push with
    `docs/CONTRACTS.md` §2. Don't invent new response shapes.
 6. **Migrations are forward-only.** Never edit an applied migration; add a
    new pair.
-7. Admin UI uses the HostPanel `hp-*` theme; client/public UI uses the
-   Twenty-One `.ca` theme, with strings through the `t()` i18n helper.
+7. Admin UI uses the HostPanel `hp-*` theme; client/public UI uses
+   `.ca` classes and `--ca-*` tokens ([`docs/DESIGN.md`](docs/DESIGN.md)), with strings through the `t()` i18n helper.
 
 ## Making a change
 
@@ -56,6 +56,13 @@ Backend work is a vertical slice inside `backend/internal/modules/<mod>/`
 tests) — the step-by-step recipe is in `CLAUDE.md` §3. Frontend pages pair
 `+page.server.ts` (load + actions via the BFF `apiFetch`) with
 `+page.svelte`.
+
+A new payment gateway or control panel is a plugin: one package and one line in
+`backend/plugins/plugins.go`. See [`docs/PLUGINS.md`](docs/PLUGINS.md), which also
+lists what a plugin needs to be shipped in the official image.
+
+A client area theme is a folder in `frontend/src/themes`. See
+[`docs/THEMES.md`](docs/THEMES.md).
 
 Before opening a PR:
 
@@ -88,6 +95,21 @@ Optional body: what and why, wrapped at ~72 columns.
 - Link related issues; include screenshots for UI changes.
 - CI must be green (backend gate, svelte-check, build).
 - New behavior needs to be exercised end-to-end, not just unit-tested.
+
+## Releasing (maintainers)
+
+1. In `CHANGELOG.md`, rename `[Unreleased]` to the version and date, and start a
+   new empty `[Unreleased]`.
+2. Merge that to `main` and wait for a green CI run.
+3. Tag the merge commit twice and push both tags:
+   `git tag v0.2.0 && git tag backend/v0.2.0 && git push origin v0.2.0 backend/v0.2.0`.
+   Go needs the second one, because the module is in a subfolder: without it plugin
+   authors cannot pin a release.
+
+The `v0.2.0` tag publishes the `backend` and `frontend` images to GHCR and creates the
+GitHub release. A tag such as `v0.2.0-rc.1` becomes a prerelease and leaves
+`latest` alone. After the first release, set both packages to public in their
+GitHub settings.
 
 ## Reporting bugs & security issues
 

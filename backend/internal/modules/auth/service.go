@@ -226,7 +226,7 @@ func (s *Service) Register(ctx context.Context, in RegisterRequest) (*AuthRespon
 	}
 
 	s.d.Audit.Log(ctx, user.ID, "auth.register", "user", user.ID, nil, map[string]any{
-		"email": user.Email, "role": string(user.Role),
+		"email": user.Email, "role": string(user.Role), "client_id": client.ID,
 	})
 
 	// Best effort: a failed email must not fail the registration; the user can

@@ -35,7 +35,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('supportfe.form.title')} — {appName}</title>
+	<title>{t('supportfe.form.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb

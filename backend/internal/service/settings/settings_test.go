@@ -308,3 +308,18 @@ func TestUpdateSetFailureIsInternalAndNotAudited(t *testing.T) {
 	assert.Equal(t, apperr.CodeInternal, ae.Code)
 	assert.Empty(t, audit.Entries, "failed update must not be audited")
 }
+
+func TestCompanyLogoMustBeAURL(t *testing.T) {
+	repo := seededRepo()
+	repo.GetStringFn = func(_ context.Context, key, _ string) (string, error) { return "value of " + key, nil }
+	svc := settings.New(repo, &mocks.MockTxManager{}, &mocks.MockAuditLogger{})
+	ctx := context.Background()
+	for _, bad := range []string{"logo.png", "/logo.png", "javascript:alert(1)", "data:image/png;base64,AA", "https://"} {
+		assert.Error(t, svc.Update(ctx, 1, map[string]any{"company.logo_url": bad}), bad)
+	}
+	require.NoError(t, svc.Update(ctx, 1, map[string]any{"company.logo_url": "https://cdn.example/logo.png"}))
+	name, logo := svc.Company(ctx)
+	assert.Equal(t, "value of company.name", name)
+	assert.Equal(t, "value of company.logo_url", logo)
+	require.NoError(t, svc.Update(ctx, 1, map[string]any{"company.logo_url": ""}))
+}

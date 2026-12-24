@@ -1,6 +1,6 @@
 module github.com/tsdlamongan/whcms/backend
 
-go 1.26.10
+go 1.26.12
 
 require (
 	github.com/go-pdf/fpdf v0.9.0

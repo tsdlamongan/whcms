@@ -12,7 +12,7 @@
 #   * No host port publishing — the platform's built-in Traefik proxy routes
 #     traffic and terminates TLS (REQ-DEPLOY-004). Point the platform at:
 #       frontend :3000 (public site)  and  api :8080 (if the API needs its own
-#       domain for /api/v1/webhooks/duitku; otherwise proxy /api via frontend
+#       domain for /api/v1/webhooks/*; otherwise proxy /api via frontend
 #       domain to the api service).
 #     Traefik labels are injected by Coolify/Dokploy automatically — do not
 #     hand-write them here. The apps respect X-Forwarded-* headers; see the
@@ -53,8 +53,8 @@ x-backend-env: &backend-env
   RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?set via platform secrets}
   RUSTFS_BUCKET: ${RUSTFS_BUCKET:-whmcs}
   RUSTFS_USE_SSL: ${RUSTFS_USE_SSL:-false}
-  DUITKU_MERCHANT_CODE: ${DUITKU_MERCHANT_CODE:?set via platform secrets}
-  DUITKU_API_KEY: ${DUITKU_API_KEY:?set via platform secrets}
+  DUITKU_MERCHANT_CODE: ${DUITKU_MERCHANT_CODE:-}
+  DUITKU_API_KEY: ${DUITKU_API_KEY:-}
   DUITKU_ENV: ${DUITKU_ENV:-production}
   DUITKU_BASE_URL: ${DUITKU_BASE_URL:-}   # empty → derived from DUITKU_ENV
   RDASH_RESELLER_ID: ${RDASH_RESELLER_ID:-}
@@ -77,12 +77,15 @@ x-backend-env: &backend-env
   WORKER_CONCURRENCY: ${WORKER_CONCURRENCY:-10}
   ADMIN_ALERT_EMAIL: ${ADMIN_ALERT_EMAIL:?alert recipient}
   ADMIN_ALERT_WEBHOOK_URL: ${ADMIN_ALERT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_URL: ${EVENT_WEBHOOK_URL:-}
+  EVENT_WEBHOOK_SECRET: ${EVENT_WEBHOOK_SECRET:-}
   # Where the installation wizard's bootstrap phase would persist a config it
   # collected through the web form (docs/CONTRACTS.md §15) — unreachable in
   # THIS file today since the `:?` vars above already make `docker compose up`
   # refuse to start without them pre-set via the platform's secret manager
   # (REQ-DEPLOY-003). Kept for defense-in-depth / consistency with dev compose.
   ENV_FILE: /data/app.env
+  INSTALL_CODE: ${INSTALL_CODE:-}
 
 services:
   # ---- infra (remove any of these when using external managed services) ----
@@ -201,7 +204,7 @@ services:
       # ticket-attachment limit the API accepts through the BFF.
       BODY_SIZE_LIMIT: ${BODY_SIZE_LIMIT:-25M}
       API_URL: http://api:8080
-      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-WHCMS}
+      PUBLIC_APP_NAME: ${PUBLIC_APP_NAME:-}
       # Behind the platform proxy, derive origin from X-Forwarded-* headers
       # (SvelteKit adapter-node) instead of a fixed ORIGIN.
       PROTOCOL_HEADER: x-forwarded-proto

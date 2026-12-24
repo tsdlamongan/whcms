@@ -18,7 +18,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('billing.addFunds')} — {appName}</title>
+	<title>{t('billing.addFunds')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb

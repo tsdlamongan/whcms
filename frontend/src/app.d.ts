@@ -23,7 +23,10 @@ declare global {
 			/** UI locale resolved from the `locale` cookie (default 'id'). */
 			locale: 'id' | 'en';
 		}
-		// interface PageData {}
+		interface PageData {
+			/** Set by the root layout. */
+			brand?: { name: string; logoUrl: string };
+		}
 		// interface PageState {}
 		// interface Platform {}
 	}

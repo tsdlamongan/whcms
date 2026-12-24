@@ -9,7 +9,7 @@
 </script>
 
 <svelte:head>
-	<title>{a ? a.title : t('portal.announcements.notFound')} — {appName}</title>
+	<title>{a ? a.title : t('portal.announcements.notFound')} — {appName()}</title>
 </svelte:head>
 
 {#if data.loadError}

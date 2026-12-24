@@ -7,6 +7,7 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"net/url"
 	"strings"
 
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
@@ -30,7 +31,7 @@ const (
 // (CONTRACTS.md §10). Secrets are ENV-only and never appear here.
 var Spec = map[string]Kind{
 	"company.name":                        KindString,
-	"company.logo_key":                    KindString,
+	"company.logo_url":                    KindString,
 	"company.address":                     KindString,
 	"company.email":                       KindString,
 	"billing.tax_enabled":                 KindBool,
@@ -75,12 +76,8 @@ var Spec = map[string]Kind{
 // only the sniper supervisor writes them (a pause is cleared by the supervisor
 // itself once the registrar account is healthy), never an admin edit.
 //
-// gateway.duitku.merchant_code and gateway.duitku.mode are intentionally
-// NOT in Spec: they are already editable (masked) via the dedicated
-// GET/PUT /admin/gateways endpoint (internal/modules/adminops). Whitelisting
-// them here too would open a second, unmasked write path for the same keys
-// through the generic settings endpoint - a confusing duplicate. Keep
-// gateway config edits on the adminops endpoint only.
+// gateway.* keys are not in Spec: /admin/gateways edits them and masks the
+// secrets, which this generic endpoint would not do.
 
 // Service exposes grouped settings reads and validated, audited updates.
 type Service struct {
@@ -145,6 +142,13 @@ func (s *Service) TaxConfig(ctx context.Context) PublicTaxConfig {
 	return PublicTaxConfig{Enabled: enabled, Rate: rate, Inclusive: inclusive}
 }
 
+// Company returns the public name and logo URL shown in the page header.
+func (s *Service) Company(ctx context.Context) (name, logoURL string) {
+	name, _ = s.repo.GetString(ctx, "company.name", "")
+	logoURL, _ = s.repo.GetString(ctx, "company.logo_url", "")
+	return name, logoURL
+}
+
 // RequireEmailVerification returns the effective
 // security.require_email_verification setting - the exact same read
 // orders.Checkout gates on - so public pages (cart, dashboard banner) can
@@ -172,6 +176,8 @@ func (s *Service) Update(ctx context.Context, actorUserID int64, updates map[str
 		}
 		if msg := checkKind(kind, val); msg != "" {
 			details = append(details, apperr.FieldError{Field: key, Message: msg})
+		} else if u, _ := val.(string); key == "company.logo_url" && u != "" && !isHTTPURL(u) {
+			details = append(details, apperr.FieldError{Field: key, Message: "must be a full http(s) URL"})
 		}
 	}
 	if len(details) > 0 {
@@ -206,6 +212,11 @@ func (s *Service) Update(ctx context.Context, actorUserID int64, updates map[str
 
 	s.audit.Log(ctx, actorUserID, "settings.update", "settings", 0, before, updates)
 	return nil
+}
+
+func isHTTPURL(raw string) bool {
+	u, err := url.Parse(raw)
+	return err == nil && (u.Scheme == "https" || u.Scheme == "http") && u.Host != ""
 }
 
 func checkKind(kind Kind, val any) string {

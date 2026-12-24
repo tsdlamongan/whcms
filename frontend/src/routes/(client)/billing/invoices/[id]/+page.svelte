@@ -44,23 +44,23 @@
 		if (formPayment) switchingMethod = false;
 	});
 
-	// Rendered client-side (no network call) from the raw qrString Duitku
-	// returns for QRIS channels, so the customer can scan it directly instead
-	// of visiting Duitku's hosted page.
-	let qrImageUrl = $state('');
+	// Rendered client-side (no network call) from the raw qrString a
+	// gateway returns for QRIS channels, so the customer can scan it directly instead
+	// of visiting a hosted page.
+	let drawnQr = $state('');
 	$effect(() => {
 		const qrString = payment?.qrString;
 		if (!qrString) {
-			qrImageUrl = '';
+			drawnQr = '';
 			return;
 		}
 		let cancelled = false;
 		QRCode.toDataURL(qrString, { margin: 1, width: 220 })
 			.then((url) => {
-				if (!cancelled) qrImageUrl = url;
+				if (!cancelled) drawnQr = url;
 			})
 			.catch(() => {
-				if (!cancelled) qrImageUrl = '';
+				if (!cancelled) drawnQr = '';
 			});
 		return () => {
 			cancelled = true;
@@ -72,25 +72,24 @@
 	);
 	const hasMethods = $derived((data.methods?.length ?? 0) > 0 || creditSufficient);
 
-	// Duitku returns 20+ channels (every enabled VA bank, e-wallet, retail
-	// outlet, paylater...) as one flat list, which reads as a very long
-	// scrolling wall of buttons. Surface only the most commonly used ones by
-	// default (major VA banks + QRIS) and tuck the rest behind a toggle.
-	// Non-Duitku gateways (e.g. manual bank transfer) are never collapsed -
-	// this only thins out Duitku's own long channel catalog.
-	const POPULAR_DUITKU_CODES = ['BC', 'M2', 'BR', 'I1', 'SP', 'LQ', 'NQ'];
-	const manualMethods = $derived((data.methods ?? []).filter((m) => m.gateway === 'manual'));
-	const duitkuMethods = $derived((data.methods ?? []).filter((m) => m.gateway !== 'manual'));
-	const popularMethods = $derived(
-		[...duitkuMethods]
-			.filter((m) => POPULAR_DUITKU_CODES.includes(m.code))
-			.sort((a, b) => POPULAR_DUITKU_CODES.indexOf(a.code) - POPULAR_DUITKU_CODES.indexOf(b.code))
-	);
-	const otherMethods = $derived(
-		duitkuMethods.filter((m) => !POPULAR_DUITKU_CODES.includes(m.code))
-	);
+	// A gateway can offer 20 or more channels. Each one lists its most used first,
+	// so show the first few of every gateway and fold the rest behind a toggle.
+	const SHOWN_PER_GATEWAY = 5;
+	const methods = $derived(data.methods ?? []);
+	const isShown = (method: (typeof methods)[number]) =>
+		methods.filter((m) => m.gateway === method.gateway).indexOf(method) < SHOWN_PER_GATEWAY;
+	const shownMethods = $derived(methods.filter(isShown));
+	const foldedMethods = $derived(methods.filter((m) => !isShown(m)));
 
+	// Two gateways can use the same method code, so a choice is both parts.
 	let selectedMethod = $state('');
+	let selectedGateway = $state('');
+	const isSelected = (method: { code: string; gateway?: string }) =>
+		selectedMethod === method.code && selectedGateway === (method.gateway ?? '');
+	function select(method: { code: string; gateway?: string }) {
+		selectedMethod = method.code;
+		selectedGateway = method.gateway ?? '';
+	}
 	let showMoreMethods = $state(false);
 	let paying = $state(false);
 	let copiedKey = $state('');
@@ -136,7 +135,7 @@
 
 <svelte:head>
 	<title>
-		{invoice ? invoice.invoice_number : t('billing.invoice')} — {appName}
+		{invoice ? invoice.invoice_number : t('billing.invoice')} — {appName()}
 	</title>
 </svelte:head>
 
@@ -214,7 +213,7 @@
 				<!-- Invoice head: parties + dates -->
 				<div
 					class="grid grid-cols-1 gap-4 sm:grid-cols-2"
-					style="padding:16px 20px;background:#f7f7f7;border-bottom:1px solid rgba(0,0,0,.125)"
+					style="padding:16px 20px;background:var(--ca-surface-alt);border-bottom:1px solid var(--ca-border)"
 				>
 					<div>
 						<h2 class="ca-label" style="margin-bottom:6px">
@@ -490,13 +489,14 @@
 										{payment.note}
 									</div>
 								{/if}
-								{#if payment.qrString}
+								{#if payment.qrString || payment.qrImageUrl}
+									{@const qrImage = drawnQr || payment.qrImageUrl}
 									<div class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
 										<p class="mb-2 text-gray-500">{t('clientBilling.detail.qrString')}</p>
-										{#if qrImageUrl}
+										{#if qrImage}
 											<div class="flex justify-center">
 												<img
-													src={qrImageUrl}
+													src={qrImage}
 													alt={t('clientBilling.detail.qrString')}
 													width="220"
 													height="220"
@@ -504,30 +504,32 @@
 												/>
 											</div>
 										{/if}
-										<details class="mt-2">
-											<summary class="cursor-pointer text-xs text-gray-500">
-												{t('clientBilling.detail.qrStringRaw')}
-											</summary>
-											<div class="mt-1 flex items-start justify-between gap-2">
-												<code
-													class="max-h-24 overflow-y-auto text-xs break-all text-gray-800"
-													data-testid="payment-qr-string"
-												>
-													{payment.qrString}
-												</code>
-												<button
-													type="button"
-													class="ca-btn ca-btn-default shrink-0"
-													style="padding:4px 10px;font-size:12px"
-													data-testid="payment-copy-qr"
-													onclick={() => copyText(payment.qrString ?? '', 'qr')}
-												>
-													{copiedKey === 'qr'
-														? t('clientBilling.detail.copied')
-														: t('clientBilling.detail.copy')}
-												</button>
-											</div>
-										</details>
+										{#if payment.qrString}
+											<details class="mt-2">
+												<summary class="cursor-pointer text-xs text-gray-500">
+													{t('clientBilling.detail.qrStringRaw')}
+												</summary>
+												<div class="mt-1 flex items-start justify-between gap-2">
+													<code
+														class="max-h-24 overflow-y-auto text-xs break-all text-gray-800"
+														data-testid="payment-qr-string"
+													>
+														{payment.qrString}
+													</code>
+													<button
+														type="button"
+														class="ca-btn ca-btn-default shrink-0"
+														style="padding:4px 10px;font-size:12px"
+														data-testid="payment-copy-qr"
+														onclick={() => copyText(payment.qrString ?? '', 'qr')}
+													>
+														{copiedKey === 'qr'
+															? t('clientBilling.detail.copied')
+															: t('clientBilling.detail.copy')}
+													</button>
+												</div>
+											</details>
+										{/if}
 									</div>
 								{/if}
 								<dl class="space-y-1 text-sm text-gray-600">
@@ -594,17 +596,18 @@
 									name: string;
 									image?: string;
 									fee: number;
+									gateway?: string;
 								})}
 									<button
 										type="button"
 										class={`flex items-center justify-between gap-3 rounded-md border p-3 text-left text-sm transition ${
-											selectedMethod === method.code
+											isSelected(method)
 												? 'border-primary bg-primary/5 ring-1 ring-primary'
 												: 'border-gray-200 hover:border-gray-300 hover:bg-gray-50'
 										}`}
-										aria-pressed={selectedMethod === method.code}
+										aria-pressed={isSelected(method)}
 										data-testid={`payment-method-${method.code}`}
-										onclick={() => (selectedMethod = method.code)}
+										onclick={() => select(method)}
 									>
 										<span class="flex items-center gap-2">
 											{#if method.image}
@@ -630,7 +633,7 @@
 											}`}
 											aria-pressed={selectedMethod === 'credit'}
 											data-testid="payment-method-credit"
-											onclick={() => (selectedMethod = 'credit')}
+											onclick={() => select({ code: 'credit' })}
 										>
 											<span>
 												<span class="block font-semibold text-gray-800">
@@ -649,13 +652,10 @@
 											</span>
 										</button>
 									{/if}
-									{#each manualMethods as method (method.code)}
+									{#each shownMethods as method (`${method.gateway}/${method.code}`)}
 										{@render methodButton(method)}
 									{/each}
-									{#each popularMethods as method (method.code)}
-										{@render methodButton(method)}
-									{/each}
-									{#if otherMethods.length > 0}
+									{#if foldedMethods.length > 0}
 										<button
 											type="button"
 											class="rounded-md border border-dashed border-gray-300 p-3 text-center text-sm font-medium text-primary hover:bg-gray-50"
@@ -666,12 +666,12 @@
 											{showMoreMethods
 												? t('clientBilling.detail.showFewerMethods')
 												: t('clientBilling.detail.showMoreMethods', {
-														count: otherMethods.length
+														count: foldedMethods.length
 													})}
 										</button>
 									{/if}
 									{#if showMoreMethods}
-										{#each otherMethods as method (method.code)}
+										{#each foldedMethods as method (`${method.gateway}/${method.code}`)}
 											{@render methodButton(method)}
 										{/each}
 									{/if}
@@ -695,6 +695,7 @@
 										};
 									}}
 								>
+									<input type="hidden" name="gateway" value={selectedGateway} />
 									<input type="hidden" name="method" value={selectedMethod} />
 									<div data-testid="pay-button">
 										<LoadingButton

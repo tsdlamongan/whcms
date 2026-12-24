@@ -132,7 +132,7 @@
 </script>
 
 <svelte:head>
-	<title>{domain.name} — {appName} Admin</title>
+	<title>{domain.name} — {appName()} Admin</title>
 </svelte:head>
 
 <div

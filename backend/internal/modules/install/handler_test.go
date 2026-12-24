@@ -26,7 +26,7 @@ var discardLog = slog.New(slog.NewTextHandler(io.Discard, nil))
 // fakeSvc implements install.ServiceAPI with function fields.
 type fakeSvc struct {
 	StatusFn       func(ctx context.Context) (*install.StatusResponse, error)
-	CreateAdminFn  func(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error)
+	CreateAdminFn  func(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error)
 	SaveSettingsFn func(ctx context.Context, actorUserID int64, in install.SiteSettingsRequest) error
 }
 
@@ -37,9 +37,9 @@ func (f *fakeSvc) Status(ctx context.Context) (*install.StatusResponse, error) {
 	return &install.StatusResponse{ConfigReady: true}, nil
 }
 
-func (f *fakeSvc) CreateAdmin(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error) {
+func (f *fakeSvc) CreateAdmin(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error) {
 	if f.CreateAdminFn != nil {
-		return f.CreateAdminFn(ctx, in)
+		return f.CreateAdminFn(ctx, setupCode, in)
 	}
 	return &domain.User{ID: 1, Email: in.Email}, nil
 }
@@ -132,7 +132,7 @@ func TestHandlerStatusPropagatesError(t *testing.T) {
 
 func TestHandlerCreateAdmin(t *testing.T) {
 	var got install.CreateAdminRequest
-	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error) {
+	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error) {
 		got = in
 		return &domain.User{ID: 99, Email: in.Email}, nil
 	}}
@@ -150,7 +150,7 @@ func TestHandlerCreateAdminRejectsBadBody(t *testing.T) {
 }
 
 func TestHandlerCreateAdminConflictOnceInstalled(t *testing.T) {
-	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error) {
+	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error) {
 		return nil, apperr.Conflict("already installed")
 	}}
 	status, env := doJSON(t, newApp(svc), "POST", "/api/v1/install/admin",

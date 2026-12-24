@@ -4,18 +4,18 @@
 // instructions, and the resulting transaction stays pending until an admin
 // manually confirms receipt (payments.Service.ConfirmManualTransaction).
 //
-// Unlike duitku/rdash there is nothing to poll or verify externally, so
-// CheckTransaction/VerifyCallbackSignature are unsupported/false - neither
-// is ever invoked in practice (no webhook route or reconciliation entry
-// exists for this gateway).
+// There is nothing to poll or verify, so CheckTransaction and ParseWebhook
+// always fail and the reconciliation cron skips this gateway.
 package manual
 
 import (
 	"context"
 	"errors"
+	"net/http"
 
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 const (
@@ -94,16 +94,12 @@ func (c *Client) CreateTransaction(ctx context.Context, req ports.CreateTxReques
 	}, nil
 }
 
-// CheckTransaction is not supported: a manual bank-transfer payment has no
-// external system to poll - never called in practice, since no
-// reconciliation entry exists for this gateway (payments.ReconcilePending
-// only ever scans domain.GatewayDuitku transactions).
-func (c *Client) CheckTransaction(ctx context.Context, merchantOrderID string) (*ports.TxStatus, error) {
+// CheckTransaction is unsupported: an admin confirms the transfer by hand.
+func (c *Client) CheckTransaction(context.Context, plugin.TxRef) (*plugin.TxStatus, error) {
 	return nil, apperr.External(providerName, errNotSupported)
 }
 
-// VerifyCallbackSignature always returns false: no webhook route is
-// registered for the manual gateway, so this is never called in practice.
-func (c *Client) VerifyCallbackSignature(p ports.CallbackPayload) bool {
-	return false
+// ParseWebhook always fails: nobody sends webhooks for a bank transfer.
+func (c *Client) ParseWebhook(context.Context, *http.Request) (*plugin.WebhookEvent, error) {
+	return nil, apperr.NotFound("webhook")
 }

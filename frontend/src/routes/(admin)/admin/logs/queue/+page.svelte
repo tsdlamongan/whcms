@@ -83,7 +83,7 @@
 </script>
 
 <svelte:head>
-	<title>Pending Module Actions — {appName} Admin</title>
+	<title>Pending Module Actions — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Pending Module Actions</h1>

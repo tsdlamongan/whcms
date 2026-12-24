@@ -15,7 +15,7 @@
 </script>
 
 <svelte:head>
-	<title>Domain Registrars — {appName} Admin</title>
+	<title>Domain Registrars — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Domain Registrars</h1>

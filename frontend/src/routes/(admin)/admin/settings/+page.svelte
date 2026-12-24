@@ -116,7 +116,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>General Settings — {appName} Admin</title>
+	<title>General Settings — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">General Settings</h1>
@@ -182,12 +182,12 @@
 					</div>
 				</div>
 				{@render textField(
-					'Logo Key',
-					'company.logo_key',
+					'Logo URL',
+					'company.logo_url',
 					'text',
-					data.settings.company.logo_key,
+					data.settings.company.logo_url,
 					false,
-					'Object storage key of your company logo'
+					'Full https:// address of your logo. Leave it blank to show the company name.'
 				)}
 				<div class="hp-form-actions">
 					<button

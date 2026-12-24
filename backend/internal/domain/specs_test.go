@@ -74,38 +74,3 @@ func TestToPanelMB(t *testing.T) {
 		})
 	}
 }
-
-func TestPanelParam(t *testing.T) {
-	tests := []struct {
-		module   domain.ServerModuleName
-		key      domain.ProvisionKey
-		wantName string
-		wantSize bool
-		wantOK   bool
-	}{
-		{domain.ModuleCpanel, domain.SpecDisk, "quota", true, true},
-		{domain.ModuleCpanel, domain.SpecBandwidth, "bwlimit", true, true},
-		{domain.ModuleCpanel, domain.SpecAddonDomains, "maxaddon", false, true},
-		{domain.ModuleCpanel, domain.SpecSubdomains, "maxsub", false, true},
-		{domain.ModuleCpanel, domain.SpecParkedDomains, "maxpark", false, true},
-		{domain.ModuleCpanel, domain.SpecEmailAccounts, "maxpop", false, true},
-		{domain.ModuleCpanel, domain.SpecDatabases, "maxsql", false, true},
-		{domain.ModuleCpanel, domain.SpecFTPAccounts, "maxftp", false, true},
-		{domain.ModuleDirectAdmin, domain.SpecDisk, "quota", true, true},
-		{domain.ModuleDirectAdmin, domain.SpecBandwidth, "bandwidth", true, true},
-		{domain.ModuleDirectAdmin, domain.SpecAddonDomains, "vdomains", false, true},
-		{domain.ModuleDirectAdmin, domain.SpecSubdomains, "nsubdomains", false, true},
-		{domain.ModuleDirectAdmin, domain.SpecParkedDomains, "domainptr", false, true},
-		{domain.ModuleDirectAdmin, domain.SpecEmailAccounts, "nemails", false, true},
-		{domain.ModuleDirectAdmin, domain.SpecDatabases, "mysql", false, true},
-		{domain.ModuleDirectAdmin, domain.SpecFTPAccounts, "ftp", false, true},
-		{domain.ModuleNone, domain.SpecDisk, "", false, false},
-		{domain.ModuleCpanel, domain.ProvisionKey("cpu"), "", false, false},
-	}
-	for _, tt := range tests {
-		name, isSize, ok := domain.PanelParam(tt.module, tt.key)
-		assert.Equal(t, tt.wantName, name, "%s/%s name", tt.module, tt.key)
-		assert.Equal(t, tt.wantSize, isSize, "%s/%s isSize", tt.module, tt.key)
-		assert.Equal(t, tt.wantOK, ok, "%s/%s ok", tt.module, tt.key)
-	}
-}

@@ -44,6 +44,7 @@ type ProvisioningService interface {
 	AcceptCancellationRequest(ctx context.Context, actorUserID, requestID int64) error
 	RejectCancellationRequest(ctx context.Context, actorUserID, requestID int64) error
 	// Admin servers
+	ListModules(ctx context.Context) ([]ServerModuleInfo, error)
 	ListServers(ctx context.Context, p ports.ListParams) ([]domain.Server, int64, error)
 	GetServer(ctx context.Context, id int64) (*domain.Server, error)
 	CreateServer(ctx context.Context, actorUserID int64, in ServerInput) (*domain.Server, error)
@@ -100,6 +101,9 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	services.Post("/:id/change-package", h.AdminChangePackage)
 	services.Post("/:id/upgrade", h.AdminUpgrade)
 	services.Post("/:id/change-password", h.AdminChangePassword)
+
+	// No permission needed: both the server and the product form list the panels.
+	staff.Get("/server-modules", h.ListModules)
 
 	servers := staff.Group("/servers", h.mw.RequirePermission("servers"))
 	servers.Get("/", h.ListServers)
@@ -421,6 +425,15 @@ func (h *Handler) AdminChangePassword(c fiber.Ctx) error {
 }
 
 // Admin: servers
+
+// ListModules lists the control panels an admin can choose.
+func (h *Handler) ListModules(c fiber.Ctx) error {
+	modules, err := h.svc.ListModules(c.Context())
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, modules, nil)
+}
 
 // ListServers lists provisioning servers.
 func (h *Handler) ListServers(c fiber.Ctx) error {

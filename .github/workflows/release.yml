@@ -1,0 +1,43 @@
+name: Release
+
+on:
+  push:
+    tags: ['v*']
+
+permissions:
+  contents: write
+  packages: write
+
+jobs:
+  images:
+    name: Publish images and release notes
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Log in to GHCR
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
+
+      # Tag v0.2.0 publishes <image>:0.2.0 and :latest; v0.2.0-rc.1 leaves :latest alone.
+      # shortcut: amd64 only, add buildx platforms when someone runs this on ARM.
+      - name: Build and push
+        run: |
+          version="${GITHUB_REF_NAME#v}"
+          for app in backend frontend; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$app"
+            docker build -f "deploy/Dockerfile.$app" -t "$image:$version" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
+            docker push "$image:$version"
+            case "$version" in
+              *-*) ;;
+              *) docker tag "$image:$version" "$image:latest" && docker push "$image:latest" ;;
+            esac
+          done
+
+      - name: Create the GitHub release
+        run: |
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $pre

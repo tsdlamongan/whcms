@@ -83,6 +83,8 @@ export interface PaymentInstructions {
 	paymentUrl: string | null;
 	vaNumber: string | null;
 	qrString: string | null;
+	/** Picture of the QR code, from gateways that give no QRIS text. */
+	qrImageUrl: string | null;
 	bankAccounts: BankAccount[];
 	note: string | null;
 	amount: number | null;
@@ -192,8 +194,9 @@ export function resumedPaymentInstructions(tx: Transaction): PaymentInstructions
 	return {
 		reference: asString(pick(raw, 'Reference')) ?? tx.gateway_reference ?? null,
 		paymentUrl: asString(pick(raw, 'PaymentURL')),
-		vaNumber: asString(pick(raw, 'VANumber')),
+		vaNumber: asString(pick(raw, 'VANumber'))?.trim() ?? null,
 		qrString: asString(pick(raw, 'QRString')),
+		qrImageUrl: asString(pick(raw, 'QRImageURL')),
 		bankAccounts: asBankAccounts(pick(raw, 'BankAccounts')),
 		note: asString(pick(raw, 'Note')),
 		amount: tx.amount + tx.fee,
@@ -210,8 +213,9 @@ export function normalizePayResult(data: unknown): PaymentInstructions {
 	return {
 		reference: asString(pick(rec, 'reference', 'gateway_reference')),
 		paymentUrl: asString(pick(rec, 'payment_url', 'paymentUrl')),
-		vaNumber: asString(pick(rec, 'va_number', 'vaNumber')),
+		vaNumber: asString(pick(rec, 'va_number', 'vaNumber'))?.trim() ?? null,
 		qrString: asString(pick(rec, 'qr_string', 'qrString')),
+		qrImageUrl: asString(pick(rec, 'qr_image_url')),
 		bankAccounts: asBankAccounts(pick(rec, 'bank_accounts', 'bankAccounts')),
 		note: asString(pick(rec, 'note')),
 		amount: asNumber(pick(rec, 'amount', 'total')),

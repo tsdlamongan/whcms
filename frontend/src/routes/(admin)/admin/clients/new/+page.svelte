@@ -47,7 +47,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Create New Client — {appName} Admin</title>
+	<title>Create New Client — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Create New Client</h1>

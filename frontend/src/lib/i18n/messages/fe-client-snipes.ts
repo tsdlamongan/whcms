@@ -84,7 +84,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 					createFailed: 'Perburuan belum bisa dibuat'
 				},
 				detail: {
-					back: 'Kembali ke daftar perburuan',
 					overview: 'Ringkasan',
 					plan: 'Paket',
 					years: 'Lama pendaftaran',
@@ -92,7 +91,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 					windowNone: 'Tidak diatur (dipantau terus)',
 					deadline: 'Berburu hingga',
 					attempts: 'Percobaan',
-					phase: 'Aktivitas',
 					created: 'Dibuat',
 					paidAt: 'Dibayar',
 					wonAt: 'Berhasil pada',
@@ -114,7 +112,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 					keep: 'Lanjutkan berburu',
 					timeline: 'Riwayat',
 					timelineEmpty: 'Belum ada riwayat.',
-					notFound: 'Perburuan tidak ditemukan.',
 					events: {
 						created: 'Perburuan dibuat, menunggu pembayaran',
 						pending_payment: 'Menunggu pembayaran',
@@ -211,7 +208,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 					createFailed: 'The hunt could not be created'
 				},
 				detail: {
-					back: 'Back to my hunts',
 					overview: 'Overview',
 					plan: 'Plan',
 					years: 'Registration length',
@@ -219,7 +215,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 					windowNone: 'Not set (watched continuously)',
 					deadline: 'Hunting until',
 					attempts: 'Attempts',
-					phase: 'Activity',
 					created: 'Created',
 					paidAt: 'Paid',
 					wonAt: 'Secured on',
@@ -241,7 +236,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 					keep: 'Keep hunting',
 					timeline: 'History',
 					timelineEmpty: 'No history yet.',
-					notFound: 'Hunt not found.',
 					events: {
 						created: 'Hunt created, awaiting payment',
 						pending_payment: 'Awaiting payment',

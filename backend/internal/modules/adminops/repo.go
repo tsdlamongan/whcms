@@ -329,6 +329,19 @@ func (r *Repo) ServicesByProduct(ctx context.Context) ([]ProductStatusCount, err
 	return out, nil
 }
 
+// PanelUsage counts the servers and the products that are not deleted of a
+// control panel.
+func (r *Repo) PanelUsage(ctx context.Context, module string) (servers, products int64, err error) {
+	err = r.db.Querier(ctx).QueryRow(ctx, `
+		SELECT (SELECT count(*) FROM servers WHERE module = $1),
+		       (SELECT count(*) FROM products WHERE module = $1 AND deleted_at IS NULL)`, module).
+		Scan(&servers, &products)
+	if err != nil {
+		return 0, 0, fmt.Errorf("adminops: panel usage: %w", err)
+	}
+	return servers, products, nil
+}
+
 // Staff listing
 
 // ListStaff lists users with role=staff; Search matches email ILIKE, Status

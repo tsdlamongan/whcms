@@ -49,7 +49,7 @@
 </script>
 
 <svelte:head>
-	<title>Domain Snipes — {appName} Admin</title>
+	<title>Domain Snipes — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Domain Snipes</h1>

@@ -213,8 +213,8 @@ func TestGlobalsIncludeCompanyContactAndYear(t *testing.T) {
 			return "Jl. Merdeka 10", nil
 		case "company.email":
 			return "billing@hostingkita.id", nil
-		case "company.logo_key":
-			return "branding/logo.png", nil
+		case "company.logo_url":
+			return "https://cdn.example/logo.png", nil
 		}
 		return def, nil
 	}
@@ -223,7 +223,7 @@ func TestGlobalsIncludeCompanyContactAndYear(t *testing.T) {
 	assert.Equal(t, "Hosting Kita", g["CompanyName"])
 	assert.Equal(t, "Jl. Merdeka 10", g["CompanyAddress"])
 	assert.Equal(t, "billing@hostingkita.id", g["CompanyEmail"])
-	assert.Equal(t, "branding/logo.png", g["CompanyLogo"])
+	assert.Equal(t, "https://cdn.example/logo.png", g["CompanyLogo"])
 	assert.Equal(t, "https://panel.example.com", g["FrontendURL"])
 	assert.Equal(t, 2026, g["Year"])
 }
