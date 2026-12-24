@@ -28,6 +28,8 @@ var _ Middlewares = (*transporthttp.Middleware)(nil)
 // by *Service).
 type OrderService interface {
 	CreateOrder(ctx context.Context, clientID int64, ip string, in CreateOrderRequest) (*CheckoutResponse, error)
+	AdminCreateOrder(ctx context.Context, actorUserID int64, in AdminOrderRequest) (*CheckoutResponse, error)
+	AdminQuoteOrder(ctx context.Context, in AdminOrderRequest) (*OrderQuote, error)
 	ListByClient(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Order, int64, error)
 	List(ctx context.Context, p ports.ListParams) ([]domain.Order, int64, error)
 	Get(ctx context.Context, clientID, orderID int64) (*OrderDetail, error)
@@ -60,6 +62,8 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	admin := r.Group("/admin/orders",
 		h.mw.RequireAuth(), h.mw.RequireRole("admin", "staff"), h.mw.RequirePermission("orders"))
 	admin.Get("/", h.AdminList)
+	admin.Post("/", h.AdminCreate)
+	admin.Post("/quote", h.AdminQuote)
 	admin.Get("/:id", h.AdminGet)
 	admin.Post("/:id/accept", h.Accept)
 	admin.Post("/:id/cancel", h.Cancel)
@@ -123,6 +127,32 @@ func (h *Handler) AdminList(c fiber.Ctx) error {
 		return err
 	}
 	return httpx.OK(c, orders, page.Meta(total))
+}
+
+// AdminCreate handles POST /admin/orders (an order placed for a client).
+func (h *Handler) AdminCreate(c fiber.Ctx) error {
+	var in AdminOrderRequest
+	if err := c.Bind().Body(&in); err != nil {
+		return apperr.Validation("invalid request body")
+	}
+	res, err := h.svc.AdminCreateOrder(c.Context(), httpx.MustIdentity(c).UserID, in)
+	if err != nil {
+		return err
+	}
+	return httpx.Created(c, res)
+}
+
+// AdminQuote handles POST /admin/orders/quote: the same body priced, nothing stored.
+func (h *Handler) AdminQuote(c fiber.Ctx) error {
+	var in AdminOrderRequest
+	if err := c.Bind().Body(&in); err != nil {
+		return apperr.Validation("invalid request body")
+	}
+	quote, err := h.svc.AdminQuoteOrder(c.Context(), in)
+	if err != nil {
+		return err
+	}
+	return httpx.OK(c, quote)
 }
 
 // AdminGet handles GET /admin/orders/:id.

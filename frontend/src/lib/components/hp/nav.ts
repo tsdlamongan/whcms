@@ -35,7 +35,7 @@ export type SidebarKind = 'dashboard' | 'clients' | 'billing' | 'support' | 'con
 /** Top navbar "+" (Add New) quick actions. */
 export const addNewLinks: HpLink[] = [
 	{ label: 'New Client', href: '/admin/clients/new' },
-	{ label: 'New Order', href: '/admin/orders' },
+	{ label: 'New Order', href: '/admin/orders/new' },
 	{ label: 'New Invoice', href: '/admin/invoices/new' },
 	{ label: 'New Product', href: '/admin/products/new' },
 	{ label: 'New Ticket', href: '/admin/tickets' }
@@ -61,7 +61,7 @@ export const topMenus: HpNavMenu[] = [
 		links: [
 			{ label: 'List All Orders', href: '/admin/orders' },
 			{ label: 'Pending Orders', href: '/admin/orders?status=pending' },
-			{ label: 'Add New Order', href: '/admin/orders' },
+			{ label: 'Add New Order', href: '/admin/orders/new' },
 			{ label: 'Fraud Orders', href: '/admin/orders?status=fraud' }
 		]
 	},
@@ -304,7 +304,7 @@ export function sidebarSections(kind: SidebarKind): HpSideSection[] {
 					icon: 'fas fa-bolt',
 					links: [
 						{ label: 'Add New Client', href: '/admin/clients/new' },
-						{ label: 'Add New Order', href: '/admin/orders' },
+						{ label: 'Add New Order', href: '/admin/orders/new' },
 						{ label: 'Create New Invoice', href: '/admin/invoices/new' },
 						{ label: 'Open New Ticket', href: '/admin/tickets' },
 						{ label: 'View Reports', href: '/admin/reports/revenue' },
@@ -354,6 +354,7 @@ export function pageTitle(pathname: string): string {
 		['/admin/email-templates', 'Email Templates'],
 		['/admin/staff', 'Administrator Users'],
 		['/admin/reports', 'Reports'],
+		['/admin/orders/new', 'Add New Order'],
 		['/admin/orders', 'Orders'],
 		['/admin/logs/email', 'Email Log'],
 		['/admin/logs/integration', 'Integration Log'],

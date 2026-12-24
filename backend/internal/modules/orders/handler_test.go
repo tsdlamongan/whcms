@@ -79,6 +79,8 @@ func (m *fakeMW) RequireClient() fiber.Handler {
 // fakeSvc is a function-field fake of orders.OrderService.
 type fakeSvc struct {
 	CreateOrderFn  func(ctx context.Context, clientID int64, ip string, in orders.CreateOrderRequest) (*orders.CheckoutResponse, error)
+	AdminCreateFn  func(ctx context.Context, actorUserID int64, in orders.AdminOrderRequest) (*orders.CheckoutResponse, error)
+	AdminQuoteFn   func(ctx context.Context, in orders.AdminOrderRequest) (*orders.OrderQuote, error)
 	ListByClientFn func(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Order, int64, error)
 	ListFn         func(ctx context.Context, p ports.ListParams) ([]domain.Order, int64, error)
 	GetFn          func(ctx context.Context, clientID, orderID int64) (*orders.OrderDetail, error)
@@ -92,6 +94,20 @@ func (f *fakeSvc) CreateOrder(ctx context.Context, clientID int64, ip string, in
 		return f.CreateOrderFn(ctx, clientID, ip, in)
 	}
 	return &orders.CheckoutResponse{}, nil
+}
+
+func (f *fakeSvc) AdminCreateOrder(ctx context.Context, actorUserID int64, in orders.AdminOrderRequest) (*orders.CheckoutResponse, error) {
+	if f.AdminCreateFn != nil {
+		return f.AdminCreateFn(ctx, actorUserID, in)
+	}
+	return &orders.CheckoutResponse{}, nil
+}
+
+func (f *fakeSvc) AdminQuoteOrder(ctx context.Context, in orders.AdminOrderRequest) (*orders.OrderQuote, error) {
+	if f.AdminQuoteFn != nil {
+		return f.AdminQuoteFn(ctx, in)
+	}
+	return &orders.OrderQuote{}, nil
 }
 
 func (f *fakeSvc) ListByClient(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Order, int64, error) {
