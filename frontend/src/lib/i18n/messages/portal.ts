@@ -1,5 +1,5 @@
 /**
- * PORTAL namespace - Twenty-One client/public shell + the portal pages built on
+ * PORTAL namespace - Client area client/public shell + the portal pages built on
  * it (header, primary nav, breadcrumb, footer, hero, store sidebar, tiles). This
  * is an ADDITIVE feature dictionary auto-merged by i18n.svelte.ts; it never edits
  * the shared id.ts / en.ts.
@@ -49,7 +49,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				cart: 'Keranjang Belanja'
 			},
 			footer: {
-				poweredBy: 'Didukung oleh',
 				language: 'Bahasa',
 				chooseLanguage: 'Pilih Bahasa & Mata Uang',
 				close: 'Tutup'
@@ -72,13 +71,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				categories: 'Kategori',
 				actions: 'Tindakan'
 			},
-			cart: {
-				orderSummary: 'Ringkasan Pesanan',
-				subtotal: 'Subtotal',
-				totalDueToday: 'Total Dibayar Hari Ini',
-				checkout: 'Checkout',
-				continueShopping: 'Lanjut Belanja'
-			},
 			tiles: {
 				announcements: 'Pengumuman',
 				networkStatus: 'Status Jaringan',
@@ -94,14 +86,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 			help: {
 				title: 'Bagaimana kami dapat membantu hari ini',
 				yourAccount: 'Akun Anda'
-			},
-			account: {
-				title: 'Akun Anda',
-				profile: 'Profil',
-				security: 'Keamanan'
-			},
-			misc: {
-				monthly: 'Bulanan'
 			},
 			auth: {
 				loginSubtitle: 'Masuk ke akun Anda untuk melanjutkan.',
@@ -229,7 +213,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				cart: 'Shopping Cart'
 			},
 			footer: {
-				poweredBy: 'Powered by',
 				language: 'Language',
 				chooseLanguage: 'Choose Language & Currency',
 				close: 'Close'
@@ -252,13 +235,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				categories: 'Categories',
 				actions: 'Actions'
 			},
-			cart: {
-				orderSummary: 'Order Summary',
-				subtotal: 'Subtotal',
-				totalDueToday: 'Total Due Today',
-				checkout: 'Checkout',
-				continueShopping: 'Continue Shopping'
-			},
 			tiles: {
 				announcements: 'Announcements',
 				networkStatus: 'Network Status',
@@ -274,14 +250,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 			help: {
 				title: 'How can we help today',
 				yourAccount: 'Your Account'
-			},
-			account: {
-				title: 'Your Account',
-				profile: 'Profile',
-				security: 'Security'
-			},
-			misc: {
-				monthly: 'Monthly'
 			},
 			auth: {
 				loginSubtitle: 'Sign in to your account to continue.',

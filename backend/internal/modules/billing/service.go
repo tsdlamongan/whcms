@@ -30,6 +30,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"slices"
 	"strings"
 	"time"
 
@@ -37,14 +38,12 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/validate"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	settingssvc "github.com/tsdlamongan/whcms/backend/internal/service/settings"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
 // Settings keys read by this module (CONTRACTS.md §10).
 const (
-	settingTaxEnabled          = "billing.tax_enabled"
-	settingTaxRate             = "billing.tax_rate"
-	settingTaxInclusive        = "billing.tax_inclusive"
 	settingInvoiceDueDays      = "billing.invoice_due_days"
 	settingRenewalLeadDays     = "billing.renewal_lead_days"
 	settingLateFeeEnabled      = "billing.late_fee_enabled"
@@ -87,20 +86,22 @@ type CreditService interface {
 // Deps are the billing service dependencies (wired by the composition root).
 type Deps struct {
 	Tx            ports.TxManager
-	Invoices      InvoiceStore           // *Repo
-	Transactions  ports.TransactionRepo  // refund marking (payments owns the impl)
-	Clients       ports.ClientRepo       // client lookups (user id, PDF address block)
-	Users         ports.UserRepo         // client email for PDF
-	Services      ports.ServiceRepo      // renewal generation (provisioning owns the impl)
-	Domains       ports.DomainRepo       // renewal generation (domains owns the impl)
-	Coupons       ports.CouponRepo       // recurring renewal coupons (catalog owns the impl)
-	Settings      ports.SettingsRepo     // tax / billing settings
-	Credit        CreditService          // clients module AddCredit/DeductCredit
-	Payments      ports.PaymentApplier   // admin manual payment (payments module)
-	Activator     ports.ServiceActivator // orders module
-	Renewer       ports.ServiceRenewer   // provisioning module
-	DomainRenewer ports.DomainRenewer    // domains module
-	Snipes        ports.SnipeActivator   // snipe module
+	Invoices      InvoiceStore                // *Repo
+	Transactions  ports.TransactionRepo       // refund marking (payments owns the impl)
+	Clients       ports.ClientRepo            // client lookups (user id, PDF address block)
+	Users         ports.UserRepo              // client email for PDF
+	Services      ports.ServiceRepo           // renewal generation (provisioning owns the impl)
+	Domains       ports.DomainRepo            // renewal generation (domains owns the impl)
+	TLDPricing    ports.TLDPricingRepo        // per-TLD tax rate on domain renewals (domains owns the impl)
+	ProductTax    settingssvc.ProductTaxRates // per-product tax rate on service renewals (catalog owns the impl)
+	Coupons       ports.CouponRepo            // recurring renewal coupons (catalog owns the impl)
+	Settings      ports.SettingsRepo          // tax / billing settings
+	Credit        CreditService               // clients module AddCredit/DeductCredit
+	Payments      ports.PaymentApplier        // admin manual payment (payments module)
+	Activator     ports.ServiceActivator      // orders module
+	Renewer       ports.ServiceRenewer        // provisioning module
+	DomainRenewer ports.DomainRenewer         // domains module
+	Snipes        ports.SnipeActivator        // snipe module
 	Notifier      ports.NotificationSender
 	PDF           ports.PDFGenerator
 	Storage       ports.Storage
@@ -141,7 +142,7 @@ func (s *Service) invoiceURL(id int64) string {
 
 // CreateInvoice builds an unpaid invoice for the client: assigns the number
 // from the monthly counter inside the transaction, applies the discount
-// before tax, and computes tax from settings on taxed items only.
+// before tax, and taxes each taxed item at its own rate (default: settings).
 func (s *Service) CreateInvoice(ctx context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {
 	if in.ClientID <= 0 {
 		return nil, apperr.Validation("client_id is required")
@@ -152,15 +153,12 @@ func (s *Service) CreateInvoice(ctx context.Context, in ports.CreateInvoiceInput
 	if in.Discount < 0 {
 		return nil, apperr.Validation("discount must not be negative")
 	}
-	var subtotal, taxedSum int64
+	var subtotal int64
 	for _, it := range in.Items {
 		if it.Amount < 0 {
 			return nil, apperr.Validation("item amount must not be negative")
 		}
 		subtotal += it.Amount
-		if it.Taxed {
-			taxedSum += it.Amount
-		}
 	}
 	if _, err := s.d.Clients.GetByID(ctx, in.ClientID); err != nil {
 		return nil, err
@@ -181,35 +179,22 @@ func (s *Service) CreateInvoice(ctx context.Context, in ports.CreateInvoiceInput
 		discount = subtotal
 	}
 
-	taxEnabled, err := s.d.Settings.GetBool(ctx, settingTaxEnabled, false)
+	tax, err := settingssvc.LoadTax(ctx, s.d.Settings)
 	if err != nil {
-		return nil, apperr.Internal(err)
+		return nil, err
 	}
-	var taxRate float64
-	var taxTotal int64
+	lines := make([]domain.TaxLine, len(in.Items))
+	for i, it := range in.Items {
+		lines[i] = domain.TaxLine{Amount: it.Amount, Discount: it.Discount}
+		if it.Taxed {
+			lines[i].Rate = tax.RateFor(it.TaxRate)
+		}
+	}
+	divideDiscount(lines, discount)
+	taxTotal, taxRate := domain.TaxLines(lines, tax.Inclusive)
 	total := subtotal - discount
-	if taxEnabled && taxedSum > 0 {
-		rateInt, err := s.d.Settings.GetInt(ctx, settingTaxRate, 11)
-		if err != nil {
-			return nil, apperr.Internal(err)
-		}
-		inclusive, err := s.d.Settings.GetBool(ctx, settingTaxInclusive, false)
-		if err != nil {
-			return nil, apperr.Internal(err)
-		}
-		if rateInt > 0 {
-			taxRate = float64(rateInt)
-			// Discount reduces the taxable base first.
-			taxedBase := taxedSum - discount
-			if taxedBase < 0 {
-				taxedBase = 0
-			}
-			res := domain.CalcTax(taxedBase, taxRate, inclusive)
-			taxTotal = res.Tax
-			if !inclusive {
-				total += taxTotal
-			}
-		}
+	if !tax.Inclusive {
+		total += taxTotal
 	}
 
 	inv := &domain.Invoice{
@@ -225,11 +210,13 @@ func (s *Service) CreateInvoice(ctx context.Context, in ports.CreateInvoiceInput
 		Notes:    in.Notes,
 	}
 	items := make([]domain.InvoiceItem, 0, len(in.Items))
-	for _, it := range in.Items {
+	for i, it := range in.Items {
 		item := domain.InvoiceItem{
 			Description: it.Description,
 			Amount:      it.Amount,
-			Taxed:       it.Taxed,
+			Taxed:       it.Taxed && (it.TaxRate == nil || *it.TaxRate > 0),
+			TaxRate:     lines[i].Rate,
+			Total:       &lines[i].Total,
 			RelatedType: it.RelatedType,
 		}
 		if it.RelatedID != 0 {
@@ -261,6 +248,31 @@ func (s *Service) CreateInvoice(ctx context.Context, in ports.CreateInvoiceInput
 		"due_date":       inv.DueDate.Format("2006-01-02"),
 	})
 	return inv, nil
+}
+
+// divideDiscount sets each line's part of the invoice discount. Checkout has
+// already set them (a coupon may cover only some lines); any other invoice
+// discounts its taxed lines first.
+func divideDiscount(lines []domain.TaxLine, discount int64) {
+	var set, taxedSum int64
+	taxed, untaxed := make([]int64, len(lines)), make([]int64, len(lines))
+	for i, l := range lines {
+		set += l.Discount
+		if l.Rate > 0 {
+			taxed[i] = l.Amount
+			taxedSum += l.Amount
+		} else {
+			untaxed[i] = l.Amount
+		}
+	}
+	if set == discount {
+		return
+	}
+	onTaxed := min(discount, taxedSum)
+	rest := domain.Spread(discount-onTaxed, untaxed)
+	for i, part := range domain.Spread(onTaxed, taxed) {
+		lines[i].Discount = part + rest[i]
+	}
 }
 
 // ProcessPaid (ports.PaidInvoiceProcessor)
@@ -459,12 +471,17 @@ func (s *Service) generateServiceRenewalInvoice(ctx context.Context, serviceID i
 		}
 		desc := fmt.Sprintf("Renewal: %s (%s) - due %s",
 			name, svc.BillingCycle, svc.NextDueDate.Format("2006-01-02"))
+		taxRate, err := settingssvc.ServiceTaxRate(ctx, s.d.ProductTax, svc)
+		if err != nil {
+			return err
+		}
 		created, err := s.CreateInvoice(ctx, ports.CreateInvoiceInput{
 			ClientID: svc.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: desc,
 				Amount:      svc.RecurringAmount,
 				Taxed:       true,
+				TaxRate:     taxRate,
 				RelatedType: domain.RelatedServiceRenewal,
 				RelatedID:   svc.ID,
 			}},
@@ -481,7 +498,7 @@ func (s *Service) generateServiceRenewalInvoice(ctx context.Context, serviceID i
 		return nil, "", err
 	}
 	if inv != nil {
-		s.notifyInvoiceCreated(ctx, inv)
+		s.NotifyInvoiceCreated(ctx, inv)
 	}
 	return inv, skipReason, nil
 }
@@ -511,12 +528,17 @@ func (s *Service) generateDomainRenewalInvoice(ctx context.Context, domainID int
 		}
 		desc := fmt.Sprintf("Domain renewal: %s (1 year) - due %s",
 			dom.Name, dom.NextDueDate.Format("2006-01-02"))
+		taxRate, err := settingssvc.DomainTaxRate(ctx, s.d.TLDPricing, dom)
+		if err != nil {
+			return err
+		}
 		created, err := s.CreateInvoice(ctx, ports.CreateInvoiceInput{
 			ClientID: dom.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: desc,
 				Amount:      dom.RecurringAmount,
 				Taxed:       true,
+				TaxRate:     taxRate,
 				RelatedType: domain.RelatedDomainRenewal,
 				RelatedID:   dom.ID,
 			}},
@@ -532,7 +554,7 @@ func (s *Service) generateDomainRenewalInvoice(ctx context.Context, domainID int
 		return nil, "", err
 	}
 	if inv != nil {
-		s.notifyInvoiceCreated(ctx, inv)
+		s.NotifyInvoiceCreated(ctx, inv)
 	}
 	return inv, skipReason, nil
 }
@@ -674,7 +696,7 @@ func (s *Service) GenerateSelectedRenewalInvoices(ctx context.Context, actorUser
 	return res, nil
 }
 
-func (s *Service) notifyInvoiceCreated(ctx context.Context, inv *domain.Invoice) {
+func (s *Service) NotifyInvoiceCreated(ctx context.Context, inv *domain.Invoice) {
 	s.notifyClient(ctx, inv.ClientID, tplInvoiceCreated, map[string]any{
 		"InvoiceNumber": inv.InvoiceNumber,
 		"Total":         domain.FormatIDR(inv.Total),
@@ -702,7 +724,10 @@ func (s *Service) MarkOverdue(ctx context.Context) (int, error) {
 			continue
 		}
 		if err := s.d.Invoices.UpdateStatus(ctx, inv.ID, next, nil); err != nil {
-			errs = append(errs, err)
+			// CONFLICT: paid or cancelled since the list was read.
+			if apperr.From(err).Code != apperr.CodeConflict {
+				errs = append(errs, err)
+			}
 			continue
 		}
 		s.notifyClient(ctx, inv.ClientID, tplInvoiceOverdue, map[string]any{
@@ -871,11 +896,25 @@ func (s *Service) ApplyLateFees(ctx context.Context) (int, error) {
 			if locked.Status != domain.InvoiceOverdue {
 				return nil // paid/cancelled meanwhile
 			}
+			// A payment quoted without the fee would be rejected as short once
+			// the fee is added, so wait until it settles or expires.
+			// shortcut: opening a new payment every day postpones the fee.
+			txs, err := s.d.Transactions.ListByInvoice(txCtx, locked.ID)
+			if err != nil {
+				return err
+			}
+			for _, t := range txs {
+				if t.Status == domain.TxPending && t.ExpiresAt != nil && t.ExpiresAt.After(s.d.Clock.Now()) {
+					return nil
+				}
+			}
+			amount := int64(fee)
 			if err := s.d.Invoices.AddItem(txCtx, &domain.InvoiceItem{
 				InvoiceID:   locked.ID,
 				Description: "Late fee",
-				Amount:      int64(fee),
+				Amount:      amount,
 				Taxed:       false,
+				Total:       &amount,
 				RelatedType: domain.RelatedLateFee,
 			}); err != nil {
 				return err
@@ -912,7 +951,13 @@ func (s *Service) ApplyLateFees(ctx context.Context) (int, error) {
 // invoices/<number>.pdf and saves the object key. Unpaid invoices are titled
 // PROFORMA when billing.proforma_enabled (numbering unchanged).
 func (s *Service) GenerateInvoicePDF(ctx context.Context, invoiceID int64) error {
-	inv, err := s.d.Invoices.GetByID(ctx, invoiceID)
+	// The row lock waits for the payment that queued this job to commit, so the
+	// PDF never shows a paid invoice as unpaid.
+	var inv *domain.Invoice
+	err := s.d.Tx.WithinTx(ctx, func(txCtx context.Context) (err error) {
+		inv, err = s.d.Invoices.GetByIDForUpdate(txCtx, invoiceID)
+		return err
+	})
 	if err != nil {
 		return err
 	}
@@ -953,9 +998,15 @@ func (s *Service) GenerateInvoicePDF(ctx context.Context, invoiceID int64) error
 			addr = append(addr, part)
 		}
 	}
+	// Lines with different rates say which one they carry.
+	mixedTax := slices.ContainsFunc(items, func(it domain.InvoiceItem) bool { return it.TaxRate != items[0].TaxRate })
 	pdfItems := make([]ports.InvoicePDFItem, 0, len(items))
 	for _, it := range items {
-		pdfItems = append(pdfItems, ports.InvoicePDFItem{Description: it.Description, Amount: it.Amount})
+		desc := it.Description
+		if mixedTax && it.TaxRate > 0 {
+			desc += fmt.Sprintf(" (tax %g%%)", it.TaxRate)
+		}
+		pdfItems = append(pdfItems, ports.InvoicePDFItem{Description: desc, Amount: it.Amount})
 	}
 
 	data := ports.InvoicePDFData{
@@ -1090,7 +1141,7 @@ func (s *Service) CreateManualInvoice(ctx context.Context, actorUserID int64, in
 		"client_id":      inv.ClientID,
 		"total":          inv.Total,
 	})
-	s.notifyInvoiceCreated(ctx, inv)
+	s.NotifyInvoiceCreated(ctx, inv)
 	return inv, nil
 }
 
@@ -1171,9 +1222,23 @@ func (s *Service) RefundInvoice(ctx context.Context, actorUserID, invoiceID int6
 		if err != nil {
 			return err
 		}
+		var deposit int64
 		for i := range items {
-			if items[i].RelatedType == domain.RelatedDomainSnipe {
+			switch items[i].RelatedType {
+			case domain.RelatedDomainSnipe:
 				return apperr.Conflict("this invoice pays for a domain hunt - cancel the hunt instead of refunding the invoice")
+			case domain.RelatedDeposit:
+				deposit += items[i].Amount
+			}
+		}
+		// A deposit already became credit: refunding it takes that credit back.
+		if deposit > 0 {
+			if in.ToCredit {
+				return apperr.Conflict("this deposit is already in the client's credit - refund it without returning it to credit")
+			}
+			if err := s.d.Credit.DeductCredit(txCtx, inv.ClientID, deposit,
+				"Refund "+inv.InvoiceNumber, inv.ID); err != nil {
+				return err
 			}
 		}
 		if err := s.d.Invoices.UpdateStatus(txCtx, inv.ID, next, nil); err != nil {

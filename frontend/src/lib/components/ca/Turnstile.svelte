@@ -55,7 +55,7 @@
 
 <script lang="ts">
 	/**
-	 * Cloudflare Turnstile widget (Twenty-One `.ca` theme). Renders the real
+	 * Cloudflare Turnstile widget (`.ca` theme). Renders the real
 	 * Cloudflare widget explicitly on mount, keeps the verification token in a
 	 * hidden input (`name`, default `captcha_token`) so it posts with the
 	 * enclosing form, and re-arms after a failed submit (tokens are single-use).
@@ -93,7 +93,6 @@
 	interface Props {
 		siteKey: string;
 		name?: string;
-		theme?: 'auto' | 'light' | 'dark';
 		/** Bump this (e.g. after a failed submit) to re-arm the single-use widget. */
 		resetSignal?: number;
 		/** True while a verification token is held; bind it to gate the submit button. */
@@ -103,7 +102,6 @@
 	let {
 		siteKey,
 		name = 'captcha_token',
-		theme = 'light',
 		resetSignal = 0,
 		ready = $bindable(false)
 	}: Props = $props();
@@ -177,7 +175,7 @@
 				try {
 					widgetId = ts.render(container, {
 						sitekey: siteKey,
-						theme,
+						theme: getComputedStyle(container).colorScheme === 'dark' ? 'dark' : 'light',
 						size:
 							container.clientWidth > 0 && container.clientWidth < FLEXIBLE_MIN_PX
 								? 'compact'
@@ -325,10 +323,10 @@
 		gap: 8px 12px;
 		min-height: 65px;
 		padding: 8px 12px;
-		border: 1px solid #d9dde1;
+		border: 1px solid var(--ca-border);
 		border-radius: var(--ca-radius, 3.5px);
-		background: #fafafa;
-		color: #555;
+		background: var(--ca-surface-alt);
+		color: var(--ca-text-soft);
 		font-size: 0.85rem;
 		text-align: center;
 	}
@@ -338,9 +336,9 @@
 		margin-top: 8px;
 	}
 	.ca-turnstile-note--warn {
-		border-color: #e7b9b5;
-		background: #fdf3f2;
-		color: #c43c35;
+		border-color: color-mix(in srgb, var(--ca-danger) 30%, var(--ca-surface));
+		background: color-mix(in srgb, var(--ca-danger) 8%, var(--ca-surface));
+		color: var(--ca-danger);
 	}
 	.ca-turnstile-retry {
 		padding: 3px 10px;
@@ -348,7 +346,7 @@
 	}
 	.ca-turnstile-nojs {
 		font-size: 0.85rem;
-		color: #c43c35;
+		color: var(--ca-danger);
 		margin: 4px 0 0;
 	}
 </style>

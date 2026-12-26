@@ -1,98 +1,43 @@
-name: Build and Release
+name: Release
 
 on:
   push:
-    tags:
-      - 'v*'
-  workflow_dispatch:
-    inputs:
-      version:
-        description: 'Version to build (e.g., v0.1.0)'
-        required: true
-        type: string
+    tags: ['v*']
 
 permissions:
   contents: write
+  packages: write
 
 jobs:
-  build:
-    name: Build binaries
+  images:
+    name: Publish images and release notes
     runs-on: ubuntu-latest
-    strategy:
-      matrix:
-        goarch: [amd64, arm64]
-
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - name: Set up Go
-        uses: actions/setup-go@v5
-        with:
-          go-version: '1.26'
-          cache: true
-          cache-dependency-path: backend/go.sum
+      - name: Log in to GHCR
+        run: echo "$GH_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
 
-      - name: Get version
-        id: version
-        env:
-          INPUT_VERSION: ${{ inputs.version }}
+      # Tag v0.2.0 publishes <image>:0.2.0 and :latest; v0.2.0-rc.1 leaves :latest alone.
+      # shortcut: amd64 only, add buildx platforms when someone runs this on ARM.
+      - name: Build and push
         run: |
-          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
-            echo "version=${INPUT_VERSION}" >> "$GITHUB_OUTPUT"
-          else
-            echo "version=${GITHUB_REF#refs/tags/}" >> "$GITHUB_OUTPUT"
-          fi
+          version="${GITHUB_REF_NAME#v}"
+          for app in backend frontend; do
+            image="ghcr.io/${GITHUB_REPOSITORY,,}/$app"
+            docker build -f "deploy/Dockerfile.$app" -t "$image:$version" \
+              --label "org.opencontainers.image.source=https://github.com/$GITHUB_REPOSITORY" .
+            docker push "$image:$version"
+            case "$version" in
+              *-*) ;;
+              *) docker tag "$image:$version" "$image:latest" && docker push "$image:latest" ;;
+            esac
+          done
 
-      # The updater/installer expect whcms-linux-<arch>.tar.gz containing the
-      # plain names whcms, whcms-api, whcms-worker.
-      - name: Build binaries
-        env:
-          GOOS: linux
-          GOARCH: ${{ matrix.goarch }}
-          CGO_ENABLED: 0
-          VERSION: ${{ steps.version.outputs.version }}
+      - name: Create the GitHub release
         run: |
-          mkdir -p stage
-          cd backend
-          go build -ldflags="-s -w -X 'github.com/tsdlamongan/whcms/backend/internal/cli.Version=${VERSION#v}' -X 'github.com/tsdlamongan/whcms/backend/internal/cli.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)' -X 'github.com/tsdlamongan/whcms/backend/internal/cli.GitCommit=${GITHUB_SHA}'" -o ../stage/whcms ./cmd/cli
-          go build -ldflags="-s -w" -o ../stage/whcms-api ./cmd/api
-          go build -ldflags="-s -w" -o ../stage/whcms-worker ./cmd/worker
-          cd ..
-          tar -czf whcms-linux-${{ matrix.goarch }}.tar.gz -C stage whcms whcms-api whcms-worker
-
-      - name: Upload artifacts
-        uses: actions/upload-artifact@v4
-        with:
-          name: whcms-linux-${{ matrix.goarch }}
-          path: whcms-linux-${{ matrix.goarch }}.tar.gz
-          retention-days: 7
-
-  release:
-    name: Create release
-    needs: build
-    runs-on: ubuntu-latest
-    if: startsWith(github.ref, 'refs/tags/')
-
-    steps:
-      - name: Download all artifacts
-        uses: actions/download-artifact@v4
-        with:
-          path: artifacts
-          merge-multiple: true
-
-      - name: Generate checksums
-        working-directory: artifacts
-        run: |
-          sha256sum whcms-linux-*.tar.gz > checksums.txt
-          cat checksums.txt
-
-      - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
-        with:
-          files: |
-            artifacts/whcms-linux-*.tar.gz
-            artifacts/checksums.txt
-          generate_release_notes: true
-          draft: false
-          prerelease: ${{ contains(github.ref_name, '-') }}
+          case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $pre

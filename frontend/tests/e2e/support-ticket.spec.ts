@@ -96,10 +96,6 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 	let uiLoggedIn = false;
 	for (let attempt = 1; attempt <= 8 && !uiLoggedIn; attempt++) {
 		await page.goto('/login');
-		// SvelteKit hydration race: filling before client JS hydration wires up
-		// bind:value can get silently wiped by the hydration effect snapping
-		// the field back to its initial empty state - wait for network-idle.
-		await page.waitForLoadState('networkidle');
 		await page.locator('input[name="email"]').fill(email);
 		await page.locator('input[name="password"]').fill(password);
 		await page.locator('button[type="submit"]').click();
@@ -115,13 +111,6 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 	// 2. Open a new ticket with an attachment.
 	// ---------------------------------------------------------------------
 	await page.goto('/support/new');
-	// SvelteKit SSR-renders the form immediately, but client hydration
-	// (which wires up the <select>'s bind:value) finishes slightly later -
-	// interacting before it settles lets the hydration effect silently
-	// snap a just-picked <select> back to its initial empty value. Wait for
-	// network idle (covers the client bundle/chunk fetches) before driving
-	// any form control.
-	await page.waitForLoadState('networkidle');
 	await expect(page.getByTestId('ticket-form')).toBeVisible();
 
 	const departmentSelect = page.locator('#field-department_id');
@@ -135,7 +124,11 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 	const initialMessage = `Initial message for ${subject}`;
 	await page.locator('#field-message').fill(initialMessage);
 
-	const createAttachment = makeAttachment('create-attachment', `attachment for ${subject}`);
+	// 5 MB: inside the 8 MB per-file policy, above Fiber's 4 MiB default body limit.
+	const createAttachment = makeAttachment(
+		'create-attachment',
+		`attachment for ${subject}`.padEnd(5 * 1024 * 1024, '.')
+	);
 	await page.locator('#field-attachments').setInputFiles(createAttachment);
 
 	await page.getByTestId('ticket-submit').locator('button').click();
@@ -166,7 +159,11 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 			},
 			{ timeout: 15_000, message: 'expected a ticket-opened notification email to the client' }
 		)
-		.toEqual(expect.arrayContaining([expect.objectContaining({ subject: expect.stringContaining('TKT-') })]));
+		.toEqual(
+			expect.arrayContaining([
+				expect.objectContaining({ subject: expect.stringContaining('TKT-') })
+			])
+		);
 
 	// ---------------------------------------------------------------------
 	// 4. Confirm the initial status via the API (decoupled from i18n labels).
@@ -203,7 +200,6 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 
 	// Reload so the client UI reflects the staff reply before closing.
 	await page.reload();
-	await page.waitForLoadState('networkidle');
 	await expect(thread.locator('[data-testid^="ticket-reply-"]')).toHaveCount(3);
 	await expect(page.getByTestId('ticket-close')).toBeVisible();
 

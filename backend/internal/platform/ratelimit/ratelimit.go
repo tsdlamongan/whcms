@@ -40,8 +40,8 @@ func (l *Limiter) Allow(ctx context.Context, key string, limit int, window time.
 func (l *Limiter) Reset(ctx context.Context, key string) error {
 	pattern := redisx.Key("rl", key, "*")
 	iter := l.rdb.Scan(ctx, 0, pattern, 100).Iterator()
-	for iter.Next(ctx) {
-		if err := l.rdb.Del(ctx, iter.Val()).Err(); err != nil {
+	for key := range iter.Vals(ctx) {
+		if err := l.rdb.Del(ctx, key).Err(); err != nil {
 			return fmt.Errorf("ratelimit: del: %w", err)
 		}
 	}

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { appName } from '$lib/appName';
-	import { browser } from '$app/environment';
+	import { browser } from '$app/env';
 	import type { PageProps } from './$types';
 
 	let { data }: PageProps = $props();
@@ -91,10 +91,17 @@
 			category: 'system'
 		},
 		{
+			title: 'Plugins',
+			href: '/admin/plugins',
+			icon: 'fas fa-puzzle-piece',
+			desc: 'Install or remove payment gateways and control panels.',
+			category: 'apps'
+		},
+		{
 			title: 'Payment Gateways',
 			href: '/admin/gateways',
 			icon: 'fas fa-credit-card',
-			desc: 'Duitku credentials and mode, plus the manual bank-transfer gateway.',
+			desc: 'Gateway credentials and mode, plus the manual bank-transfer gateway.',
 			category: 'apps',
 			taskKey: 'gateway'
 		},
@@ -109,7 +116,7 @@
 			title: 'Administrator Users',
 			href: '/admin/staff',
 			icon: 'fas fa-user-shield',
-			desc: `Manage admin and staff accounts that can sign in to ${appName}.`,
+			desc: `Manage admin and staff accounts that can sign in to ${appName()}.`,
 			category: 'users'
 		},
 		{
@@ -131,7 +138,7 @@
 			title: 'Servers',
 			href: '/admin/servers',
 			icon: 'fas fa-server',
-			desc: `Servers ${appName} provisions on for automatic setup.`,
+			desc: `Servers ${appName()} provisions on for automatic setup.`,
 			category: 'products',
 			taskKey: 'servers'
 		},
@@ -250,13 +257,13 @@
 </script>
 
 <svelte:head>
-	<title>System Settings — {appName} Admin</title>
+	<title>System Settings — {appName()} Admin</title>
 </svelte:head>
 
 <div class="ov-header">
 	<div class="ov-header-main">
 		<h1 class="ov-title">System Settings</h1>
-		<p class="ov-subtitle">Set up and configure your {appName} installation.</p>
+		<p class="ov-subtitle">Set up and configure your {appName()} installation.</p>
 	</div>
 
 	<div class="ov-header-setup" data-testid="setup-progress">
@@ -267,9 +274,9 @@
 			</div>
 			<span class="ov-progress-pct">{data.setupPercent}%</span>
 		</div>
-		<span class="ov-progress-sub" data-testid="setup-progress-sub"
-			>{data.doneCount} of {data.knownCount} setup tasks done</span
-		>
+		<span class="ov-progress-sub" data-testid="setup-progress-sub">
+			{data.doneCount} of {data.knownCount} setup tasks done
+		</span>
 	</div>
 </div>
 
@@ -361,9 +368,9 @@
 						<div class="ov-card-title-row">
 							<span class="ov-card-title">{card.title}</span>
 							{#if isDone(card)}
-								<span class="ov-badge ov-badge-updated" data-testid={`setup-done-${card.taskKey}`}
-									>DONE</span
-								>
+								<span class="ov-badge ov-badge-updated" data-testid={`setup-done-${card.taskKey}`}>
+									DONE
+								</span>
 							{/if}
 						</div>
 						<p class="ov-card-desc">{card.desc}</p>

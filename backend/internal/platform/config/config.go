@@ -5,6 +5,7 @@ package config
 import (
 	"encoding/base64"
 	"fmt"
+	"net/url"
 	"os"
 	"strconv"
 	"strings"
@@ -16,6 +17,7 @@ type Config struct {
 	// App
 	AppEnv      string // development|production|test
 	AppPort     int
+	InstallCode string // one-time code for creating the first admin (CONTRACTS.md §15)
 	AppBaseURL  string
 	FrontendURL string
 
@@ -37,20 +39,6 @@ type Config struct {
 	RustFSSecretKey string
 	RustFSBucket    string
 	RustFSUseSSL    bool
-
-	// Duitku
-	DuitkuMerchantCode string
-	DuitkuAPIKey       string
-	DuitkuEnv          string // sandbox|production
-	DuitkuBaseURL      string // final/effective value: DUITKU_BASE_URL if set, else derived from DuitkuEnv
-	// DuitkuBaseURLExplicit is the RAW DUITKU_BASE_URL env var, before the
-	// mode-derivation above collapses it - empty means "no explicit env
-	// override was configured." Kept separate from DuitkuBaseURL so the live
-	// resolver (internal/composition/build.go) can tell "an operator
-	// explicitly pinned this (e.g. to the local mockserver) - that must win
-	// over the mode setting" apart from "nothing was configured - the mode
-	// setting should drive it live, no restart needed."
-	DuitkuBaseURLExplicit string
 
 	// RDash
 	RDashResellerID string
@@ -102,6 +90,21 @@ type Config struct {
 	// AdminAlertWebhookURL, if set, receives a JSON POST {"subject","message"}
 	// alongside every admin_alert email (FR-NOTIF-005). Optional; empty disables it.
 	AdminAlertWebhookURL string
+
+	// EventWebhookURL, if set, receives signed business events (docs/PLUGINS.md).
+	EventWebhookURL    string
+	EventWebhookSecret string
+
+	lookup Lookup
+}
+
+// Env returns an environment variable that a plugin names in Field.Env.
+func (c Config) Env(key string) string {
+	if c.lookup == nil {
+		return ""
+	}
+	v, _ := c.lookup(key)
+	return v
 }
 
 // wellKnownDevSecrets are the JWT/encryption values committed to this
@@ -109,6 +112,8 @@ type Config struct {
 // are world-readable, so production refuses to start with any of them.
 var wellKnownDevSecrets = map[string]bool{
 	"dev-jwt-secret-change-me":                     true,
+	"change-me-to-a-long-random-string":            true, // .env.example
+	"change-me":                                    true, // deploy/env-examples
 	"wXRw37nkVMhtvXKYd0msDNfPxAUJTEWb4a/4NtUssF8=": true,
 	"2lhQfX4SZlR+sa1rt6gStNc8wIg1nDu27sngf0KcgW8=": true,
 	"ZGV2LWVuY3J5cHRpb24ta2V5LTAxMjM0NTY3ODlhYmM=": true,
@@ -162,8 +167,10 @@ func LoadFrom(lookup Lookup) (Config, error) {
 	}
 
 	c := Config{
+		lookup:      lookup,
 		AppEnv:      get("APP_ENV", "development"),
 		AppPort:     getInt("APP_PORT", 8080),
+		InstallCode: get("INSTALL_CODE", ""),
 		AppBaseURL:  get("APP_BASE_URL", "http://localhost:8080"),
 		FrontendURL: get("FRONTEND_URL", "http://localhost:5173"),
 
@@ -180,12 +187,6 @@ func LoadFrom(lookup Lookup) (Config, error) {
 		RustFSSecretKey: get("RUSTFS_SECRET_KEY", ""),
 		RustFSBucket:    get("RUSTFS_BUCKET", "whmcs"),
 		RustFSUseSSL:    getBool("RUSTFS_USE_SSL", false),
-
-		DuitkuMerchantCode:    get("DUITKU_MERCHANT_CODE", ""),
-		DuitkuAPIKey:          get("DUITKU_API_KEY", ""),
-		DuitkuEnv:             get("DUITKU_ENV", "sandbox"),
-		DuitkuBaseURL:         get("DUITKU_BASE_URL", ""),
-		DuitkuBaseURLExplicit: get("DUITKU_BASE_URL", ""),
 
 		RDashResellerID: get("RDASH_RESELLER_ID", ""),
 		RDashAPIKey:     get("RDASH_API_KEY", ""),
@@ -208,15 +209,8 @@ func LoadFrom(lookup Lookup) (Config, error) {
 		WorkerConcurrency:    getInt("WORKER_CONCURRENCY", 10),
 		AdminAlertEmail:      get("ADMIN_ALERT_EMAIL", "admin@example.com"),
 		AdminAlertWebhookURL: get("ADMIN_ALERT_WEBHOOK_URL", ""),
-	}
-
-	// Duitku base URL derives from env when unset.
-	if c.DuitkuBaseURL == "" {
-		if c.DuitkuEnv == "production" {
-			c.DuitkuBaseURL = "https://passport.duitku.com"
-		} else {
-			c.DuitkuBaseURL = "https://sandbox.duitku.com"
-		}
+		EventWebhookURL:      get("EVENT_WEBHOOK_URL", ""),
+		EventWebhookSecret:   get("EVENT_WEBHOOK_SECRET", ""),
 	}
 
 	c.PanelTLSInsecureSkipVerify = getBool("PANEL_TLS_INSECURE_SKIP_VERIFY", false)
@@ -252,6 +246,15 @@ func LoadFrom(lookup Lookup) (Config, error) {
 			errs = append(errs, fmt.Errorf("APP_ENCRYPTION_KEY: must decode to 32 bytes, got %d", len(key)))
 		} else {
 			c.EncryptionKey = key
+		}
+	}
+
+	if c.EventWebhookURL != "" {
+		if u, err := url.Parse(c.EventWebhookURL); err != nil || (u.Scheme != "https" && u.Scheme != "http") || u.Host == "" {
+			errs = append(errs, fmt.Errorf("EVENT_WEBHOOK_URL: must be a full http(s) URL"))
+		}
+		if c.EventWebhookSecret == "" {
+			errs = append(errs, fmt.Errorf("EVENT_WEBHOOK_SECRET is required with EVENT_WEBHOOK_URL"))
 		}
 	}
 

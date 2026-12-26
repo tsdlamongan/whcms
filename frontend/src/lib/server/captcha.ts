@@ -1,4 +1,5 @@
 import { apiFetch } from '$lib/server/api';
+import { PUBLIC_APP_NAME } from '$app/env/public';
 import type { RequestEvent } from '@sveltejs/kit';
 
 /** Browser-facing CAPTCHA config (never carries the secret key). */
@@ -16,6 +17,7 @@ export interface TaxConfig {
 }
 
 interface PublicConfigResponse {
+	company?: { name: string; logo_url: string };
 	captcha: { enabled: boolean; provider: string; site_key: string };
 	billing?: { tax_enabled: boolean; tax_rate: number; tax_inclusive: boolean };
 	security?: { require_email_verification: boolean };
@@ -89,6 +91,27 @@ export async function loadRequireEmailVerification(event: RequestEvent): Promise
 	const s = res.data?.security;
 	if (res.error || !s) return true;
 	return s.require_email_verification !== false;
+}
+
+const BRAND_TTL_MS = 10_000;
+let brand = { name: PUBLIC_APP_NAME || 'WHCMS', logoUrl: '' };
+let brandAt = 0;
+
+/**
+ * Site name and logo for the root layout. Every page needs them, so they are
+ * kept for a few seconds; when the API is down the last known ones stay.
+ */
+export async function loadBrand(event: RequestEvent): Promise<typeof brand> {
+	if (Date.now() - brandAt < BRAND_TTL_MS) return brand;
+	const { data } = await fetchPublicConfig(event);
+	if (data?.company) {
+		brand = {
+			name: PUBLIC_APP_NAME || data.company.name || 'WHCMS',
+			logoUrl: data.company.logo_url
+		};
+		brandAt = Date.now();
+	}
+	return brand;
 }
 
 /** Extract the posted CAPTCHA token from a form body (empty string when absent). */

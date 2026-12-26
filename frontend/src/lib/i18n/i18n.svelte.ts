@@ -9,7 +9,7 @@
  * locals.locale -> root layout data) and applied via `i18n.setLocale(...)` before render.
  * Client-side switching persists back to the cookie.
  */
-import { browser } from '$app/environment';
+import { browser } from '$app/env';
 import en from './en';
 import id from './id';
 

@@ -238,11 +238,6 @@ test.describe('admin-ops (Flow 7)', () => {
 		let adminLoggedIn = false;
 		for (let attempt = 1; attempt <= 8 && !adminLoggedIn; attempt++) {
 			await page.goto('/login');
-			// SvelteKit hydration race: filling before client JS hydration wires
-			// up bind:value can get silently wiped by the hydration effect
-			// snapping the field back to its initial empty state - widens under
-			// concurrent-suite load, so always wait for network-idle first.
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
 			await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
 			await page.locator('button[type="submit"]').click();
@@ -256,13 +251,6 @@ test.describe('admin-ops (Flow 7)', () => {
 
 		// --- 2. Create a NEW product from the admin UI ------------------------
 		await page.goto('/admin/products/new');
-		// SvelteKit SSR-renders the form immediately, but client hydration
-		// (which wires up the submit button's handler and each field's
-		// bind:value) finishes slightly later - under concurrent-suite load
-		// this can widen enough that a fast fill+click sequence lands before
-		// hydration attaches the submit handler, so the click silently no-ops
-		// and the page never navigates. Wait for network-idle first.
-		await page.waitForLoadState('networkidle');
 		await expect(page.locator('[data-testid="product-form"]')).toBeVisible();
 
 		const productName = `E2E Admin Product ${suffix}`;
@@ -379,7 +367,6 @@ test.describe('admin-ops (Flow 7)', () => {
 		await expect(specEditForm).toBeHidden();
 		await expect(page.getByText('min 10 · max 100 · step 1 · included 0 · default 10 · unlimited allowed')).toBeVisible();
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByText('min 10 · max 100 · step 1 · included 0 · default 10 · unlimited allowed')).toBeVisible();
 
 		// --- 2d. Duplicate Product: clone (pricing + specs) into a new hidden
@@ -409,10 +396,6 @@ test.describe('admin-ops (Flow 7)', () => {
 
 		// --- 3. Manual provisioning action: suspend then unsuspend -----------
 		await page.goto(`/admin/services/${serviceId}`);
-		// SvelteKit hydration race: a click can silently no-op if it lands
-		// before client JS finishes hydrating and wiring up the button's
-		// handler - widens under concurrent-suite load, so wait first.
-		await page.waitForLoadState('networkidle');
 		const suspendAction = page.locator('[data-testid="service-action-suspend"]');
 		await expect(suspendAction).toBeVisible();
 

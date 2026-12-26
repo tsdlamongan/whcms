@@ -3,7 +3,7 @@
 	import { enhance } from '$app/forms';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import ServerForm from '../ServerForm.svelte';
 
@@ -11,7 +11,7 @@
 
 	const server = $derived(data.server);
 
-	const moduleLabels: Record<string, string> = { cpanel: 'cPanel', directadmin: 'DirectAdmin' };
+	const moduleLabels = $derived(Object.fromEntries(data.modules.map((m) => [m.id, m.name])));
 
 	let deleteOpen = $state(false);
 	let deleteLoading = $state(false);
@@ -38,13 +38,13 @@
 				const d = result.data as { errorMessage?: string } | undefined;
 				toast.error(d?.errorMessage ?? 'Failed to delete server.');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>
 
 <svelte:head>
-	<title>{server.name} — {appName} Admin</title>
+	<title>{server.name} — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">
@@ -91,6 +91,7 @@
 				action="?/save"
 				testAction="?/test"
 				groups={data.groups}
+				modules={data.modules}
 				initial={server}
 				successKey="adminops.servers.saveSuccess"
 				submitLabel="Save Changes"

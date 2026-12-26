@@ -58,7 +58,7 @@ func mapPgErr(entity string, err error) error {
 const productCols = `id, group_id, name, slug, description, type, module,
 	server_group_id, package_name, auto_setup, configurable, stock_enabled, stock_qty,
 	hidden, sort, welcome_email_template, shell_access, cgi_access, feature_list,
-	template_package, deleted_at, created_at, updated_at`
+	template_package, tax_rate, deleted_at, created_at, updated_at`
 
 func scanProduct(row pgx.Row) (*domain.Product, error) {
 	var p domain.Product
@@ -66,7 +66,7 @@ func scanProduct(row pgx.Row) (*domain.Product, error) {
 		&p.Module, &p.ServerGroupID, &p.PackageName, &p.AutoSetup, &p.Configurable,
 		&p.StockEnabled, &p.StockQty, &p.Hidden, &p.Sort, &p.WelcomeEmailTemplate,
 		&p.ShellAccess, &p.CGIAccess, &p.FeatureList, &p.TemplatePackage,
-		&p.DeletedAt, &p.CreatedAt, &p.UpdatedAt)
+		&p.TaxRate, &p.DeletedAt, &p.CreatedAt, &p.UpdatedAt)
 	if err != nil {
 		return nil, err
 	}
@@ -79,13 +79,13 @@ func (r *Repo) Create(ctx context.Context, pr *domain.Product) error {
 		INSERT INTO products (group_id, name, slug, description, type, module,
 			server_group_id, package_name, auto_setup, configurable, stock_enabled, stock_qty,
 			hidden, sort, welcome_email_template, shell_access, cgi_access, feature_list,
-			template_package)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19)
+			template_package, tax_rate)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15,$16,$17,$18,$19,$20)
 		RETURNING id, created_at, updated_at`,
 		pr.GroupID, pr.Name, pr.Slug, pr.Description, pr.Type, pr.Module,
 		pr.ServerGroupID, pr.PackageName, pr.AutoSetup, pr.Configurable, pr.StockEnabled, pr.StockQty,
 		pr.Hidden, pr.Sort, pr.WelcomeEmailTemplate, pr.ShellAccess, pr.CGIAccess, pr.FeatureList,
-		pr.TemplatePackage,
+		pr.TemplatePackage, pr.TaxRate,
 	).Scan(&pr.ID, &pr.CreatedAt, &pr.UpdatedAt)
 	if err != nil {
 		return mapPgErr("product", fmt.Errorf("catalog: create product: %w", err))
@@ -104,6 +104,20 @@ func (r *Repo) GetByID(ctx context.Context, id int64) (*domain.Product, error) {
 		return nil, fmt.Errorf("catalog: get product %d: %w", id, err)
 	}
 	return p, nil
+}
+
+// TaxRate returns a product's own tax percent (nil = none). Unlike GetByID it
+// also reads deleted products: their services keep renewing.
+func (r *Repo) TaxRate(ctx context.Context, id int64) (*float64, error) {
+	var rate *float64
+	err := r.db.Querier(ctx).QueryRow(ctx, `SELECT tax_rate FROM products WHERE id = $1`, id).Scan(&rate)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, apperr.NotFound("product")
+	}
+	if err != nil {
+		return nil, fmt.Errorf("catalog: product %d tax rate: %w", id, err)
+	}
+	return rate, nil
 }
 
 // GetBySlug returns one non-deleted product by slug.
@@ -126,12 +140,12 @@ func (r *Repo) Update(ctx context.Context, pr *domain.Product) error {
 			type=$6, module=$7, server_group_id=$8, package_name=$9,
 			auto_setup=$10, configurable=$11, stock_enabled=$12, stock_qty=$13, hidden=$14,
 			sort=$15, welcome_email_template=$16, shell_access=$17, cgi_access=$18,
-			feature_list=$19, template_package=$20
+			feature_list=$19, template_package=$20, tax_rate=$21
 		WHERE id = $1 AND deleted_at IS NULL`,
 		pr.ID, pr.GroupID, pr.Name, pr.Slug, pr.Description, pr.Type, pr.Module,
 		pr.ServerGroupID, pr.PackageName, pr.AutoSetup, pr.Configurable, pr.StockEnabled, pr.StockQty,
 		pr.Hidden, pr.Sort, pr.WelcomeEmailTemplate, pr.ShellAccess, pr.CGIAccess, pr.FeatureList,
-		pr.TemplatePackage)
+		pr.TemplatePackage, pr.TaxRate)
 	if err != nil {
 		return mapPgErr("product", fmt.Errorf("catalog: update product %d: %w", pr.ID, err))
 	}

@@ -11,6 +11,7 @@ import (
 
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 
 	"github.com/hibiken/asynq"
 )
@@ -34,10 +35,21 @@ func NewServer(opt asynq.RedisClientOpt, concurrency int, log *slog.Logger) *asy
 			"default":  3,
 			"low":      1,
 		},
+		RetryDelayFunc: retryDelay,
 		ErrorHandler: asynq.ErrorHandlerFunc(func(ctx context.Context, task *asynq.Task, err error) {
 			log.ErrorContext(ctx, "job failed", "type", task.Type(), "error", err)
 		}),
 	})
+}
+
+// retryDelay retries a job almost at once the first time its row is missing:
+// jobs are enqueued inside the transaction that inserts the row, so a fast
+// worker can look before the commit. Every other failure backs off as usual.
+func retryDelay(retried int, err error, t *asynq.Task) time.Duration {
+	if retried == 0 && apperr.From(err).Code == apperr.CodeNotFound {
+		return time.Second
+	}
+	return asynq.DefaultRetryDelayFunc(retried, err, t)
 }
 
 // NewScheduler builds the asynq periodic scheduler (UTC).

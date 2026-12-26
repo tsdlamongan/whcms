@@ -76,7 +76,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('auth.register')} — {appName}</title>
+	<title>{t('auth.register')} — {appName()}</title>
 </svelte:head>
 
 {#if success}
@@ -105,7 +105,7 @@
 			resending = true;
 			return async ({ update }) => {
 				resending = false;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -152,7 +152,7 @@
 			return async ({ result, update }) => {
 				submitting = false;
 				if (result.type === 'failure') captchaReset++;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -345,7 +345,7 @@
 		margin: 22px 0 0;
 		text-align: center;
 		font-size: 0.9rem;
-		color: #6c757d;
+		color: var(--ca-muted);
 	}
 	.auth-link {
 		font-weight: 600;

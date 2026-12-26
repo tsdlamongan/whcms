@@ -32,6 +32,7 @@ func doJSONSlow(t *testing.T, app *fiber.App, method, path, body string) (int, e
 	if body != "" {
 		req.Header.Set("Content-Type", "application/json")
 	}
+	req.Header.Set(SetupCodeHeader, testSetupCode)
 	resp, err := app.Test(req, fiber.TestConfig{Timeout: 10 * time.Second, FailOnTimeout: true})
 	require.NoError(t, err)
 	defer resp.Body.Close()
@@ -76,7 +77,7 @@ func TestRandomToken_ReadError(t *testing.T) {
 // --- bootstrap handler error branches that don't need live infra ----------
 
 func TestTestRedisRejectsUnreachable(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSONSlow(t, app, "POST", "/api/v1/install/bootstrap/test-redis",
 		`{"redis_addr":"127.0.0.1:1"}`)
 	assert.Equal(t, 422, status)
@@ -85,7 +86,7 @@ func TestTestRedisRejectsUnreachable(t *testing.T) {
 }
 
 func TestTestS3RejectsUnreachable(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-s3",
 		`{"rustfs_endpoint":"http://127.0.0.1:1","rustfs_bucket":"whmcs"}`)
 	assert.Equal(t, 422, status)
@@ -94,7 +95,7 @@ func TestTestS3RejectsUnreachable(t *testing.T) {
 }
 
 func TestTestMailInvalidConfig(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-mail",
 		`{"mail_driver":"http","mail_http_url":"","test_recipient":"a@b.com"}`)
 	assert.Equal(t, 422, status)
@@ -103,7 +104,7 @@ func TestTestMailInvalidConfig(t *testing.T) {
 }
 
 func TestTestMailSendFails(t *testing.T) {
-	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil)
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
 	status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/test-mail",
 		`{"mail_driver":"http","mail_http_url":"http://127.0.0.1:1/mail/send","test_recipient":"a@b.com"}`)
 	assert.Equal(t, 422, status)
@@ -128,7 +129,7 @@ func TestRunBootstrap_StopsOnSIGTERM(t *testing.T) {
 
 	errCh := make(chan error, 1)
 	go func() {
-		errCh <- RunBootstrap(discardLogger(), assert.AnError)
+		errCh <- RunBootstrap(discardLogger(), assert.AnError, testSetupCode)
 	}()
 
 	// Give the server a moment to start listening before signalling.

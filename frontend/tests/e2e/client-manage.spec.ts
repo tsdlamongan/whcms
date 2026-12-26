@@ -1,5 +1,5 @@
-import { expect, request, test, type APIRequestContext } from './fixtures';
-import { withAuthRateLimitRetry } from './helpers';
+import { expect, test, type APIRequestContext } from './fixtures';
+import { newApi, withAuthRateLimitRetry } from './helpers';
 
 /**
  * Flow 4 (PRD §13.2 / docs/E2E.md §5.4): client manage service & domain.
@@ -166,7 +166,7 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		// possibly-shared/busy backend + async worker, so give it a lot of room.
 		test.setTimeout(180_000);
 
-		api = await request.newContext();
+		api = await newApi();
 
 		// 1. Register a brand-new client (unique email - safe under concurrent specs).
 		const regRes = await withAuthRateLimitRetry(() =>
@@ -236,7 +236,7 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		// 5. Order the hosting product and pay for it. A domain is required on
 		//    the item: internal/modules/orders/activate.go derives the service's
 		//    `domain`/`username` from it, and the cpanel provisioning adapter
-		//    (internal/integration/cpanel/operations.go Create) hard-requires a
+		//    (plugins/cpanel/operations.go Create) hard-requires a
 		//    non-empty domain - without one, provision:create fails forever
 		//    ("invalid cpanel account parameters") and the service never leaves
 		//    `pending`.
@@ -312,9 +312,6 @@ test.describe('client-manage: service password + domain nameservers', () => {
 
 	test('change the active service password and see success feedback', async ({ page }) => {
 		await page.goto(`/services/${serviceId}`);
-		// Let Svelte finish hydrating before interacting - see clickUntilVisible's
-		// doc comment for why a too-early click can silently no-op.
-		await page.waitForLoadState('networkidle');
 
 		await expect(page.getByTestId('service-status')).toContainText(/active/i);
 		// Real display names from the ServiceView enrichment - never the
@@ -334,7 +331,9 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		await page.getByTestId('service-change-password-submit').click();
 
 		// Success feedback: the toast fires and the modal closes.
-		await expect(page.getByText(/kata sandi|password/i).last()).toBeVisible({ timeout: 15_000 });
+		await expect(page.getByText('Service password changed successfully')).toBeVisible({
+			timeout: 15_000
+		});
 		await expect(page.getByTestId('service-change-password-form')).toBeHidden({ timeout: 15_000 });
 	});
 
@@ -344,13 +343,6 @@ test.describe('client-manage: service password + domain nameservers', () => {
 
 		const nsURL = `/domains/${domainId}?tab=nameservers`;
 		await page.goto(nsURL);
-		// Let Svelte finish hydrating before interacting. This matters more here
-		// than on the service page: `ns-save` is a real `<button type="submit">`
-		// inside `<form action="?/nameservers">` - clicking it before use:enhance
-		// attaches falls back to a native (non-JS) form submission, which POSTs
-		// to the `action` URL verbatim and so drops the `?tab=nameservers` query
-		// param from the resulting page (landing back on the Overview tab).
-		await page.waitForLoadState('networkidle');
 
 		await expect(page.getByTestId('domain-status')).toContainText(/active/i);
 
@@ -359,7 +351,7 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		await page.getByTestId('ns-save').click();
 
 		// Success feedback (toast) after the SvelteKit form action round-trips.
-		await expect(page.getByText(/nameserver|disimpan|saved/i).last()).toBeVisible({
+		await expect(page.getByText('Nameservers saved successfully')).toBeVisible({
 			timeout: 15_000
 		});
 
@@ -372,7 +364,6 @@ test.describe('client-manage: service password + domain nameservers', () => {
 		// the real value on the next fetch instead of masking a real bug.
 		await expect(async () => {
 			await page.goto(nsURL);
-			await page.waitForLoadState('networkidle');
 			await expect(page.locator('#field-ns1')).toHaveValue(ns1, { timeout: 2_000 });
 			await expect(page.locator('#field-ns2')).toHaveValue(ns2, { timeout: 2_000 });
 		}).toPass({ timeout: 20_000 });

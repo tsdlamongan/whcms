@@ -127,6 +127,8 @@ type testEnv struct {
 	users      *mocks.MockUserRepo
 	services   *mocks.MockServiceRepo
 	domains    *mocks.MockDomainRepo
+	tldPricing *mocks.MockTLDPricingRepo
+	productTax productTaxRates
 	coupons    *mocks.MockCouponRepo
 	settings   *mocks.MockSettingsRepo
 	credit     *fakeCredit
@@ -143,7 +145,7 @@ type testEnv struct {
 }
 
 func newFixture() *testEnv {
-	return &testEnv{
+	e := &testEnv{
 		invoices: &fakeInvoiceStore{},
 		txRepo:   &mocks.MockTransactionRepo{},
 		clients: &mocks.MockClientRepo{
@@ -159,6 +161,8 @@ func newFixture() *testEnv {
 		},
 		services:   &mocks.MockServiceRepo{},
 		domains:    &mocks.MockDomainRepo{},
+		tldPricing: &mocks.MockTLDPricingRepo{},
+		productTax: func(int64) (*float64, error) { return nil, nil },
 		coupons:    &mocks.MockCouponRepo{},
 		settings:   settingsWith(nil),
 		credit:     &fakeCredit{},
@@ -173,6 +177,11 @@ func newFixture() *testEnv {
 		enq:        &mocks.MockEnqueuer{},
 		audit:      &mocks.MockAuditLogger{},
 	}
+	// Delegates at call time, so a test that sets GetByIDFn covers both.
+	e.invoices.GetByIDForUpdateFn = func(ctx context.Context, id int64) (*domain.Invoice, error) {
+		return e.invoices.GetByID(ctx, id)
+	}
+	return e
 }
 
 func (e *testEnv) service() *Service {
@@ -184,6 +193,8 @@ func (e *testEnv) service() *Service {
 		Users:         e.users,
 		Services:      e.services,
 		Domains:       e.domains,
+		TLDPricing:    e.tldPricing,
+		ProductTax:    e.productTax,
 		Coupons:       e.coupons,
 		Settings:      e.settings,
 		Credit:        e.credit,
@@ -372,6 +383,174 @@ func TestCreateInvoiceDiscountAndTaxInteraction(t *testing.T) {
 	assert.Equal(t, int64(7_700), inv.TaxTotal)
 	// total = subtotal - discount + tax (exclusive) = 150_000 - 30_000 + 7_700.
 	assert.Equal(t, int64(127_700), inv.Total)
+}
+
+func ptr[T any](v T) *T { return &v }
+
+func TestCreateInvoicePerLineTaxRate(t *testing.T) {
+	create := func(t *testing.T, settings map[string]any, in ports.CreateInvoiceInput) (*domain.Invoice, []domain.InvoiceItem) {
+		t.Helper()
+		env := newFixture()
+		env.settings = settingsWith(settings)
+		_, items := env.captureCreate(1)
+		in.ClientID = 1
+		inv, err := env.service().CreateInvoice(context.Background(), in)
+		require.NoError(t, err)
+		var sum int64
+		for _, it := range *items {
+			require.NotNil(t, it.Total)
+			sum += *it.Total
+		}
+		assert.Equal(t, inv.Total, sum, "the lines add up to the invoice")
+		return inv, *items
+	}
+	on := map[string]any{"billing.tax_enabled": true, "billing.tax_rate": 11}
+
+	t.Run("a taxed .id next to an exempt .my.id", func(t *testing.T) {
+		inv, items := create(t, on, ports.CreateInvoiceInput{Items: []ports.CreateInvoiceItem{
+			{Description: "toko.id", Amount: 250_000, Taxed: true, TaxRate: ptr(11.0)},
+			{Description: "toko.my.id", Amount: 20_000, Taxed: true, TaxRate: ptr(0.0)},
+		}})
+		assert.EqualValues(t, 27_500, inv.TaxTotal)
+		assert.InDelta(t, 11, inv.TaxRate, 0)
+		assert.EqualValues(t, 297_500, inv.Total)
+		assert.True(t, items[0].Taxed)
+		assert.InDelta(t, 11, items[0].TaxRate, 0)
+		assert.EqualValues(t, 277_500, *items[0].Total)
+		assert.False(t, items[1].Taxed)
+		assert.Zero(t, items[1].TaxRate)
+		assert.EqualValues(t, 20_000, *items[1].Total)
+	})
+
+	t.Run("an exempt domain alone has no tax", func(t *testing.T) {
+		inv, _ := create(t, on, ports.CreateInvoiceInput{Items: []ports.CreateInvoiceItem{
+			{Description: "toko.my.id", Amount: 20_000, Taxed: true, TaxRate: ptr(0.0)},
+		}})
+		assert.Zero(t, inv.TaxTotal)
+		assert.Zero(t, inv.TaxRate)
+		assert.EqualValues(t, 20_000, inv.Total)
+	})
+
+	t.Run("a coupon on the taxed line lowers only that line", func(t *testing.T) {
+		inv, items := create(t, on, ports.CreateInvoiceInput{Discount: 50_000, Items: []ports.CreateInvoiceItem{
+			{Description: "Hosting", Amount: 100_000, Discount: 50_000, Taxed: true},
+			{Description: "toko.my.id", Amount: 20_000, Taxed: true, TaxRate: ptr(0.0)},
+		}})
+		assert.EqualValues(t, 5_500, inv.TaxTotal)
+		assert.EqualValues(t, 55_500, *items[0].Total)
+		assert.EqualValues(t, 20_000, *items[1].Total)
+	})
+
+	t.Run("a discount larger than the taxed lines spills over", func(t *testing.T) {
+		inv, items := create(t, on, ports.CreateInvoiceInput{Discount: 110_000, Items: []ports.CreateInvoiceItem{
+			{Description: "Hosting", Amount: 100_000, Taxed: true},
+			{Description: "Setup", Amount: 50_000},
+		}})
+		assert.Zero(t, inv.TaxTotal)
+		assert.EqualValues(t, 0, *items[0].Total)
+		assert.EqualValues(t, 40_000, *items[1].Total)
+	})
+
+	t.Run("a decimal global rate is not rounded away", func(t *testing.T) {
+		inv, _ := create(t, map[string]any{"billing.tax_enabled": true, "billing.tax_rate": 11.5},
+			ports.CreateInvoiceInput{Items: []ports.CreateInvoiceItem{{Description: "Hosting", Amount: 100_000, Taxed: true}}})
+		assert.EqualValues(t, 11_500, inv.TaxTotal)
+		assert.InDelta(t, 11.5, inv.TaxRate, 0)
+	})
+
+	t.Run("tax disabled ignores the TLD rate", func(t *testing.T) {
+		inv, _ := create(t, nil, ports.CreateInvoiceInput{Items: []ports.CreateInvoiceItem{
+			{Description: "toko.id", Amount: 250_000, Taxed: true, TaxRate: ptr(11.0)},
+		}})
+		assert.Zero(t, inv.TaxTotal)
+		assert.EqualValues(t, 250_000, inv.Total)
+	})
+}
+
+func TestDomainRenewalInvoiceUsesTheTLDTaxRate(t *testing.T) {
+	env := newFixture()
+	env.settings = settingsWith(map[string]any{"billing.tax_enabled": true, "billing.tax_rate": 11})
+	due := date(2026, 7, 10)
+	env.domains.GetByIDForUpdateFn = func(_ context.Context, id int64) (*domain.Domain, error) {
+		return &domain.Domain{ID: id, ClientID: 1, Name: "toko.my.id", Status: domain.DomainActive,
+			RecurringAmount: 20_000, NextDueDate: &due}, nil
+	}
+	env.tldPricing.GetByTLDFn = func(_ context.Context, tld string) (*domain.TLDPricing, error) {
+		assert.Equal(t, "my.id", tld)
+		return &domain.TLDPricing{TLD: tld, TaxRate: ptr(0.0)}, nil
+	}
+	env.captureCreate(1)
+	inv, _, err := env.service().generateDomainRenewalInvoice(context.Background(), 8)
+	require.NoError(t, err)
+	assert.Zero(t, inv.TaxTotal)
+	assert.EqualValues(t, 20_000, inv.Total)
+
+	env.tldPricing.GetByTLDFn = func(context.Context, string) (*domain.TLDPricing, error) { return nil, errBoom }
+	_, _, err = env.service().generateDomainRenewalInvoice(context.Background(), 8)
+	require.ErrorIs(t, err, errBoom)
+}
+
+type productTaxRates func(productID int64) (*float64, error)
+
+func (f productTaxRates) TaxRate(_ context.Context, id int64) (*float64, error) { return f(id) }
+
+func TestServiceRenewalInvoiceTaxRate(t *testing.T) {
+	due := date(2026, 7, 10)
+	renew := func(own, product *float64, lookupErr error) (*domain.Invoice, error) {
+		env := newFixture()
+		env.settings = settingsWith(map[string]any{"billing.tax_enabled": true, "billing.tax_rate": 11})
+		env.services.GetByIDForUpdateFn = func(_ context.Context, id int64) (*domain.Service, error) {
+			return &domain.Service{ID: id, ClientID: 1, ProductID: 5, Status: domain.ServiceActive, TaxRate: own,
+				BillingCycle: domain.CycleMonthly, RecurringAmount: 100_000, NextDueDate: &due}, nil
+		}
+		env.productTax = func(id int64) (*float64, error) {
+			assert.EqualValues(t, 5, id)
+			return product, lookupErr
+		}
+		env.captureCreate(1)
+		inv, _, err := env.service().generateServiceRenewalInvoice(context.Background(), 8)
+		return inv, err
+	}
+
+	for name, tt := range map[string]struct {
+		own, product *float64
+		want         int64
+	}{
+		"global rate":                        {want: 11_000},
+		"exempt product":                     {product: ptr(0.0)},
+		"exempt service of a taxed product":  {own: ptr(0.0), product: ptr(11.0)},
+		"taxed service of an exempt product": {own: ptr(5.0), product: ptr(0.0), want: 5_000},
+	} {
+		inv, err := renew(tt.own, tt.product, nil)
+		require.NoError(t, err, name)
+		assert.Equal(t, tt.want, inv.TaxTotal, name)
+		assert.Equal(t, 100_000+tt.want, inv.Total, name)
+	}
+
+	_, err := renew(nil, nil, errBoom)
+	require.ErrorIs(t, err, errBoom, "a failed lookup must not silently charge the global rate")
+}
+
+func TestInvoicePDFNamesTheRateOnMixedLines(t *testing.T) {
+	render := func(items ...domain.InvoiceItem) []ports.InvoicePDFItem {
+		env := newFixture()
+		env.invoices.GetByIDFn = func(context.Context, int64) (*domain.Invoice, error) { return paidInvoice(1), nil }
+		env.invoices.GetItemsFn = func(context.Context, int64) ([]domain.InvoiceItem, error) { return items, nil }
+		var got []ports.InvoicePDFItem
+		env.pdf.InvoicePDFFn = func(_ context.Context, d ports.InvoicePDFData) ([]byte, error) {
+			got = d.Items
+			return []byte("%PDF"), nil
+		}
+		require.NoError(t, env.service().GenerateInvoicePDF(context.Background(), 1))
+		return got
+	}
+	mixed := render(domain.InvoiceItem{Description: "toko.id", TaxRate: 11}, domain.InvoiceItem{Description: "toko.my.id"})
+	assert.Equal(t, "toko.id (tax 11%)", mixed[0].Description)
+	assert.Equal(t, "toko.my.id", mixed[1].Description)
+
+	same := render(domain.InvoiceItem{Description: "a", TaxRate: 11}, domain.InvoiceItem{Description: "b", TaxRate: 11})
+	assert.Equal(t, "a", same[0].Description, "the totals row already names the rate")
+	assert.Empty(t, render())
 }
 
 func TestCreateInvoiceRepoError(t *testing.T) {
@@ -1077,6 +1256,26 @@ func TestGenerateInvoicePDFProforma(t *testing.T) {
 	assert.Equal(t, "invoices/INV-202607-000001.pdf", putKey, "object key keeps the real number")
 }
 
+func TestGenerateInvoicePDFWaitsForThePaymentToCommit(t *testing.T) {
+	env := newFixture()
+	env.settings = settingsWith(map[string]any{"billing.proforma_enabled": true})
+	env.invoices.GetByIDFn = func(_ context.Context, id int64) (*domain.Invoice, error) {
+		inv := paidInvoice(id)
+		inv.Status = domain.InvoiceUnpaid // what a plain read sees before the commit
+		return inv, nil
+	}
+	env.invoices.GetByIDForUpdateFn = func(_ context.Context, id int64) (*domain.Invoice, error) {
+		return paidInvoice(id), nil
+	}
+	var number string
+	env.pdf.InvoicePDFFn = func(_ context.Context, d ports.InvoicePDFData) ([]byte, error) {
+		number = d.InvoiceNumber
+		return []byte("x"), nil
+	}
+	require.NoError(t, env.service().GenerateInvoicePDF(context.Background(), 1))
+	assert.Equal(t, "INV-202607-000001", number, "paid -> no PROFORMA prefix")
+}
+
 // Client queries
 
 func TestGetInvoiceOwnership(t *testing.T) {
@@ -1376,4 +1575,77 @@ func TestDaysBetween(t *testing.T) {
 	assert.Equal(t, 3, daysBetween(date(2026, 7, 3), date(2026, 7, 6)))
 	assert.Equal(t, -2, daysBetween(date(2026, 7, 3), date(2026, 7, 1)))
 	assert.Equal(t, 0, daysBetween(testNow, date(2026, 7, 3)))
+}
+
+// A payment that lands between the list query and the write wins.
+func TestMarkOverdueSkipsAnInvoicePaidMeanwhile(t *testing.T) {
+	env := newFixture()
+	env.invoices.ListDueForStatusFn = func(context.Context, domain.InvoiceStatus, time.Time) ([]domain.Invoice, error) {
+		return []domain.Invoice{{ID: 1, ClientID: 3, Status: domain.InvoiceUnpaid, DueDate: date(2026, 7, 1)}}, nil
+	}
+	env.invoices.UpdateStatusFn = func(context.Context, int64, domain.InvoiceStatus, *time.Time) error {
+		return apperr.Conflict("invoice is paid, cannot become overdue")
+	}
+	env.notifier.SendTemplateFn = func(context.Context, int64, string, map[string]any) error {
+		t.Fatal("no overdue notice for a paid invoice")
+		return nil
+	}
+	n, err := env.service().MarkOverdue(context.Background())
+	require.NoError(t, err)
+	assert.Zero(t, n)
+}
+
+// A payment already quoted without the fee must still settle the invoice.
+func TestApplyLateFeesWaitsForALivePayment(t *testing.T) {
+	for name, tc := range map[string]struct {
+		status  domain.TransactionStatus
+		expires time.Duration
+		applied int
+	}{
+		"pending, not expired": {domain.TxPending, time.Hour, 0},
+		"pending but expired":  {domain.TxPending, -time.Hour, 1},
+		"failed":               {domain.TxFailed, time.Hour, 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			env := newFixture()
+			env.settings = settingsWith(map[string]any{
+				"billing.late_fee_enabled": true, "billing.late_fee_amount": 5_000,
+			})
+			inv := domain.Invoice{ID: 1, ClientID: 3, Status: domain.InvoiceOverdue, Total: 100_000, DueDate: date(2026, 6, 30)}
+			env.invoices.ListDueForStatusFn = func(context.Context, domain.InvoiceStatus, time.Time) ([]domain.Invoice, error) {
+				return []domain.Invoice{inv}, nil
+			}
+			env.invoices.GetByIDForUpdateFn = func(context.Context, int64) (*domain.Invoice, error) {
+				cp := inv
+				return &cp, nil
+			}
+			expiresAt := testNow.Add(tc.expires)
+			env.txRepo.ListByInvoiceFn = func(context.Context, int64) ([]domain.Transaction, error) {
+				return []domain.Transaction{{ID: 9, Status: tc.status, ExpiresAt: &expiresAt}}, nil
+			}
+			n, err := env.service().ApplyLateFees(context.Background())
+			require.NoError(t, err)
+			assert.Equal(t, tc.applied, n)
+		})
+	}
+}
+
+func TestRefundInvoiceForADepositTakesTheCreditBack(t *testing.T) {
+	env := newFixture()
+	env.invoices.GetByIDForUpdateFn = func(_ context.Context, id int64) (*domain.Invoice, error) {
+		return &domain.Invoice{ID: id, InvoiceNumber: "INV-D", ClientID: 3, Status: domain.InvoicePaid, Total: 100_000}, nil
+	}
+	env.invoices.GetItemsFn = func(context.Context, int64) ([]domain.InvoiceItem, error) {
+		return []domain.InvoiceItem{{RelatedType: domain.RelatedDeposit, Amount: 100_000}}, nil
+	}
+
+	_, err := env.service().RefundInvoice(context.Background(), 42, 1, RefundInput{ToCredit: true})
+	assert.Equal(t, apperr.CodeConflict, codeOf(t, err), "returning it to credit would pay twice")
+	assert.Empty(t, env.credit.Added)
+
+	_, err = env.service().RefundInvoice(context.Background(), 42, 1, RefundInput{})
+	require.NoError(t, err)
+	require.Len(t, env.credit.Deducted, 1)
+	assert.Equal(t, int64(100_000), env.credit.Deducted[0].Amount)
+	assert.Empty(t, env.credit.Added)
 }

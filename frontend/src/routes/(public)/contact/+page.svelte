@@ -32,7 +32,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('portal.contact.title')} — {appName}</title>
+	<title>{t('portal.contact.title')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('portal.contact.title')}</h1>
@@ -58,7 +58,7 @@
 					return async ({ result, update }) => {
 						submitting = false;
 						if (result.type === 'failure') captchaReset++;
-						await update();
+						await update({ navigate: false });
 					};
 				}}
 			>

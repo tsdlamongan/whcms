@@ -61,8 +61,8 @@ POST /auth/reset-password → redirect /login. All with proper error surfacing (
 `/order/product/[slug]`: configure (cycle select w/ prices, configurable options, domain input: register-new
 (availability check POST /domains/check debounced) | transfer (epp later) | own-domain), add to cart.
 `/order/domain`: standalone domain search (multi-TLD result list, prices, add register/transfer to cart).
-`/order/cart`: items list, remove, coupon apply (POST /coupons/validate), totals w/ tax preview (client-side calc
-display only; server is source of truth), proceed → if !locals.user: inline login/register panel (reuse auth
+`/order/cart`: items list, remove, coupon apply (POST /coupons/validate), totals w/ tax preview (client-side calc,
+per-product and per-TLD tax rates included, display only; server is source of truth), proceed → if !locals.user: inline login/register panel (reuse auth
 endpoints; on register instruct email verification; block checkout until verified — show state clearly);
 checkout submit → POST /api/v1/orders → redirect `/billing/invoices/<invoice_id>` (client area) to pay.
 Cart store: $state in localStorage-persisted rune store (guard browser), items typed per CONTRACTS order input.
@@ -83,7 +83,7 @@ upgrade (pick product+cycle → POST upgrade endpoint → redirect to created in
 ### FE-CLIENT-DOMAINS — `(client)/domains/**`
 List: DataTable (domain, registrar status badge, expiry DateText, auto-renew toggle inline PATCH). Detail `[id]`:
 tabs Overview (dates, status, renew now → POST /domains/:id/renew → redirect invoice), Nameservers (2-4 inputs,
-PATCH), DNS (records table editor: type select A/AAAA/CNAME/MX/TXT/NS, host, value, TTL, prio; add/edit/delete
+PATCH), DNS (records table editor: type select A/AAAA/CNAME/MX/TXT/SRV/SPF (the registrar's documented set), host, value, TTL, prio; add/edit/delete
 rows client-side then PUT full set), EPP (reveal button GET /domains/:id/epp shows code copyable), Contact
 (registrant form PATCH). Above the tabs, `VerificationPanel.svelte` (CONTRACTS §16): while a domain owes documents it shows the
 verification state, the documented upload/suspend/delete timeline, the per-extension requirement list (`$lib/domainDocuments.ts`), a
@@ -121,15 +121,17 @@ detail tabs: Summary (profile edit + status + credit balance + add/deduct credit
 sets returned tokens via a dedicated +server.ts that swaps cookies then redirects to /dashboard), Services,
 Domains, Invoices, Tickets (embedded filtered DataTables), Notes (admin notes textarea), Contacts. CSV export
 button (streams /admin/clients/export.csv via proxy). Orders: DataTable + detail (items, linked invoice, client;
-actions accept/cancel/fraud w/ ConfirmDialog).
+actions accept/cancel/fraud w/ ConfirmDialog) + Add New Order (`/admin/orders/new`: client search, product and
+domain items, price override per item, tax exempt, apply to renewals, Calculate Total via /admin/orders/quote).
 
-### FE-ADMIN-BILLING — `/admin/invoices/**`, `/admin/transactions`, `/admin/reports/**`, `/admin/gateways`
+### FE-ADMIN-BILLING — `/admin/invoices/**`, `/admin/transactions`, `/admin/reports/**`, `/admin/gateways`, `/admin/plugins`
 Invoices: DataTable (filters status/date/client), detail (invoice view + items editor for draft?, add manual
 payment modal {amount, method}, refund modal, cancel, edit due date/notes, download PDF), create manual invoice
 (client select — searchable via /admin/clients?search=, items rows, due date). Transactions: DataTable w/ filters.
 Reports: revenue (date range, group day|month, SVG/CSS bar chart + totals table + gateway split, CSV export link),
-orders report, services report (by product/status). Gateways: Duitku config display (merchant code editable,
-mode select, API-key-presence indicator), save.
+orders report, services report (by product/status). Gateways: one form per installed gateway plugin, built from its
+`fields` (`GatewayForm.svelte`), plus the manual bank-transfer form. Plugins: every plugin in the build with Install, or
+Set up and Uninstall (ConfirmDialog; the API's refusal is shown as is).
 
 ### FE-ADMIN-OPS — `/admin/services/**`, `/admin/domains/**`, `/admin/servers/**`, `/admin/registrars`
 Services: DataTable (filters status/product/server), detail: overview + lifecycle action buttons (Create/Suspend
@@ -137,7 +139,7 @@ w/ reason/Unsuspend/Terminate/Change Package select/Change Password) each Confir
 /admin/services/:id/<action>, pending_upgrade banner, edit next_due_date/notes. Domains admin: DataTable, detail
 (sync button, renew, NS override, status, a Verification & Refund panel — documents required, verification status, registrar reason,
 deadlines, refund record — and, for rejected/cancelled domains not yet refunded, a confirmed "Refund to Client Credit" form). Servers: list (name, module badge, host, accounts/capacity, active),
-create/edit form (module select cpanel|directadmin, host/port/username/token|password/ssl/nameservers/max),
+create/edit form (module select from `GET /admin/server-modules`, host/port/username/token|password/ssl/nameservers/max),
 test-connection button showing result, server groups CRUD (strategy select, member servers). Registrars: rdash row
 config (non-secret JSONB fields + key-presence), test button.
 
@@ -153,7 +155,7 @@ snipes). testids: `snipes-table`, `row-snipe-<id>`, `snipe-row-status-<id>`, `sn
 `snipe-status`, `snipe-cancel-button`/`-confirm`, `snipe-events`, `snipe-paused`, `snipe-settings-*`. E2E:
 `tests/e2e/admin-snipes.spec.ts`.
 
-### FE-CLIENT-SNIPES — `(client)/snipes/**` (Twenty-One `.ca` theme, i18n `portal.snipe.*` in `messages/fe-client-snipes.ts`)
+### FE-CLIENT-SNIPES — `(client)/snipes/**` (`.ca` theme, i18n `portal.snipe.*` in `messages/fe-client-snipes.ts`)
 `/snipes`: DataTable (status filter, domain search, page-size selector) with an empty state inviting the first
 hunt. `/snipes/new`: domain, plan radios (only active plans), years, optional drop window (`datetime-local`,
 WIB), optional nameservers, and a LIVE price breakdown (debounced `POST /snipes/quote`, a BFF proxy endpoint so
@@ -190,16 +192,17 @@ Billing: tax enabled/rate/inclusive, due days, renewal lead, late fee, reminders
 suspend/terminate days; Mail: from name/email, driver info readonly; Tickets: allowed ext, max size) → GET/PUT
 /admin/settings.
 
-## 3. Client/Public theme — Twenty-One (`.ca`)
+## 3. Client/Public theme (`.ca`)
 
-The `(public)/**` and `(client)/**` areas render in a **WHMCS "Twenty-One" theme** (see `DESIGN-FRONT.md`),
-the client-side analogue of the admin HostPanel theme. This **supersedes** the earlier "client/public stay
-Tailwind" guidance (§0/§1) — it was deliberately changed to match real WHMCS.
+The `(public)/**` and `(client)/**` areas share one look ([`DESIGN.md`](DESIGN.md)), separate from the admin
+HostPanel theme. It replaces the earlier "client/public stay Tailwind" guidance (§0/§1).
 
-- **Theme CSS** `frontend/src/lib/styles/twentyone.css` — all rules scoped under `.ca` (tokens on that class;
-  primary `#336699`, success `#218739`, body `#F1F1F1`, radius `3.5px`, container `1140px`, Open Sans; mobile-first
+- **Theme CSS** `frontend/src/lib/styles/client.css` — all rules scoped under `.ca` (tokens on that class;
+  primary `#336699`, success `#1C7431`, body `#F1F1F1`, radius `3.5px`, container `1140px`, Open Sans; mobile-first
   576/768/992/1200). It re-tints the reused shared components by overriding `--color-*`/`font-family` inside `.ca`
   only — **do not edit the shared components' internals** (admin relies on their untouched Tailwind globals).
+- **Themes** `frontend/src/themes/<name>/`, picked at build time with `THEME`: override the `--ca-*` tokens and optionally the
+  shell ([`THEMES.md`](THEMES.md)). Client code uses tokens only, never a literal colour (`make lint` checks).
 - **Shell** `frontend/src/lib/components/ca/*` + `nav.ts`: `CaShell` (loads Open Sans + Font Awesome via CDN,
   wraps content in `.ca`, variants portal/auth/store/client), `CaHeader`, `CaNav`, `CaBreadcrumb`, `CaFooter`,
   `CaLanguageModal`, `CaPanel`, `CaProductCard`, `CaTile`, `CaStoreSidebar`, `CaOrderSummary`, `CaDomainHero`, `CaPrice`.

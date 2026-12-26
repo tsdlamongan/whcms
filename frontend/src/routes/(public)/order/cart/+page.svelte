@@ -5,6 +5,7 @@
 	import Turnstile from '$lib/components/ca/Turnstile.svelte';
 	import { requiresDocuments } from '$lib/domainDocuments';
 	import { t } from '$lib/i18n';
+	import { joinTaxRates } from '$lib/money';
 	import {
 		cart,
 		cartTotals,
@@ -101,7 +102,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('orderfe.cart.title')} — {appName}</title>
+	<title>{t('orderfe.cart.title')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('orderfe.cart.title')}</h1>
@@ -109,7 +110,7 @@
 
 {#if !cart.ready}
 	<section class="ca-card">
-		<div class="ca-card-body" style="text-align:center;color:#adb5bd;padding:40px 20px;">
+		<div class="ca-card-body" style="text-align:center;color:var(--ca-muted);padding:40px 20px;">
 			{t('common.loading')}
 		</div>
 	</section>
@@ -152,13 +153,13 @@
 						{#each cart.items as item, index (item.uid)}
 							<tr data-testid={`cart-item-${index}`}>
 								<td>
-									<div style="font-weight:600;color:#333;">{itemTitle(index)}</div>
+									<div style="font-weight:600;color:var(--ca-heading);">{itemTitle(index)}</div>
 									{#if item.domain}
 										<div class="ca-muted" style="font-size:0.8rem;">{item.domain}</div>
 									{/if}
 									{#if unsoldExtension(item) !== null}
 										<div
-											style="font-size:0.8rem;color:#c43c35;"
+											style="font-size:0.8rem;color:var(--ca-danger);"
 											role="alert"
 											data-testid={`cart-tld-not-offered-${index}`}
 										>
@@ -221,7 +222,7 @@
 									{/if}
 									<button
 										type="button"
-										style="margin-top:6px;background:none;border:none;padding:0;color:#c43c35;font:inherit;font-size:0.8rem;font-weight:600;cursor:pointer;text-decoration:underline;"
+										style="margin-top:6px;background:none;border:none;padding:0;color:var(--ca-danger);font:inherit;font-size:0.8rem;font-weight:600;cursor:pointer;text-decoration:underline;"
 										onclick={() => removeItem(item.uid)}
 										data-testid={`cart-item-remove-${index}`}
 									>
@@ -274,7 +275,7 @@
 							</span>
 							<button
 								type="button"
-								style="background:none;border:none;padding:0;color:#c43c35;font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer;text-decoration:underline;"
+								style="background:none;border:none;padding:0;color:var(--ca-danger);font:inherit;font-size:0.9rem;font-weight:600;cursor:pointer;text-decoration:underline;"
 								onclick={() => cart.setCoupon(null)}
 								data-testid="coupon-remove"
 							>
@@ -295,7 +296,7 @@
 										cart.setCoupon(applied);
 										toast.success(t('orderfe.cart.couponApplied', { code: applied.code }));
 									}
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -322,7 +323,7 @@
 						</form>
 						{#if form?.couponErrorKey}
 							<p
-								style="margin-top:8px;color:#c43c35;font-size:0.9rem;"
+								style="margin-top:8px;color:var(--ca-danger);font-size:0.9rem;"
 								role="alert"
 								data-testid="coupon-error"
 							>
@@ -352,9 +353,11 @@
 							</span>
 						</div>
 					{/if}
-					{#if data.tax.enabled}
+					{#if totals.taxRates.length > 0}
 						<div class="ca-summary-row">
-							<span>{t('orderfe.cart.taxEstimate', { rate: totals.taxRate })}</span>
+							<span>
+								{t('orderfe.cart.taxEstimate', { rate: joinTaxRates(totals.taxRates) })}
+							</span>
 							<span data-testid="cart-tax">
 								<MoneyText amount={totals.tax} class="font-medium" />
 							</span>
@@ -420,7 +423,7 @@
 									return async ({ result, update }) => {
 										loggingIn = false;
 										if (result.type === 'failure') captchaReset++;
-										await update({ reset: false });
+										await update({ reset: false, navigate: false });
 									};
 								}}
 							>
@@ -488,7 +491,7 @@
 										registering = false;
 										if (result.type === 'success') authTab = 'login';
 										if (result.type === 'failure') captchaReset++;
-										await update({ reset: false });
+										await update({ reset: false, navigate: false });
 									};
 								}}
 							>
@@ -645,7 +648,7 @@
 								resending = true;
 								return async ({ update }) => {
 									resending = false;
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>
@@ -677,7 +680,7 @@
 									checkingOut = false;
 									if (result.type === 'redirect') cart.clear();
 									if (result.type === 'failure') captchaReset++;
-									await update({ reset: false });
+									await update({ reset: false, navigate: false });
 								};
 							}}
 						>

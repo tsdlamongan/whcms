@@ -161,6 +161,9 @@ func TestRepoOneSuccessPerInvoiceUniqueIndex(t *testing.T) {
 	}
 	err := repo.Create(ctx, second)
 	require.Error(t, err, "partial unique index allows only one success per invoice")
+
+	second.Status = domain.TxCredited
+	require.NoError(t, repo.Create(ctx, second), "a second payment is stored as credited")
 }
 
 func TestRepoListPending(t *testing.T) {

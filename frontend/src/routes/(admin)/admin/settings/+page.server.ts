@@ -11,7 +11,7 @@ import type { Actions, PageServerLoad } from './$types';
 export interface RawSettingsGroups {
 	company?: {
 		name?: string;
-		logo_key?: string;
+		logo_url?: string;
 		address?: string;
 		email?: string;
 	};
@@ -58,7 +58,7 @@ export interface SettingsGroups {
 }
 
 const DEFAULTS: SettingsGroups = {
-	company: { name: '', logo_key: '', address: '', email: '' },
+	company: { name: '', logo_url: '', address: '', email: '' },
 	billing: {
 		tax_enabled: false,
 		tax_rate: 11,
@@ -114,7 +114,7 @@ type Kind = 'string' | 'int' | 'number' | 'bool' | 'int_list' | 'string_list';
 
 const KIND: Record<string, Kind> = {
 	'company.name': 'string',
-	'company.logo_key': 'string',
+	'company.logo_url': 'string',
 	'company.address': 'string',
 	'company.email': 'string',
 	'billing.tax_enabled': 'bool',
@@ -140,7 +140,7 @@ const KIND: Record<string, Kind> = {
 
 const GENERAL_KEYS = [
 	'company.name',
-	'company.logo_key',
+	'company.logo_url',
 	'company.address',
 	'company.email'
 ] as const;

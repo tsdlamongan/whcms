@@ -273,7 +273,7 @@
 </script>
 
 <svelte:head>
-	<title>{product ? product.name : t('orderfe.product.configure')} — {appName}</title>
+	<title>{product ? product.name : t('orderfe.product.configure')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb
@@ -319,10 +319,10 @@
 								style="justify-content:space-between;width:100%;gap:12px;padding:10px 14px;border:1px solid {selectedCycle ===
 								row.cycle
 									? 'var(--ca-primary)'
-									: '#ced4da'};border-radius:var(--ca-radius);background:{selectedCycle ===
+									: 'var(--ca-input-border)'};border-radius:var(--ca-radius);background:{selectedCycle ===
 								row.cycle
-									? '#eef4fa'
-									: '#fff'};"
+									? 'var(--ca-hover)'
+									: 'var(--ca-surface)'};"
 							>
 								<span style="display:inline-flex;align-items:center;gap:9px;">
 									<input
@@ -333,7 +333,7 @@
 										onchange={() => (chosenCycle = row.cycle)}
 										data-testid={`product-cycle-${row.cycle}`}
 									/>
-									<span style="font-weight:600;color:#333;">
+									<span style="font-weight:600;color:var(--ca-heading);">
 										{t(`orderfe.cycle.${row.cycle}`)}
 									</span>
 								</span>
@@ -442,16 +442,19 @@
 							{#if checkState === 'checking'}
 								<span class="ca-muted">{t('orderfe.product.checking')}</span>
 							{:else if checkState === 'error'}
-								<span style="color:var(--ca-danger,#c43c35);"
-									>{t('orderfe.product.checkFailed')}</span
-								>
+								<span style="color:var(--ca-danger);">
+									{t('orderfe.product.checkFailed')}
+								</span>
 							{:else if checkState === 'done' && checkResult}
 								{#if checkResult.sellable === false}
-									<span style="font-weight:600;color:#c43c35;" data-testid="domain-not-offered"
-										>{t('orderfe.product.notOffered', {
-											ext: extensionOf(checkResult.name)
-										})}</span
+									<span
+										style="font-weight:600;color:var(--ca-danger);"
+										data-testid="domain-not-offered"
 									>
+										{t('orderfe.product.notOffered', {
+											ext: extensionOf(checkResult.name)
+										})}
+									</span>
 								{:else if checkResult.available}
 									<span style="color:var(--ca-success);font-weight:600;">
 										{t('orderfe.product.available', { domain: checkResult.name })}
@@ -465,8 +468,8 @@
 								{:else}
 									<span
 										style="font-weight:600;color:{domainMode === 'register'
-											? '#c43c35'
-											: '#6c757d'};"
+											? 'var(--ca-danger)'
+											: 'var(--ca-muted)'};"
 									>
 										{t('orderfe.product.unavailable', { domain: checkResult.name })}
 									</span>
@@ -478,7 +481,9 @@
 					{#if domainMode !== 'own' && checkState === 'done' && checkResult}
 						{@const cr = checkResult}
 						<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px;">
-							<label style="font-size:0.85rem;color:#555;display:flex;align-items:center;gap:6px;">
+							<label
+								style="font-size:0.85rem;color:var(--ca-text-soft);display:flex;align-items:center;gap:6px;"
+							>
 								{t('orderfe.domain.years')}
 								<select
 									class="ca-select"
@@ -493,11 +498,12 @@
 							</label>
 
 							{#if (data.addons ?? []).length > 0}
-								<span style="font-size:0.85rem;color:#555;">{t('orderfe.domain.addonsLabel')}:</span
-								>
+								<span style="font-size:0.85rem;color:var(--ca-text-soft);">
+									{t('orderfe.domain.addonsLabel')}:
+								</span>
 								{#each data.addons as addon (addon.key)}
 									<label
-										style="font-size:0.85rem;color:#555;display:flex;align-items:center;gap:4px;"
+										style="font-size:0.85rem;color:var(--ca-text-soft);display:flex;align-items:center;gap:4px;"
 									>
 										<input
 											type="checkbox"

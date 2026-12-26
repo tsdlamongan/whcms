@@ -39,7 +39,6 @@ test.describe('admin domain pricing and addons', () => {
 		const tld = uniqueDomainLabel();
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await clickBtn(page, 'tld-pricing-create-button');
 		const form = page.getByTestId('tld-pricing-form');
 		await expect(form).toBeVisible();
@@ -49,6 +48,7 @@ test.describe('admin domain pricing and addons', () => {
 		await form.locator('[name="max_years"]').fill('3');
 		await form.locator('[name="transfer_price"]').fill('90000');
 		await form.locator('[name="restore_price"]').fill('500000');
+		await expect(form.locator('[name="tax_rate"]')).toHaveValue('');
 		await page.getByTestId('register-price-1-input').fill('100000');
 		await page.getByTestId('register-price-2-input').fill('180000');
 		await page.getByTestId('renew-price-1-input').fill('110000');
@@ -58,6 +58,29 @@ test.describe('admin domain pricing and addons', () => {
 		const row = page.locator('tr', { hasText: `.${tld}` });
 		await expect(row.getByText('Active')).toBeVisible();
 		await expect(row).toContainText('500.000');
+
+		// Tax rate: blank = global, a percentage (comma or point), 0 = none.
+		const taxCell = row.locator('[data-testid^="tld-pricing-tax-"]');
+		await expect(taxCell).toHaveText('Global');
+		for (const { fill, label, saved } of [
+			{ fill: '1,1', label: '1.1%', saved: '1.1' },
+			{ fill: '0', label: 'None', saved: '0' },
+			{ fill: '', label: 'Global', saved: '' }
+		]) {
+			await row.locator('[data-testid^="tld-pricing-edit-"]').click();
+			await form.locator('[name="tax_rate"]').fill(fill);
+			await clickBtn(page, 'tld-pricing-form-submit');
+			await expect(taxCell).toHaveText(label, { timeout: 10_000 });
+			await expect(form).toBeHidden();
+			await row.locator('[data-testid^="tld-pricing-edit-"]').click();
+			await expect(form.locator('[name="tax_rate"]')).toHaveValue(saved);
+			await form.locator('[name="tax_rate"]').fill('101');
+			await clickBtn(page, 'tld-pricing-form-submit');
+			await expect(page.getByTestId('tld-pricing-form-error')).toContainText('0 to 100');
+			await page.keyboard.press('Escape');
+			await expect(form).toBeHidden();
+			await expect(taxCell).toHaveText(label);
+		}
 
 		// Edit: confirm the restore price round-trips, then flip active off.
 		await row.locator('[data-testid^="tld-pricing-edit-"]').click();
@@ -81,7 +104,6 @@ test.describe('admin domain pricing and addons', () => {
 		const expectedSellPrice = 90_000; // 75_000 * 1.20
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 
 		// Self-heal: a previous failed run may have left this TLD imported.
 		const existingRow = page.locator('tr', { hasText: `.${tld}` });
@@ -132,7 +154,6 @@ test.describe('admin domain pricing and addons', () => {
 		const tld = uniqueDomainLabel();
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await clickBtn(page, 'tld-pricing-create-button');
 		const form = page.getByTestId('tld-pricing-form');
 		await expect(form).toBeVisible();
@@ -186,7 +207,6 @@ test.describe('admin domain pricing and addons', () => {
 		const domainName = `${uniqueDomainLabel()}.test`;
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Premium Domain Pricing' }).click();
 		await clickBtn(page, 'premium-pricing-create-button');
 		const form = page.getByTestId('premium-pricing-form');
@@ -209,7 +229,6 @@ test.describe('admin domain pricing and addons', () => {
 		const tld = uniqueDomainLabel();
 
 		await page.goto('/admin/domains/pricing');
-		await page.waitForLoadState('networkidle');
 		await page.getByRole('tab', { name: 'Premium Length Pricing' }).click();
 		await clickBtn(page, 'length-pricing-create-button');
 		const form = page.getByTestId('length-pricing-form');
@@ -239,7 +258,6 @@ test.describe('admin domain pricing and addons', () => {
 
 	test('update a domain addon price and active flag', async ({ page }) => {
 		await page.goto('/admin/domains/addons');
-		await page.waitForLoadState('networkidle');
 		const row = page.locator('[data-testid^="row-domain-addon-"]', { hasText: 'DNS Management' });
 		await expect(row).toBeVisible();
 
@@ -266,7 +284,6 @@ test.describe('admin domain pricing and addons', () => {
 
 	test('settings overview lists Domain Pricing (not the Domain Registrations operational page)', async ({ page }) => {
 		await page.goto('/admin/settings/overview');
-		await page.waitForLoadState('networkidle');
 		await page.getByPlaceholder(/search/i).fill('domain');
 
 		await expect(page.getByRole('link', { name: 'Domain Pricing' })).toBeVisible();

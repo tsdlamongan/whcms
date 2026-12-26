@@ -26,7 +26,7 @@
 </script>
 
 <svelte:head>
-	<title>Orders — {appName} Admin</title>
+	<title>Orders — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Orders</h1>
@@ -37,7 +37,10 @@
 	</div>
 {/if}
 
-<div style="margin-bottom:10px">
+<div style="margin-bottom:10px;display:flex;gap:8px">
+	<a href="/admin/orders/new" class="hp-btn hp-btn-primary" data-testid="order-add-new">
+		<i class="fas fa-plus" aria-hidden="true"></i>Add New Order
+	</a>
 	<button class="hp-btn" onclick={() => (filterOpen = !filterOpen)}>Search/Filter</button>
 </div>
 
@@ -100,10 +103,9 @@
 					<td class="c"><span class={`hp-badge ${statusClass(o.status)}`}>{o.status}</span></td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="5" style="text-align:center;padding:28px;color:#999">No orders found</td
-					></tr
-				>
+				<tr>
+					<td colspan="5" style="text-align:center;padding:28px;color:#999">No orders found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

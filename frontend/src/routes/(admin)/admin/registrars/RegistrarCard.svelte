@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { enhance } from '$app/forms';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 
 	interface Registrar {
@@ -103,7 +103,7 @@
 				// api key, config rows, active) back to blank/unchecked before
 				// the re-fetched data re-renders. That's what caused fields to
 				// go blank right after a successful save until a hard reload.
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -296,8 +296,10 @@
 							style="padding:6px 10px"
 							aria-label="Remove row"
 							title="Remove row"
-							onclick={() => removeRow(i)}>&times;</button
+							onclick={() => removeRow(i)}
 						>
+							&times;
+						</button>
 					</div>
 				{/each}
 			</div>

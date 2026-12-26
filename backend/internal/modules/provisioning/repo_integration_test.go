@@ -122,12 +122,23 @@ func TestRepoServiceCRUD(t *testing.T) {
 	reg := time.Date(2026, 7, 1, 0, 0, 0, 0, time.UTC)
 	got.RegistrationDate = &reg
 	got.PanelMeta = []byte(`{"account_ip":"10.0.0.9"}`)
+	assert.Nil(t, got.TaxRate)
+	exempt := 0.0
+	got.TaxRate = &exempt
 	require.NoError(t, repo.Update(ctx, got))
 
 	got2, err := repo.GetByID(ctx, s.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.ServiceActive, got2.Status)
 	assert.Contains(t, string(got2.PanelMeta), "10.0.0.9")
+	assert.Equal(t, &exempt, got2.TaxRate)
+
+	copied := *got2
+	copied.ID = 0
+	require.NoError(t, repo.Create(ctx, &copied))
+	created, err := repo.GetByID(ctx, copied.ID)
+	require.NoError(t, err)
+	assert.Equal(t, &exempt, created.TaxRate, "Create stores the rate too")
 
 	// UpdateStatus.
 	require.NoError(t, repo.UpdateStatus(ctx, s.ID, domain.ServiceSuspended))

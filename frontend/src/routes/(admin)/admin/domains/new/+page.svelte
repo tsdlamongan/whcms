@@ -29,7 +29,7 @@
 </script>
 
 <svelte:head>
-	<title>Add Existing Domain — {appName} Admin</title>
+	<title>Add Existing Domain — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Add Existing Domain</h1>
@@ -77,7 +77,7 @@
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>

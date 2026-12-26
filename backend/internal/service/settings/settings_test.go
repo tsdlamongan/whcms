@@ -308,3 +308,108 @@ func TestUpdateSetFailureIsInternalAndNotAudited(t *testing.T) {
 	assert.Equal(t, apperr.CodeInternal, ae.Code)
 	assert.Empty(t, audit.Entries, "failed update must not be audited")
 }
+
+func TestCompanyLogoMustBeAURL(t *testing.T) {
+	repo := seededRepo()
+	repo.GetStringFn = func(_ context.Context, key, _ string) (string, error) { return "value of " + key, nil }
+	svc := settings.New(repo, &mocks.MockTxManager{}, &mocks.MockAuditLogger{})
+	ctx := context.Background()
+	for _, bad := range []string{"logo.png", "/logo.png", "javascript:alert(1)", "data:image/png;base64,AA", "https://"} {
+		assert.Error(t, svc.Update(ctx, 1, map[string]any{"company.logo_url": bad}), bad)
+	}
+	require.NoError(t, svc.Update(ctx, 1, map[string]any{"company.logo_url": "https://cdn.example/logo.png"}))
+	name, logo := svc.Company(ctx)
+	assert.Equal(t, "value of company.name", name)
+	assert.Equal(t, "value of company.logo_url", logo)
+	require.NoError(t, svc.Update(ctx, 1, map[string]any{"company.logo_url": ""}))
+}
+
+func ptr(f float64) *float64 { return &f }
+
+func TestRateFor(t *testing.T) {
+	on := settings.PublicTaxConfig{Enabled: true, Rate: 11}
+	assert.InDelta(t, 11, on.RateFor(nil), 0, "no override follows the global rate")
+	assert.InDelta(t, 0, on.RateFor(ptr(0)), 0, "0 is exempt, not unset")
+	assert.InDelta(t, 1.1, on.RateFor(ptr(1.1)), 0)
+
+	off := settings.PublicTaxConfig{Rate: 11}
+	assert.InDelta(t, 0, off.RateFor(ptr(11)), 0, "tax disabled beats an override")
+
+	assert.InDelta(t, 0, settings.PublicTaxConfig{Enabled: true, Rate: -5}.RateFor(nil), 0)
+	assert.InDelta(t, 11, settings.PublicTaxConfig{Enabled: true}.RateFor(ptr(11)), 0, "only some TLDs taxed")
+}
+
+func TestLoadTaxErrors(t *testing.T) {
+	for _, failing := range []string{"billing.tax_enabled", "billing.tax_rate", "billing.tax_inclusive"} {
+		t.Run(failing, func(t *testing.T) {
+			fail := func(key string) error {
+				if key == failing {
+					return errors.New("db down")
+				}
+				return nil
+			}
+			_, err := settings.LoadTax(context.Background(), &mocks.MockSettingsRepo{
+				GetBoolFn: func(_ context.Context, key string, def bool) (bool, error) { return def, fail(key) },
+				GetJSONFn: func(_ context.Context, key string, _ any) error { return fail(key) },
+			})
+			require.Error(t, err)
+			assert.Equal(t, apperr.CodeInternal, apperr.From(err).Code)
+		})
+	}
+}
+
+func TestDomainTaxRate(t *testing.T) {
+	ctx := context.Background()
+	repo := func(p *domain.TLDPricing, err error) *mocks.MockTLDPricingRepo {
+		return &mocks.MockTLDPricingRepo{GetByTLDFn: func(_ context.Context, tld string) (*domain.TLDPricing, error) {
+			assert.Equal(t, "my.id", tld)
+			return p, err
+		}}
+	}
+
+	rate, err := settings.DomainTaxRate(ctx, repo(&domain.TLDPricing{TaxRate: ptr(0)}, nil), &domain.Domain{Name: "Toko.my.id"})
+	require.NoError(t, err)
+	require.NotNil(t, rate)
+	assert.Zero(t, *rate)
+
+	for name, r := range map[string]*mocks.MockTLDPricingRepo{
+		"no rate of its own": repo(&domain.TLDPricing{}, nil),
+		"no longer priced":   repo(nil, apperr.NotFound("tld pricing")),
+		"repo returned nil":  repo(nil, nil),
+	} {
+		rate, err := settings.DomainTaxRate(ctx, r, &domain.Domain{Name: "toko.my.id"})
+		require.NoError(t, err, name)
+		assert.Nil(t, rate, name)
+	}
+
+	_, err = settings.DomainTaxRate(ctx, repo(nil, errors.New("db down")), &domain.Domain{Name: "toko.my.id"})
+	assert.Error(t, err, "a failed lookup must not silently charge the global rate")
+
+	rate, err = settings.DomainTaxRate(ctx, nil, &domain.Domain{Name: "toko.my.id", TaxRate: ptr(5)})
+	require.NoError(t, err)
+	assert.InDelta(t, 5, *rate, 0, "the domain's own rate wins over its TLD")
+}
+
+type productTaxRates func(id int64) (*float64, error)
+
+func (f productTaxRates) TaxRate(_ context.Context, id int64) (*float64, error) { return f(id) }
+
+func TestServiceTaxRate(t *testing.T) {
+	ctx := context.Background()
+	products := productTaxRates(func(id int64) (*float64, error) {
+		assert.EqualValues(t, 5, id)
+		return ptr(11), nil
+	})
+
+	rate, err := settings.ServiceTaxRate(ctx, products, &domain.Service{ProductID: 5})
+	require.NoError(t, err)
+	assert.InDelta(t, 11, *rate, 0)
+
+	rate, err = settings.ServiceTaxRate(ctx, products, &domain.Service{ProductID: 5, TaxRate: ptr(0)})
+	require.NoError(t, err)
+	assert.Zero(t, *rate, "the service's own rate wins over its product")
+
+	failing := productTaxRates(func(int64) (*float64, error) { return nil, errors.New("db down") })
+	_, err = settings.ServiceTaxRate(ctx, failing, &domain.Service{ProductID: 5})
+	assert.Error(t, err, "a failed lookup must not silently charge the global rate")
+}

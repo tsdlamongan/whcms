@@ -87,7 +87,6 @@ test.describe('admin write flows', () => {
 		const client = await registerVerifyLogin(api, 'manualinv');
 
 		await page.goto('/admin/invoices/new');
-		await page.waitForLoadState('networkidle');
 		await fillField(page, 'invoice-client-search', client.email);
 		await clickBtn(page, 'invoice-client-search-submit');
 

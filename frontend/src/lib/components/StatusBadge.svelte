@@ -19,6 +19,7 @@
 		active: 'green',
 		paid: 'green',
 		success: 'green',
+		credited: 'green',
 		open: 'green',
 		sent: 'green',
 		pending: 'yellow',

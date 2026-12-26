@@ -1,10 +1,10 @@
 <script lang="ts">
-	import CaShell from '$lib/components/ca/CaShell.svelte';
+	import { Shell } from '$theme';
 	import type { LayoutProps } from './$types';
 
 	let { data, children }: LayoutProps = $props();
 </script>
 
-<CaShell variant="client" user={data.user}>
+<Shell variant="client" user={data.user}>
 	{@render children()}
-</CaShell>
+</Shell>

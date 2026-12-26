@@ -27,10 +27,10 @@
 	const hasNext = $derived(page * perPage < total);
 
 	function gotoParam(param: string, value: number, resetPage = false) {
-		const url = new URL(pageState.url);
+		const url = new URL(pageState.url.href);
 		url.searchParams.set(param, String(value));
 		if (resetPage) url.searchParams.set(pageParam, '1');
-		goto(url, { keepFocus: true, noScroll: true });
+		goto(url, { reset: false });
 	}
 
 	function changePerPage(e: Event) {

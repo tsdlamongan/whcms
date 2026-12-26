@@ -10,7 +10,7 @@
 	import { t } from '$lib/i18n';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 	import { isTerminal, snipeVariant } from '../shared';
 
@@ -31,13 +31,13 @@
 			} else {
 				toast.error(t('portal.snipe.toast.cancelFailed'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 </script>
 
 <svelte:head>
-	<title>{sn.domain_name} — {t('portal.snipe.list.title')} — {appName}</title>
+	<title>{sn.domain_name} — {t('portal.snipe.list.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb
@@ -152,9 +152,9 @@
 			{#if sn.invoice_id}
 				<dt>{t('portal.snipe.detail.invoice')}</dt>
 				<dd>
-					<a class="text-primary hover:underline" href={`/billing/invoices/${sn.invoice_id}`}
-						>#{sn.invoice_id}</a
-					>
+					<a class="text-primary hover:underline" href={`/billing/invoices/${sn.invoice_id}`}>
+						#{sn.invoice_id}
+					</a>
 				</dd>
 			{/if}
 			<dt>{t('portal.snipe.detail.fee')}</dt>
@@ -167,7 +167,7 @@
 			{/if}
 			{#if sn.refund_amount > 0}
 				<dt>{t('portal.snipe.detail.refunded')}</dt>
-				<dd data-testid="snipe-refunded" style="color:#218739;font-weight:600">
+				<dd data-testid="snipe-refunded" style="color:var(--ca-success);font-weight:600">
 					<MoneyText amount={sn.refund_amount} />
 				</dd>
 			{/if}
@@ -230,7 +230,7 @@
 		margin: 0;
 	}
 	.kv dt {
-		color: #6c757d;
+		color: var(--ca-muted);
 	}
 	.kv dd {
 		margin: 0;
@@ -245,13 +245,13 @@
 		gap: 12px;
 		justify-content: space-between;
 		padding: 7px 0;
-		border-bottom: 1px solid #eee;
+		border-bottom: 1px solid var(--ca-border-soft);
 	}
 	.events li:last-child {
 		border-bottom: 0;
 	}
 	.when {
-		color: #868e96;
+		color: var(--ca-muted);
 		font-size: 12px;
 		white-space: nowrap;
 	}

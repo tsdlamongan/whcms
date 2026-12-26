@@ -1,9 +1,9 @@
-import { env } from '$env/dynamic/private';
+import { API_URL } from '$app/env/private';
 import type { RequestEvent } from '@sveltejs/kit';
 
 /** Base URL of the Go API (server-side only). */
 export function apiUrl(): string {
-	return env.API_URL || 'http://localhost:8080';
+	return API_URL;
 }
 
 /** Error payload shape of the backend envelope (pkg/httpx). */

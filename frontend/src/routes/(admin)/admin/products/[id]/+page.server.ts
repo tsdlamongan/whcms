@@ -12,7 +12,8 @@ import {
 	type PricingRow,
 	type ProductGroupRow,
 	type ProductRow,
-	type ServerGroupRow
+	type ServerGroupRow,
+	type ServerModuleRow
 } from '../catalog';
 import { syncProductPricing } from '../pricing-sync.server';
 
@@ -92,16 +93,25 @@ export const load: PageServerLoad = async (event) => {
 	const id = Number(event.params.id);
 	if (!Number.isInteger(id) || id <= 0) kitError(404, 'Not found');
 
-	const [productRes, pricingRes, groupsRes, serverGroupsRes, templatesRes, optionTree, specsRes] =
-		await Promise.all([
-			apiFetch<ProductRow>(event, `/api/v1/admin/products/${id}`),
-			apiFetch<PricingRow[]>(event, `/api/v1/admin/products/${id}/pricing`),
-			apiFetch<ProductGroupRow[]>(event, '/api/v1/admin/product-groups'),
-			apiFetch<ServerGroupRow[]>(event, '/api/v1/admin/server-groups'),
-			apiFetch<EmailTemplateRow[]>(event, '/api/v1/admin/email-templates'),
-			loadOptionTree(event),
-			apiFetch<SpecWithPricingRow[]>(event, `/api/v1/admin/products/${id}/specs`)
-		]);
+	const [
+		productRes,
+		pricingRes,
+		groupsRes,
+		serverGroupsRes,
+		modulesRes,
+		templatesRes,
+		optionTree,
+		specsRes
+	] = await Promise.all([
+		apiFetch<ProductRow>(event, `/api/v1/admin/products/${id}`),
+		apiFetch<PricingRow[]>(event, `/api/v1/admin/products/${id}/pricing`),
+		apiFetch<ProductGroupRow[]>(event, '/api/v1/admin/product-groups'),
+		apiFetch<ServerGroupRow[]>(event, '/api/v1/admin/server-groups'),
+		apiFetch<ServerModuleRow[]>(event, '/api/v1/admin/server-modules'),
+		apiFetch<EmailTemplateRow[]>(event, '/api/v1/admin/email-templates'),
+		loadOptionTree(event),
+		apiFetch<SpecWithPricingRow[]>(event, `/api/v1/admin/products/${id}/specs`)
+	]);
 
 	return {
 		productId: id,
@@ -111,6 +121,7 @@ export const load: PageServerLoad = async (event) => {
 		pricing: pricingRes.data ?? [],
 		groups: groupsRes.data ?? [],
 		serverGroups: serverGroupsRes.data ?? [],
+		modules: modulesRes.data ?? [],
 		templateKeys: [...new Set((templatesRes.data ?? []).map((tpl) => tpl.key))],
 		optionGroups: optionTree.optionGroups,
 		optionsError: optionTree.optionsError,

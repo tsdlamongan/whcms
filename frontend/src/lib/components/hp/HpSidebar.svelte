@@ -108,7 +108,7 @@
 					<i class="fas fa-info-circle" aria-hidden="true"></i>System Information
 				</div>
 				<div class="hp-side-body">
-					Registered To: {appName}<br />
+					Registered To: {appName()}<br />
 					License Type: Open Source<br />
 					Expires: Never<br />
 					Version: 1.0.0

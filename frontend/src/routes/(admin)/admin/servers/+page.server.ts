@@ -1,5 +1,6 @@
 import { apiFetch } from '$lib/server/api';
 import { fail } from '@sveltejs/kit';
+import type { ServerModuleRow } from '../products/catalog';
 import type { Actions, PageServerLoad } from './$types';
 
 /** Admin server row - domain.Server JSON tags (+ optional joined account count). */
@@ -49,11 +50,12 @@ export const load: PageServerLoad = async (event) => {
 	const groupPage = Math.max(1, Number(q.get('gpage')) || 1);
 	const groupPerPage = Math.min(1000, Math.max(1, Number(q.get('gper_page')) || PER_PAGE));
 
-	const [serversRes, groupsRes] = await Promise.all([
+	const [serversRes, groupsRes, modulesRes] = await Promise.all([
 		apiFetch<AdminServerRow[]>(event, '/api/v1/admin/servers', {
 			query: { page, per_page: perPage }
 		}),
-		apiFetch<AdminServerGroup[]>(event, '/api/v1/admin/server-groups')
+		apiFetch<AdminServerGroup[]>(event, '/api/v1/admin/server-groups'),
+		apiFetch<ServerModuleRow[]>(event, '/api/v1/admin/server-modules')
 	]);
 
 	return {
@@ -61,6 +63,7 @@ export const load: PageServerLoad = async (event) => {
 		meta: serversRes.meta,
 		listError: serversRes.error ? serversRes.error.message : null,
 		groups: groupsRes.data ?? [],
+		modules: modulesRes.data ?? [],
 		groupsError: groupsRes.error ? groupsRes.error.message : null,
 		page,
 		perPage,

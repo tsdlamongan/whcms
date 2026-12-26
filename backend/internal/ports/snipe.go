@@ -79,8 +79,9 @@ type DomainSniper interface {
 
 // DomainQuote is the admin-configured selling price of a registration.
 type DomainQuote struct {
-	Total        int64 // whole-rupiah price of the whole term
-	RenewPerYear int64 // base renewal rate frozen onto the resulting domain
+	Total        int64    // whole-rupiah price of the whole term
+	RenewPerYear int64    // base renewal rate frozen onto the resulting domain
+	TaxRate      *float64 // the TLD's own tax percent, see domain.TLDPricing
 }
 
 // RecordSnipedDomainInput describes a domain a hunt just won at the registrar.

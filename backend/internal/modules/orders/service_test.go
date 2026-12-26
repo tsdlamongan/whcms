@@ -474,6 +474,11 @@ func TestCreateOrderDomainTransferUsesTLDPriceWithoutAvailability(t *testing.T) 
 	e.tldPricing.GetByTLDFn = func(_ context.Context, tld string) (*domain.TLDPricing, error) {
 		return &domain.TLDPricing{TLD: tld, Active: true, MinYears: 1, MaxYears: 10, TransferPrice: 120000}, nil
 	}
+	var stored string
+	e.orderRepo.CreateFn = func(_ context.Context, o *domain.Order, items []domain.OrderItem) error {
+		o.ID, stored = 1, string(items[0].Options)
+		return nil
+	}
 	svc := orders.New(e.deps)
 
 	res, err := svc.CreateOrder(context.Background(), 7, "ip", orders.CreateOrderRequest{
@@ -485,11 +490,8 @@ func TestCreateOrderDomainTransferUsesTLDPriceWithoutAvailability(t *testing.T) 
 	assert.Equal(t, domain.ItemDomainTransfer, res.Items[0].ItemType)
 	assert.Equal(t, int64(120000), res.Items[0].UnitPrice, "priced from the TLD's transfer price")
 
-	var opts struct {
-		EPPCodeEnc string `json:"epp_code_enc"`
-	}
-	require.NoError(t, json.Unmarshal(res.Items[0].Options, &opts))
-	assert.Equal(t, "enc:secret-epp", opts.EPPCodeEnc, "EPP stored encrypted")
+	assert.Contains(t, stored, `"epp_code_enc":"enc:secret-epp"`, "EPP stored encrypted")
+	assert.NotContains(t, string(res.Items[0].Options), "epp", "ciphertext never leaves the API")
 }
 
 func TestCreateOrderDomainProductRefOnlyLabelsTheLine(t *testing.T) {

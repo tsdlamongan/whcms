@@ -71,8 +71,9 @@ func newInvoiceFixture(t *testing.T, repo *billing.Repo, clientID int64, tag str
 		Currency:      "IDR",
 		DueDate:       due,
 	}
+	lineTotal := int64(101_100)
 	items := []domain.InvoiceItem{
-		{Description: "Fixture item " + tag, Amount: 100_000, Taxed: true, RelatedType: domain.RelatedManual},
+		{Description: "Fixture item " + tag, Amount: 100_000, Taxed: true, TaxRate: 1.1, Total: &lineTotal, RelatedType: domain.RelatedManual},
 	}
 	require.NoError(t, repo.Create(ctx, inv, items))
 	return inv
@@ -115,6 +116,9 @@ func TestRepoCreateAndGet(t *testing.T) {
 	require.Len(t, items, 1)
 	assert.Equal(t, int64(100_000), items[0].Amount)
 	assert.True(t, items[0].Taxed)
+	assert.InDelta(t, 1.1, items[0].TaxRate, 0)
+	require.NotNil(t, items[0].Total)
+	assert.Equal(t, int64(101_100), *items[0].Total)
 
 	_, err = repo.GetByID(ctx, -1)
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(err).Code)
@@ -160,6 +164,13 @@ func TestRepoUpdateAndStatus(t *testing.T) {
 	got3, err := repo.GetByID(ctx, inv.ID)
 	require.NoError(t, err)
 	assert.Equal(t, "invoices/"+tag+".pdf", got3.PDFObjectKey)
+
+	// A stale writer cannot move the invoice out of a state it never saw.
+	err = repo.UpdateStatus(ctx, inv.ID, domain.InvoiceOverdue, nil)
+	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
+	kept, err := repo.GetByID(ctx, inv.ID)
+	require.NoError(t, err)
+	assert.Equal(t, domain.InvoiceRefunded, kept.Status)
 
 	// Not-found paths
 	assert.Equal(t, apperr.CodeNotFound, apperr.From(repo.UpdateStatus(ctx, -1, domain.InvoicePaid, nil)).Code)
@@ -345,6 +356,7 @@ func TestRepoAddItemAndForUpdate(t *testing.T) {
 	require.NoError(t, err)
 	require.Len(t, items, 2)
 	assert.Equal(t, domain.RelatedLateFee, items[1].RelatedType)
+	assert.Nil(t, items[1].Total)
 }
 
 func TestRepoAdminListInvoiceFilters(t *testing.T) {

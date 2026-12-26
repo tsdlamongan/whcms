@@ -26,16 +26,16 @@
 </script>
 
 <svelte:head>
-	<title>Orders Report — {appName} Admin</title>
+	<title>Orders Report — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Orders Report</h1>
 
 <div class="report-nav">
 	<a class="hp-btn" href="/admin/reports/revenue"><i class="fas fa-chart-line"></i>Revenue</a>
-	<a class="hp-btn hp-btn-primary" href="/admin/reports/orders"
-		><i class="fas fa-shopping-cart"></i>Orders</a
-	>
+	<a class="hp-btn hp-btn-primary" href="/admin/reports/orders">
+		<i class="fas fa-shopping-cart"></i>Orders
+	</a>
 	<a class="hp-btn" href="/admin/reports/services"><i class="fas fa-server"></i>Services</a>
 </div>
 

@@ -1,7 +1,7 @@
 # whcms-mock
 
 Standalone mock server for every external service WHCMS integrates with:
-**Duitku** (payment gateway), **WHM/cPanel**, **DirectAdmin**, **RDash** (domain
+**Duitku** and **WinPay** (payment gateways), **WHM/cPanel**, **DirectAdmin**, **RDash** (domain
 registrar) and a **mail capture** sink. Single Go module, stdlib `net/http`
 only, all state in memory (mutex-guarded) — nothing persists across restarts.
 
@@ -26,7 +26,7 @@ every signature check fails with `400 {"statusCode":"XX","statusMessage":"invali
 | Endpoint             | Behavior                                              |
 |----------------------|-------------------------------------------------------|
 | `GET /healthz`       | `200 ok`                                              |
-| `POST /mock/reset`   | Clears ALL state (Duitku txs, WHM/DA accounts, RDash domains + scripts/attempts/faults/balance/Auto Activation/upload tokens, captured mail) |
+| `POST /mock/reset`   | Clears ALL state (Duitku and WinPay txs, WHM/DA accounts, RDash domains + scripts/attempts/faults/balance/Auto Activation/upload tokens, captured mail) |
 | `POST /mock/rdash/script`   | JSON `{domain, fail_times, fail_status?, fail_message?}` — make a domain fail its first N registrations, then drop (see [RDash scripted drop / fault injection](#rdash-scripted-drop--fault-injection)) |
 | `GET /mock/rdash/attempts?domain=` | `{domain, attempts}` — `POST /v1/domains` attempts seen for that name |
 | `POST /mock/rdash/fault`    | JSON `{path, status, count?, retry_after?, message?, delay_ms?}` — next N requests to a `/v1` path answer 429/5xx (and/or slowly) |
@@ -90,6 +90,17 @@ amount, fee, statusCode, statusMessage}` where `statusCode` is `00` paid,
 | `GET /payment/{reference}` | HTML page (title "Duitku Mock Payment") showing order id + amount with a `#pay-now` "Bayar Sekarang" button that POSTs the pay endpoint. |
 | `POST /mock/duitku/pay/{reference}` | Marks paid, then delivers a **real signed callback** (form-urlencoded POST) to the stored `callbackUrl` with fields `merchantCode, amount, merchantOrderId, productDetail, additionalParam, paymentCode, resultCode=00, reference, signature`. Non-200 responses are retried up to 3 times (4 attempts total, linear backoff). Then: `303` redirect to `returnUrl?merchantOrderId=…&resultCode=00&reference=…` if a returnUrl was given, else `200` JSON. Callback failure does NOT fail the payment (reconciliation via Check Transaction covers it). |
 | `POST /mock/duitku/expire/{reference}` | Marks the tx expired → Check Transaction reports `02`. Paying an expired tx (or expiring a paid one) → `409`. |
+
+### WinPay SNAP (admin gateway setting "Base URL" = `http://localhost:9090`)
+
+Implements `create-va`, `transfer-va/status`, `qr-mpm-generate` and
+`qr-mpm-query`, and rejects a wrong RSA signature, partner ID or reused
+`X-EXTERNAL-ID` with WinPay's own response codes.
+
+| Endpoint | Behavior |
+|---|---|
+| `POST /mock/winpay/merchant` | JSON `{partner_id, public_key, callback_url}` (`public_key`: base64 SPKI). Stands in for registering at WinPay; returns `{public_key}`, the key that signs the callbacks. |
+| `POST /mock/winpay/pay/{trxId}` | Marks the tx paid and sends one signed callback; returns `{callback_status, callback_reply}`. |
 
 ## 2. WHM API 1 (cPanel) — server module config `hostname=localhost port=9090 use_ssl=false`
 

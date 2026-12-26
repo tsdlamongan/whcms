@@ -563,6 +563,7 @@ func TestSyncAwaitingVerification(t *testing.T) {
 		}
 		return b, nil
 	}
+	d.domains.GetByIDForUpdateFn = d.domains.GetByIDFn
 	captureUpdates(d)
 	d.registrar.SyncDomainFn = func(ctx context.Context, name string) (*ports.DomainSyncInfo, error) {
 		if name == "a.co.id" {

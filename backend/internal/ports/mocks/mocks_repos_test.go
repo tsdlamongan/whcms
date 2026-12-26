@@ -3,12 +3,14 @@ package mocks_test
 
 import (
 	"context"
+	"net/http"
 	"testing"
 	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 
 	"github.com/stretchr/testify/assert"
 )
@@ -2172,11 +2174,14 @@ func TestGenerated_MockPaymentGateway(t *testing.T) {
 			calls["CreateTransaction"] = true
 			return
 		},
-		CheckTransactionFn: func(ctx context.Context, merchantOrderID string) (r0 *ports.TxStatus, r1 error) {
+		CheckTransactionFn: func(ctx context.Context, tx plugin.TxRef) (r0 *ports.TxStatus, r1 error) {
 			calls["CheckTransaction"] = true
 			return
 		},
-		VerifyCallbackSignatureFn: func(p ports.CallbackPayload) (r0 bool) { calls["VerifyCallbackSignature"] = true; return },
+		ParseWebhookFn: func(ctx context.Context, r *http.Request) (r0 *plugin.WebhookEvent, r1 error) {
+			calls["ParseWebhook"] = true
+			return
+		},
 	}
 
 	{
@@ -2191,18 +2196,19 @@ func TestGenerated_MockPaymentGateway(t *testing.T) {
 	}
 	{
 		var ctx context.Context
-		var merchantOrderID string
-		m.CheckTransaction(ctx, merchantOrderID)
+		var tx plugin.TxRef
+		m.CheckTransaction(ctx, tx)
 	}
 	{
-		var p ports.CallbackPayload
-		m.VerifyCallbackSignature(p)
+		var ctx context.Context
+		var r *http.Request
+		m.ParseWebhook(ctx, r)
 	}
 
 	assert.True(t, calls["GetPaymentMethods"], "GetPaymentMethods")
 	assert.True(t, calls["CreateTransaction"], "CreateTransaction")
 	assert.True(t, calls["CheckTransaction"], "CheckTransaction")
-	assert.True(t, calls["VerifyCallbackSignature"], "VerifyCallbackSignature")
+	assert.True(t, calls["ParseWebhook"], "ParseWebhook")
 
 	var z mocks.MockPaymentGateway
 	{
@@ -2217,12 +2223,13 @@ func TestGenerated_MockPaymentGateway(t *testing.T) {
 	}
 	{
 		var ctx context.Context
-		var merchantOrderID string
-		z.CheckTransaction(ctx, merchantOrderID)
+		var tx plugin.TxRef
+		z.CheckTransaction(ctx, tx)
 	}
 	{
-		var p ports.CallbackPayload
-		z.VerifyCallbackSignature(p)
+		var ctx context.Context
+		var r *http.Request
+		z.ParseWebhook(ctx, r)
 	}
 }
 

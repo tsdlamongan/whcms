@@ -4,7 +4,7 @@
 	import CaLanguageModal from './CaLanguageModal.svelte';
 
 	/**
-	 * Twenty-One footer (DESIGN §11): dark bar with a language/currency chooser
+	 * Client area footer: dark bar with a language/currency chooser
 	 * (opens CaLanguageModal), a Contact Us link, a dynamic-year copyright and a
 	 * "Powered by" strip. The inline locale buttons keep the existing
 	 * `data-testid="<prefix>-<locale>"` switcher (default prefix "locale-switch";
@@ -52,7 +52,7 @@
 			<li><a href="/announcements">{t('portal.nav.announcements')}</a></li>
 		</ul>
 
-		<p class="ca-copyright">{t('footer.copyright', { year, name: appName })}</p>
+		<p class="ca-copyright">{t('footer.copyright', { year, name: appName() })}</p>
 	</div>
 </footer>
 

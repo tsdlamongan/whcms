@@ -33,7 +33,7 @@ type ProductInput struct {
 	Slug                 string `json:"slug" validate:"omitempty,min=2,max=150"`
 	Description          string `json:"description"`
 	Type                 string `json:"type" validate:"required,oneof=shared_hosting reseller_hosting domain other"`
-	Module               string `json:"module" validate:"omitempty,oneof=cpanel directadmin none"`
+	Module               string `json:"module" validate:"omitempty,max=50"`
 	ServerGroupID        *int64 `json:"server_group_id" validate:"omitempty,min=1"`
 	PackageName          string `json:"package_name" validate:"max=100"`
 	AutoSetup            string `json:"auto_setup" validate:"omitempty,oneof=on_payment on_order manual"`
@@ -47,29 +47,32 @@ type ProductInput struct {
 	Hidden               bool   `json:"hidden"`
 	Sort                 int    `json:"sort"`
 	WelcomeEmailTemplate string `json:"welcome_email_template" validate:"max=100"`
+	// TaxRate is the tax percent; null follows billing.tax_rate, 0 is exempt.
+	TaxRate *float64 `json:"tax_rate" validate:"omitempty,min=0,max=100"`
 }
 
 // ProductUpdateInput patches a product; nil fields are left unchanged.
 type ProductUpdateInput struct {
-	GroupID              *int64  `json:"group_id" validate:"omitempty,min=1"`
-	Name                 *string `json:"name" validate:"omitempty,min=2,max=150"`
-	Slug                 *string `json:"slug" validate:"omitempty,min=2,max=150"`
-	Description          *string `json:"description"`
-	Type                 *string `json:"type" validate:"omitempty,oneof=shared_hosting reseller_hosting domain other"`
-	Module               *string `json:"module" validate:"omitempty,oneof=cpanel directadmin none"`
-	ServerGroupID        *int64  `json:"server_group_id" validate:"omitempty,min=0"` // 0 clears the binding
-	PackageName          *string `json:"package_name" validate:"omitempty,max=100"`
-	AutoSetup            *string `json:"auto_setup" validate:"omitempty,oneof=on_payment on_order manual"`
-	Configurable         *bool   `json:"configurable"`
-	ShellAccess          *bool   `json:"shell_access"`
-	CGIAccess            *bool   `json:"cgi_access"`
-	FeatureList          *string `json:"feature_list" validate:"omitempty,max=100"`
-	TemplatePackage      *string `json:"template_package" validate:"omitempty,max=100"`
-	StockEnabled         *bool   `json:"stock_enabled"`
-	StockQty             *int    `json:"stock_qty" validate:"omitempty,min=0"`
-	Hidden               *bool   `json:"hidden"`
-	Sort                 *int    `json:"sort"`
-	WelcomeEmailTemplate *string `json:"welcome_email_template" validate:"omitempty,max=100"`
+	GroupID              *int64              `json:"group_id" validate:"omitempty,min=1"`
+	Name                 *string             `json:"name" validate:"omitempty,min=2,max=150"`
+	Slug                 *string             `json:"slug" validate:"omitempty,min=2,max=150"`
+	Description          *string             `json:"description"`
+	Type                 *string             `json:"type" validate:"omitempty,oneof=shared_hosting reseller_hosting domain other"`
+	Module               *string             `json:"module" validate:"omitempty,max=50"`
+	ServerGroupID        *int64              `json:"server_group_id" validate:"omitempty,min=0"` // 0 clears the binding
+	PackageName          *string             `json:"package_name" validate:"omitempty,max=100"`
+	AutoSetup            *string             `json:"auto_setup" validate:"omitempty,oneof=on_payment on_order manual"`
+	Configurable         *bool               `json:"configurable"`
+	ShellAccess          *bool               `json:"shell_access"`
+	CGIAccess            *bool               `json:"cgi_access"`
+	FeatureList          *string             `json:"feature_list" validate:"omitempty,max=100"`
+	TemplatePackage      *string             `json:"template_package" validate:"omitempty,max=100"`
+	StockEnabled         *bool               `json:"stock_enabled"`
+	StockQty             *int                `json:"stock_qty" validate:"omitempty,min=0"`
+	Hidden               *bool               `json:"hidden"`
+	Sort                 *int                `json:"sort"`
+	WelcomeEmailTemplate *string             `json:"welcome_email_template" validate:"omitempty,max=100"`
+	TaxRate              domain.TaxRatePatch `json:"tax_rate"`
 }
 
 // Pricing
@@ -219,6 +222,7 @@ type PublicProduct struct {
 	StockEnabled bool               `json:"stock_enabled"`
 	InStock      bool               `json:"in_stock"`
 	Pricing      []PublicPrice      `json:"pricing"`
+	TaxRate      *float64           `json:"tax_rate"` // percent; null = the global rate
 	// Specs carries the dynamic spec knobs (with per-cycle pricing) of a
 	// configurable product so pickers that work off the grouped catalog -
 	// e.g. the client-area service upgrade modal - can render the spec

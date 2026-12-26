@@ -153,7 +153,6 @@ test.describe('only extensions priced in Domain Pricing are sold', () => {
 		const unsold = `${label}.${randomTld()}`;
 
 		await page.goto(`/order/domain?q=${encodeURIComponent(unsold)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-result-${unsold}`)).toBeVisible({ timeout: 20_000 });
 		await expect(page.getByTestId(`domain-not-offered-${unsold}`)).toBeVisible();
 		await expect(page.getByTestId(`domain-register-${unsold}`)).toHaveCount(0);
@@ -162,14 +161,12 @@ test.describe('only extensions priced in Domain Pricing are sold', () => {
 		// a seeded, priced extension is sold as before
 		const sold = `${label}.com`;
 		await page.goto(`/order/domain?q=${encodeURIComponent(sold)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-register-${sold}`)).toBeVisible({ timeout: 20_000 });
 		await expect(page.getByTestId(`domain-not-offered-${sold}`)).toHaveCount(0);
 	});
 
 	test('the "transfer my own domain" form refuses an unsold extension', async ({ page }) => {
 		await page.goto('/order/domain');
-		await page.waitForLoadState('networkidle');
 		await page
 			.getByTestId('transfer-own-domain-input')
 			.fill(`${uniqueDomainLabel()}.${randomTld()}`);
@@ -209,7 +206,6 @@ test.describe('only extensions priced in Domain Pricing are sold', () => {
 		);
 
 		await page.goto('/order/cart');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('cart-tld-not-offered-0')).toBeVisible();
 		await expect(page.getByTestId('checkout-submit')).toBeDisabled();
 	});

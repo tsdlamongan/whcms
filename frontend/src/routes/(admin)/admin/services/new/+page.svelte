@@ -38,7 +38,7 @@
 </script>
 
 <svelte:head>
-	<title>Add Existing Service — {appName} Admin</title>
+	<title>Add Existing Service — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Add Existing Service</h1>
@@ -85,7 +85,7 @@
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>

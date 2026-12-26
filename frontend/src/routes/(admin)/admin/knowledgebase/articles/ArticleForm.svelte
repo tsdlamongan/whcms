@@ -50,7 +50,7 @@
 		return async ({ result, update }) => {
 			submitting = false;
 			if (result.type === 'success' || result.type === 'redirect') onSuccess?.();
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

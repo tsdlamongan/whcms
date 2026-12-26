@@ -49,6 +49,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"slices"
 	"strings"
 	"time"
 
@@ -57,6 +58,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/platform/validate"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // Settings keys and defaults used by the automation crons.
@@ -166,16 +168,20 @@ type Deps struct {
 	Clients  ClientStore                   // clients repo
 	Users    UserStore                     // users repo (auth module)
 	Invoices InvoiceStore                  // invoice repo (billing module)
-	Modules  map[string]ports.ServerModule // keyed by module name: "cpanel", "directadmin"
-	Crypt    ports.Encryptor
-	Queue    ports.Enqueuer
-	Notify   ports.NotificationSender
-	Billing  ports.InvoiceCreator // upgrade diff invoices
-	Credit   CreditAdder          // downgrade excess -> account credit
-	Settings ports.SettingsRepo
-	Tx       ports.TxManager
-	Audit    ports.AuditLogger
-	Clock    ports.Clock
+	Renewals ports.RenewalInvoiceChecker   // invoice repo (billing module)
+	Modules  map[string]ports.ServerModule // keyed by plugin ID
+	Panels   []plugin.ServerPlugin         // the plugins behind Modules, in display order
+	// Installed reports whether admins may pick a panel for a server or product.
+	Installed func(ctx context.Context, panel string) (bool, error)
+	Crypt     ports.Encryptor
+	Queue     ports.Enqueuer
+	Notify    ports.NotificationSender
+	Billing   ports.InvoiceCreator // upgrade diff invoices
+	Credit    CreditAdder          // downgrade excess -> account credit
+	Settings  ports.SettingsRepo
+	Tx        ports.TxManager
+	Audit     ports.AuditLogger
+	Clock     ports.Clock
 
 	CancellationRequests ports.CancellationRequestRepo
 }
@@ -229,6 +235,42 @@ func (s *Service) moduleFor(name domain.ServerModuleName) (ports.ServerModule, e
 		return nil, apperr.Internal(fmt.Errorf("provisioning: server module %q not configured", name))
 	}
 	return m, nil
+}
+
+// panel finds the plugin of a module; false for "none" and unknown names.
+func (s *Service) panel(name domain.ServerModuleName) (plugin.ServerPlugin, bool) {
+	i := slices.IndexFunc(s.d.Panels, func(p plugin.ServerPlugin) bool { return p.ID == string(name) })
+	if i < 0 {
+		return plugin.ServerPlugin{}, false
+	}
+	return s.d.Panels[i], true
+}
+
+func (s *Service) checkModule(ctx context.Context, name string) error {
+	if name == "" || name == string(domain.ModuleNone) {
+		return nil
+	}
+	if _, ok := s.panel(domain.ServerModuleName(name)); ok {
+		if ok, err := s.d.Installed(ctx, name); ok || err != nil {
+			return err
+		}
+	}
+	return apperr.Validation("invalid server", apperr.FieldError{Field: "module", Message: "this control panel is not installed"})
+}
+
+// ListModules returns the installed control panels.
+func (s *Service) ListModules(ctx context.Context) ([]ServerModuleInfo, error) {
+	out := make([]ServerModuleInfo, 0, len(s.d.Panels))
+	for _, p := range s.d.Panels {
+		ok, err := s.d.Installed(ctx, p.ID)
+		if err != nil {
+			return nil, err
+		}
+		if ok {
+			out = append(out, ServerModuleInfo{ID: p.ID, Name: p.Name, Port: p.Port})
+		}
+	}
+	return out, nil
 }
 
 // serverConfig builds the decrypted ports.ServerConfig for a server row.
@@ -406,18 +448,6 @@ func (s *Service) notifyService(ctx context.Context, svc *domain.Service, key st
 	_ = s.d.Notify.SendTemplate(ctx, client.UserID, key, data)
 }
 
-// panelURL builds the customer panel login URL for a server.
-func panelURL(module domain.ServerModuleName, hostname string) string {
-	switch module {
-	case domain.ModuleCpanel:
-		return "https://" + hostname + ":2083"
-	case domain.ModuleDirectAdmin:
-		return "https://" + hostname + ":2222"
-	default:
-		return ""
-	}
-}
-
 // Provision lifecycle (worker + admin sync entrypoints)
 
 // ProvisionCreate creates the hosting account for a pending service.
@@ -560,7 +590,9 @@ func (s *Service) ProvisionCreate(ctx context.Context, serviceID int64) error {
 
 		welcomeData["Username"] = svc.Username
 		welcomeData["Password"] = password
-		welcomeData["PanelURL"] = panelURL(server.Module, server.Hostname)
+		if p, ok := s.panel(server.Module); ok {
+			welcomeData["PanelURL"] = p.ClientURL(server.Hostname)
+		}
 	}
 
 	svc.Status = domain.ServiceActive
@@ -594,6 +626,18 @@ func (s *Service) ProvisionSuspend(ctx context.Context, serviceID int64, reason 
 	if _, err := domain.TransitionService(svc.Status, domain.ServiceSuspended); err != nil {
 		return err
 	}
+	// The auto-suspend job can run, or be retried, after the client has paid.
+	// shortcut: the cron's reason string marks its jobs; add a payload flag if
+	// admins need to suspend a paid-up service with that exact reason.
+	if reason == suspendReasonOverdue {
+		owes, err := s.d.Renewals.HasOpenRenewalInvoice(ctx, domain.RelatedServiceRenewal, svc.ID)
+		if err != nil {
+			return wrap(err)
+		}
+		if !owes {
+			return nil
+		}
+	}
 
 	mod, cfg, hasPanel, err := s.panelContext(ctx, svc)
 	if err != nil {
@@ -605,13 +649,33 @@ func (s *Service) ProvisionSuspend(ctx context.Context, serviceID int64, reason 
 		}
 	}
 
-	svc.Status = domain.ServiceSuspended
-	svc.SuspendReason = reason
-	meta := metaMap(svc.PanelMeta)
-	meta[metaSuspendedAt] = s.d.Clock.Now().UTC().Format(time.RFC3339)
-	svc.PanelMeta = marshalMeta(meta)
-	if err := s.d.Services.Update(ctx, svc); err != nil {
+	// Write onto a freshly locked row: a payment may have renewed the service
+	// while the panel call ran, and its new due date must survive.
+	renewed := false
+	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		fresh, err := s.d.Services.GetByIDForUpdate(txCtx, serviceID)
+		if err != nil {
+			return err
+		}
+		renewed = fresh.NextDueDate != nil && (svc.NextDueDate == nil || fresh.NextDueDate.After(*svc.NextDueDate))
+		fresh.Status = domain.ServiceSuspended
+		fresh.SuspendReason = reason
+		meta := metaMap(fresh.PanelMeta)
+		meta[metaSuspendedAt] = s.d.Clock.Now().UTC().Format(time.RFC3339)
+		fresh.PanelMeta = marshalMeta(meta)
+		svc = fresh
+		return s.d.Services.Update(txCtx, fresh)
+	})
+	if err != nil {
 		return wrap(err)
+	}
+	if renewed {
+		if err := s.d.Queue.Enqueue(ctx, jobs.TypeProvisionUnsuspend,
+			jobs.ProvisionUnsuspendPayload{ServiceID: svc.ID},
+			ports.WithQueue("critical")); err != nil {
+			return wrap(err)
+		}
+		return nil
 	}
 
 	s.notifyService(ctx, svc, "service_suspended", map[string]any{
@@ -646,12 +710,22 @@ func (s *Service) ProvisionUnsuspend(ctx context.Context, serviceID int64) error
 		}
 	}
 
-	svc.Status = domain.ServiceActive
-	svc.SuspendReason = ""
-	meta := metaMap(svc.PanelMeta)
-	delete(meta, metaSuspendedAt)
-	svc.PanelMeta = marshalMeta(meta)
-	if err := s.d.Services.Update(ctx, svc); err != nil {
+	// Write onto a freshly locked row: the renewal payment that queued this job
+	// may commit only now, and its new due date must survive.
+	err = s.d.Tx.WithinTx(ctx, func(txCtx context.Context) error {
+		fresh, err := s.d.Services.GetByIDForUpdate(txCtx, serviceID)
+		if err != nil {
+			return err
+		}
+		fresh.Status = domain.ServiceActive
+		fresh.SuspendReason = ""
+		meta := metaMap(fresh.PanelMeta)
+		delete(meta, metaSuspendedAt)
+		fresh.PanelMeta = marshalMeta(meta)
+		svc = fresh
+		return s.d.Services.Update(txCtx, fresh)
+	})
+	if err != nil {
 		return wrap(err)
 	}
 
@@ -788,7 +862,13 @@ func (s *Service) cleanupDynamicPackage(ctx context.Context, svc *domain.Service
 // package left behind with no remaining services is deleted (same rule as
 // terminate) so resizes don't strand near-duplicate spec packages.
 func (s *Service) ProvisionChangePackage(ctx context.Context, serviceID int64) error {
-	svc, err := s.d.Services.GetByID(ctx, serviceID)
+	// The row lock waits for the upgrade payment that queued this job to commit;
+	// a plain read could still see, and later write back, the old product.
+	var svc *domain.Service
+	err := s.d.Tx.WithinTx(ctx, func(txCtx context.Context) (err error) {
+		svc, err = s.d.Services.GetByIDForUpdate(txCtx, serviceID)
+		return err
+	})
 	if err != nil {
 		return wrap(err)
 	}
@@ -873,9 +953,10 @@ func (s *Service) NotifyProvisionFailure(ctx context.Context, serviceID int64, t
 // Cross-service: ports.ServiceRenewer (consumed by billing.ProcessPaid)
 
 // RenewService advances next_due_date by one billing cycle after a paid
-// renewal invoice and unsuspends a suspended service.
+// renewal invoice and unsuspends a suspended service. The row lock is held by
+// the payment transaction, so a concurrent suspend cannot interleave.
 func (s *Service) RenewService(ctx context.Context, serviceID int64) error {
-	svc, err := s.d.Services.GetByID(ctx, serviceID)
+	svc, err := s.d.Services.GetByIDForUpdate(ctx, serviceID)
 	if err != nil {
 		return wrap(err)
 	}
@@ -1392,7 +1473,9 @@ func (s *Service) cancelOpenRenewalInvoices(ctx context.Context, svc *domain.Ser
 					if _, err := domain.TransitionInvoice(inv.Status, domain.InvoiceCancelled); err != nil {
 						return err
 					}
-					if err := s.d.Invoices.UpdateStatus(ctx, inv.ID, domain.InvoiceCancelled, nil); err != nil {
+					// CONFLICT: paid meanwhile, so it must stay paid.
+					if err := s.d.Invoices.UpdateStatus(ctx, inv.ID, domain.InvoiceCancelled, nil); err != nil &&
+						apperr.From(err).Code != apperr.CodeConflict {
 						return wrap(err)
 					}
 					break
@@ -1495,12 +1578,17 @@ func (s *Service) UpgradeService(ctx context.Context, actorUserID, clientID, ser
 		if summary := upgradeSpecSummary(upSpecs); summary != "" {
 			desc += " - " + summary
 		}
+		taxRate := svc.TaxRate
+		if taxRate == nil {
+			taxRate = target.TaxRate
+		}
 		inv, err := s.d.Billing.CreateInvoice(ctx, ports.CreateInvoiceInput{
 			ClientID: svc.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: desc,
 				Amount:      diff,
 				Taxed:       true,
+				TaxRate:     taxRate,
 				RelatedType: domain.RelatedServiceUpgrade,
 				RelatedID:   svc.ID,
 			}},
@@ -1916,7 +2004,7 @@ func (s *Service) AdminUpdateService(ctx context.Context, actorUserID, serviceID
 	}
 	if in.Domain == nil && in.Username == nil && in.ServerID == nil && in.BillingCycle == nil &&
 		in.RecurringAmount == nil && in.NextDueDate == nil && in.RegistrationDate == nil &&
-		in.TerminatedAt == nil && in.SuspendReason == nil && in.Notes == nil {
+		in.TerminatedAt == nil && in.SuspendReason == nil && in.Notes == nil && !in.TaxRate.Set {
 		return nil, apperr.Validation("nothing to update")
 	}
 	svc, err := s.d.Services.GetByID(ctx, serviceID)
@@ -1995,6 +2083,11 @@ func (s *Service) AdminUpdateService(ctx context.Context, actorUserID, serviceID
 		svc.Notes = *in.Notes
 		after["notes"] = *in.Notes
 	}
+	if in.TaxRate.Set {
+		before["tax_rate"] = svc.TaxRate
+		svc.TaxRate = in.TaxRate.Rate
+		after["tax_rate"] = in.TaxRate.Rate
+	}
 
 	if err := s.d.Services.Update(ctx, svc); err != nil {
 		return nil, wrap(err)
@@ -2028,6 +2121,9 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 	if err := s.val.Struct(in); err != nil {
 		return nil, err
 	}
+	if err := s.checkModule(ctx, in.Module); err != nil {
+		return nil, err
+	}
 	if in.GroupID != nil {
 		if _, err := s.d.Servers.GetGroupByID(ctx, *in.GroupID); err != nil {
 			return nil, wrap(err)
@@ -2058,7 +2154,8 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 		server.Active = *in.Active
 	}
 	if server.Port == 0 {
-		server.Port = defaultPort(server.Module)
+		p, _ := s.panel(server.Module)
+		server.Port = p.Port
 	}
 	if err := s.encryptServerSecrets(server, in.Password, in.APIToken); err != nil {
 		return nil, err
@@ -2075,6 +2172,9 @@ func (s *Service) CreateServer(ctx context.Context, actorUserID int64, in Server
 // UpdateServer updates a server; empty secret fields keep the stored values.
 func (s *Service) UpdateServer(ctx context.Context, actorUserID, id int64, in ServerInput) (*domain.Server, error) {
 	if err := s.val.Struct(in); err != nil {
+		return nil, err
+	}
+	if err := s.checkModule(ctx, in.Module); err != nil {
 		return nil, err
 	}
 	server, err := s.d.Servers.GetServerByID(ctx, id)
@@ -2143,17 +2243,6 @@ func (s *Service) encryptServerSecrets(server *domain.Server, password, apiToken
 	return nil
 }
 
-func defaultPort(module domain.ServerModuleName) int {
-	switch module {
-	case domain.ModuleCpanel:
-		return 2087
-	case domain.ModuleDirectAdmin:
-		return 2222
-	default:
-		return 0
-	}
-}
-
 // DeleteServer removes a server that hosts no live accounts.
 func (s *Service) DeleteServer(ctx context.Context, actorUserID, id int64) error {
 	server, err := s.d.Servers.GetServerByID(ctx, id)
@@ -2183,6 +2272,9 @@ func (s *Service) DeleteServer(ctx context.Context, actorUserID, id int64) error
 // invalid input / internal faults return an error.
 func (s *Service) TestConnection(ctx context.Context, in TestConnectionInput) (*TestConnectionResult, error) {
 	if err := s.val.Struct(in); err != nil {
+		return nil, err
+	}
+	if err := s.checkModule(ctx, in.Module); err != nil {
 		return nil, err
 	}
 	var stored *domain.Server
@@ -2253,7 +2345,8 @@ func (s *Service) mergeTestConfig(in TestConnectionInput, stored *domain.Server)
 		cfg.UseSSL = true
 	}
 	if cfg.Port == 0 {
-		cfg.Port = defaultPort(cfg.Module)
+		p, _ := s.panel(cfg.Module)
+		cfg.Port = p.Port
 	}
 	return cfg, nil
 }

@@ -23,7 +23,6 @@ test.describe('store landing + client support list', () => {
 	test('public store landing lists products and store nav', async ({ page }) => {
 		test.setTimeout(45_000);
 		await page.goto('/order');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('product-list')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId('product-groups')).toBeVisible();
 		await expect(page.getByTestId('domain-search-link')).toBeVisible();
@@ -51,7 +50,6 @@ test.describe('store landing + client support list', () => {
 		await setSessionCookies(context, client.accessToken);
 
 		await page.goto('/support');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('ticket-status-filter')).toBeVisible({ timeout: 15_000 });
 		await expect(page.getByTestId('ticket-list')).toBeVisible();
 

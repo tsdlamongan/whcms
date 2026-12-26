@@ -86,7 +86,6 @@ test.describe('domain search loading feedback', () => {
 
 	test('order/domain: spinner + locked button while searching, repeat submits ignored', async ({ page }) => {
 		await page.goto('/order/domain');
-		await page.waitForLoadState('networkidle');
 
 		const { release, seen } = await holdDomainSearch(page);
 		const domain = `${uniqueDomainLabel()}.e2e.test`;
@@ -119,7 +118,6 @@ test.describe('domain search loading feedback', () => {
 	test('order/domain: previous results are inert while a new search runs', async ({ page }) => {
 		const first = `${uniqueDomainLabel()}.e2e.test`;
 		await page.goto(`/order/domain?q=${encodeURIComponent(first)}`);
-		await page.waitForLoadState('networkidle');
 		const results = page.getByTestId('domain-results');
 		await expect(results).toBeVisible({ timeout: 15_000 });
 		await expect(results).not.toHaveClass(/ca-loading/);
@@ -139,7 +137,6 @@ test.describe('domain search loading feedback', () => {
 
 	test('home hero search shows a spinner while the search page loads', async ({ page }) => {
 		await page.goto('/');
-		await page.waitForLoadState('networkidle');
 
 		const { release, seen } = await holdDomainSearch(page);
 		const domain = `${uniqueDomainLabel()}.e2e.test`;

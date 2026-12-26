@@ -62,7 +62,7 @@
 </script>
 
 <svelte:head>
-	<title>{pageTitle} — {appName}</title>
+	<title>{pageTitle} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb
@@ -165,7 +165,7 @@
 						class={`flex flex-wrap items-center justify-between gap-2 px-4 py-2.5 ${
 							own ? 'bg-primary/5' : 'bg-gray-50'
 						}`}
-						style="border-bottom:1px solid rgba(0,0,0,.08)"
+						style="border-bottom:1px solid var(--ca-border-soft)"
 					>
 						<div class="flex items-center gap-2">
 							<span class="text-sm font-semibold text-gray-800">{reply.author_name}</span>
@@ -255,7 +255,7 @@
 										)
 									);
 								}
-								await update({ reset: false });
+								await update({ reset: false, navigate: false });
 							};
 						}}
 					>
@@ -328,7 +328,7 @@
 							)
 						);
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		></form>

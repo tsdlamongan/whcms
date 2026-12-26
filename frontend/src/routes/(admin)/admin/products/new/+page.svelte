@@ -10,7 +10,7 @@
 </script>
 
 <svelte:head>
-	<title>Create New Product — {appName} Admin</title>
+	<title>Create New Product — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Create New Product</h1>
@@ -25,6 +25,7 @@
 <ProductForm
 	groups={data.groups}
 	serverGroups={data.serverGroups}
+	modules={data.modules}
 	templateKeys={data.templateKeys}
 	{errorText}
 	errorKey={form?.errorKey}

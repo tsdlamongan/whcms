@@ -1176,3 +1176,22 @@ func TestImpersonateInactiveUser(t *testing.T) {
 	assertCode(t, err, apperr.CodeConflict)
 	assert.Empty(t, e.tokens.issued)
 }
+
+// notes_admin is the staff's private note: the client's own profile calls must not carry it.
+func TestMeAndUpdateMeHideAdminNotes(t *testing.T) {
+	e := newFixture()
+	u := activeUser()
+	withUser(e, u)
+	stored := &domain.Client{ID: 77, UserID: u.ID, FirstName: "Budi", NotesAdmin: "chargeback risk"}
+	withClient(e, stored)
+
+	me, err := e.service().Me(ctx, u.ID)
+	require.NoError(t, err)
+	assert.Empty(t, me.Client.NotesAdmin)
+
+	first := "Budi"
+	me, err = e.service().UpdateMe(ctx, u.ID, auth.UpdateMeRequest{FirstName: &first})
+	require.NoError(t, err)
+	assert.Empty(t, me.Client.NotesAdmin)
+	assert.Equal(t, "chargeback risk", stored.NotesAdmin, "the stored note is untouched")
+}

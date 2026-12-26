@@ -3,7 +3,7 @@ package turnstile
 import (
 	"net/url"
 
-	"github.com/tsdlamongan/whcms/backend/internal/integration/redact"
+	"github.com/tsdlamongan/whcms/backend/pkg/redact"
 )
 
 // redactedPlaceholder replaces sensitive values in integration logs.

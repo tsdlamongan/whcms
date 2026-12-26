@@ -2,14 +2,14 @@
 	import { navigating, page } from '$app/state';
 	import { t } from '$lib/i18n';
 	import type { Snippet } from 'svelte';
-	import '../../styles/twentyone.css';
+	import '../../styles/client.css';
 	import CaBreadcrumb from './CaBreadcrumb.svelte';
 	import CaFooter from './CaFooter.svelte';
 	import CaHeader from './CaHeader.svelte';
 	import CaNav from './CaNav.svelte';
 
 	/**
-	 * Twenty-One shared shell - header + primary nav + optional breadcrumb + footer
+	 * Client area shared shell - header + primary nav + optional breadcrumb + footer
 	 * around the page `children`. Scoped entirely under `.ca` so the theme never
 	 * leaks into the admin (`.hp-admin`) area.
 	 *

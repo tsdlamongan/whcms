@@ -142,6 +142,9 @@ const (
 	TxFailed   TransactionStatus = "failed"
 	TxExpired  TransactionStatus = "expired"
 	TxRefunded TransactionStatus = "refunded"
+	// TxCredited is a confirmed payment that arrived for a closed invoice and
+	// went to the client's credit balance.
+	TxCredited TransactionStatus = "credited"
 )
 
 // Gateway identifies how an invoice was paid.

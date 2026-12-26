@@ -36,7 +36,7 @@
 </script>
 
 <svelte:head>
-	<title>Services — {appName} Admin</title>
+	<title>Services — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Services</h1>
@@ -141,10 +141,9 @@
 					<td class="c"><span class={`hp-badge ${statusClass(s.status)}`}>{s.status}</span></td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999">No services found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">No services found</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>

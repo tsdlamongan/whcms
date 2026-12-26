@@ -3,10 +3,8 @@ import { apiFetch, type PageMeta } from '$lib/server/api';
 import { fail } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 import {
-	GATEWAYS,
 	TRANSACTION_STATUSES,
 	type AdminTransaction,
-	type Gateway,
 	type TransactionStatus
 } from '../invoices/types';
 
@@ -19,8 +17,7 @@ export const load: PageServerLoad = async (event) => {
 	const status = (TRANSACTION_STATUSES as string[]).includes(rawStatus)
 		? (rawStatus as TransactionStatus)
 		: '';
-	const rawGateway = url.searchParams.get('gateway') ?? '';
-	const gateway = (GATEWAYS as string[]).includes(rawGateway) ? (rawGateway as Gateway) : '';
+	const gateway = (url.searchParams.get('gateway') ?? '').trim();
 	const search = (url.searchParams.get('search') ?? '').trim();
 	const dateFrom = url.searchParams.get('date_from') ?? '';
 	const dateTo = url.searchParams.get('date_to') ?? '';
@@ -59,7 +56,6 @@ export const load: PageServerLoad = async (event) => {
 		dateFrom,
 		dateTo,
 		statusOptions: TRANSACTION_STATUSES,
-		gatewayOptions: GATEWAYS,
 		errorMessage
 	};
 };

@@ -4,7 +4,7 @@
 	import HpModal from '$lib/components/hp/HpModal.svelte';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import type { PageProps } from './$types';
 
@@ -44,6 +44,7 @@
 	);
 	let billingCycleField = $state(untrack(() => data.service.billing_cycle));
 	let recurringAmountField = $state(untrack(() => data.service.recurring_amount ?? 0));
+	let taxRateField = $state(untrack(() => String(data.service.tax_rate ?? '')));
 	let registrationDateField = $state(
 		untrack(() => data.service.registration_date?.slice(0, 10) ?? '')
 	);
@@ -112,7 +113,7 @@
 				// bound overview fields in the DOM even though their $state values
 				// (only synced from `data` once at mount) still hold the just-saved
 				// values - the fields would visibly go empty until a manual reload.
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -134,7 +135,7 @@
 </script>
 
 <svelte:head>
-	<title>{service.product_name ?? `Service #${service.id}`} — {appName} Admin</title>
+	<title>{service.product_name ?? `Service #${service.id}`} — {appName()} Admin</title>
 </svelte:head>
 
 <div
@@ -146,8 +147,10 @@
 			<span
 				data-testid="service-status"
 				class={`hp-badge ${service.status}`}
-				style="margin-left:8px;vertical-align:middle">{service.status}</span
+				style="margin-left:8px;vertical-align:middle"
 			>
+				{service.status}
+			</span>
 		</h1>
 		<p style="color:#888;font-size:12px;margin:0">{service.domain || `#${service.id}`}</p>
 	</div>
@@ -173,8 +176,10 @@
 		A package change is pending, awaiting payment of invoice #{service.pending_upgrade.invoice_id}.
 		<a
 			href={`/admin/invoices/${service.pending_upgrade.invoice_id}`}
-			style="font-weight:600;text-decoration:underline;margin-left:4px">View Invoice</a
+			style="font-weight:600;text-decoration:underline;margin-left:4px"
 		>
+			View Invoice
+		</a>
 	</div>
 {/if}
 
@@ -190,8 +195,10 @@
 		{/if}
 		<a
 			href="/admin/services/cancellation-requests"
-			style="font-weight:600;text-decoration:underline;margin-left:4px">Review Requests</a
+			style="font-weight:600;text-decoration:underline;margin-left:4px"
 		>
+			Review Requests
+		</a>
 	</div>
 {/if}
 
@@ -312,6 +319,22 @@
 							data-testid="service-field-recurring_amount"
 						/>
 						<div class="hp-help" style="margin-top:3px">Rupiah, whole numbers only.</div>
+					</div>
+				</div>
+				<div class="hp-formrow">
+					<label for="field-tax_rate">Tax Rate (%)</label>
+					<div class="hp-field">
+						<input
+							id="field-tax_rate"
+							name="tax_rate"
+							inputmode="decimal"
+							class="hp-input"
+							bind:value={taxRateField}
+							data-testid="service-field-tax_rate"
+						/>
+						<div class="hp-help" style="margin-top:3px">
+							Used on renewal invoices. Leave blank to use the product's rate. 0 means no tax.
+						</div>
 					</div>
 				</div>
 				<div class="hp-formrow">
@@ -619,9 +642,9 @@
 			</div>
 		</div>
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-			<button type="button" class="hp-btn" onclick={() => (changePackageOpen = false)}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (changePackageOpen = false)}>
+				Cancel
+			</button>
 			<span data-testid="service-change-package-submit">
 				<button
 					type="submit"
@@ -732,9 +755,9 @@
 			</div>
 		</div>
 		<div style="display:flex;justify-content:flex-end;gap:8px;margin-top:8px">
-			<button type="button" class="hp-btn" onclick={() => (changePasswordOpen = false)}
-				>Cancel</button
-			>
+			<button type="button" class="hp-btn" onclick={() => (changePasswordOpen = false)}>
+				Cancel
+			</button>
 			<span data-testid="service-change-password-submit">
 				<button
 					type="submit"

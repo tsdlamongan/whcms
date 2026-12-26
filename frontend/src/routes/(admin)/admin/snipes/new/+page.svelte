@@ -29,7 +29,7 @@
 </script>
 
 <svelte:head>
-	<title>Start a Domain Hunt — {appName} Admin</title>
+	<title>Start a Domain Hunt — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Start a Domain Hunt</h1>
@@ -75,7 +75,7 @@
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>

@@ -262,7 +262,7 @@ func (r *Repo) listArticles(ctx context.Context, categoryID int64, publishedOnly
 	where := `deleted_at IS NULL`
 	args := []any{}
 	if publishedOnly {
-		where += ` AND published`
+		where += ` AND published AND category_id IN (SELECT id FROM kb_categories WHERE NOT hidden AND deleted_at IS NULL)`
 	} else {
 		switch p.Status {
 		case "published":

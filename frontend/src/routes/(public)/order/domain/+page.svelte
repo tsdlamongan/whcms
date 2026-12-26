@@ -126,7 +126,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('orderfe.domain.title')} — {appName}</title>
+	<title>{t('orderfe.domain.title')} — {appName()}</title>
 </svelte:head>
 
 <h1 class="ca-h1">{t('orderfe.domain.title')}</h1>
@@ -182,7 +182,8 @@
 				description={t('orderfe.domain.emptyDesc')}
 			>
 				{#snippet icon()}
-					<i class="fas fa-search" style="font-size:34px;color:#c7ccd1;" aria-hidden="true"></i>
+					<i class="fas fa-search" style="font-size:34px;color:var(--ca-faint);" aria-hidden="true"
+					></i>
 				{/snippet}
 			</EmptyState>
 		</div>
@@ -204,8 +205,9 @@
 							class="ca-badge ca-badge--gray"
 							title={t('orderfe.domain.notOfferedHint', { ext: extensionOf(result.name) })}
 							data-testid={`domain-not-offered-${result.name}`}
-							>{t('orderfe.domain.notOffered')}</span
 						>
+							{t('orderfe.domain.notOffered')}
+						</span>
 					{:else if result.available}
 						<span class="ca-badge ca-badge--success">{t('orderfe.domain.available')}</span>
 						{#if result.premium}
@@ -216,8 +218,9 @@
 								class="ca-badge ca-badge--info"
 								title={t('orderfe.domain.docsRequiredHint')}
 								data-testid={`domain-docs-badge-${result.name}`}
-								>{t('orderfe.domain.docsRequired')}</span
 							>
+								{t('orderfe.domain.docsRequired')}
+							</span>
 						{/if}
 					{:else}
 						<span class="ca-badge ca-badge--danger">{t('orderfe.domain.taken')}</span>
@@ -228,17 +231,17 @@
 					{#if result.sellable === false}
 						<span class="ca-muted">—</span>
 					{:else}
-						<MoneyText amount={estimatedTotal(result)} class="font-bold" /><span class="ca-muted"
-							>{t('orderfe.domain.perYear')}</span
-						>
+						<MoneyText amount={estimatedTotal(result)} class="font-bold" /><span class="ca-muted">
+							{t('orderfe.domain.perYear')}
+						</span>
 					{/if}
 				</div>
 
 				<div class="ca-dom-action">
 					{#if result.sellable === false}
-						<span class="ca-muted" style="font-size:0.85rem;"
-							>{t('orderfe.domain.notOfferedHint', { ext: extensionOf(result.name) })}</span
-						>
+						<span class="ca-muted" style="font-size:0.85rem;">
+							{t('orderfe.domain.notOfferedHint', { ext: extensionOf(result.name) })}
+						</span>
 					{:else if cart.hasDomain(result.name)}
 						<a
 							href="/order/cart"
@@ -363,7 +366,9 @@
 		</div>
 
 		{#if transferError}
-			<p style="margin-top:10px;color:#c43c35;font-size:0.9rem;" role="alert">{transferError}</p>
+			<p style="margin-top:10px;color:var(--ca-danger);font-size:0.9rem;" role="alert">
+				{transferError}
+			</p>
 		{/if}
 
 		<button

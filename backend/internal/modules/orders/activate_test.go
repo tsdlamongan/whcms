@@ -9,6 +9,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/modules/orders"
+	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 
 	"github.com/stretchr/testify/assert"
@@ -334,4 +335,24 @@ func TestActivateOrderNotificationFailureDoesNotFail(t *testing.T) {
 	svc := orders.New(e.deps)
 
 	assert.NoError(t, svc.ActivateOrder(context.Background(), 100), "notification failure never undoes activation")
+}
+
+// A concurrent accept/payment that already claimed the order must not create a
+// second service or enqueue a second job.
+func TestActivateOrderLosingTheClaimCreatesNothing(t *testing.T) {
+	e := newFixture()
+	pendingOrderEnv(e)
+	e.orderRepo.UpdateStatusFn = func(context.Context, int64, domain.OrderStatus) error {
+		return apperr.Conflict("order is active, cannot become active")
+	}
+	e.services.CreateFn = func(context.Context, *domain.Service) error {
+		t.Fatal("no service may be created")
+		return nil
+	}
+	e.enqueuer.EnqueueFn = func(context.Context, string, any, ...ports.JobOption) error {
+		t.Fatal("no job may be enqueued")
+		return nil
+	}
+	err := orders.New(e.deps).ActivateOrder(context.Background(), 1)
+	assert.Equal(t, apperr.CodeConflict, apperr.From(err).Code)
 }

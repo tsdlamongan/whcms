@@ -6,6 +6,7 @@ import (
 	"io"
 	"log/slog"
 	"net/http/httptest"
+	"slices"
 	"strings"
 	"testing"
 
@@ -13,6 +14,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/modules/install"
 	transporthttp "github.com/tsdlamongan/whcms/backend/internal/transport/http"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/httpx"
 
 	"github.com/gofiber/fiber/v3"
 	"github.com/stretchr/testify/assert"
@@ -24,7 +26,7 @@ var discardLog = slog.New(slog.NewTextHandler(io.Discard, nil))
 // fakeSvc implements install.ServiceAPI with function fields.
 type fakeSvc struct {
 	StatusFn       func(ctx context.Context) (*install.StatusResponse, error)
-	CreateAdminFn  func(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error)
+	CreateAdminFn  func(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error)
 	SaveSettingsFn func(ctx context.Context, actorUserID int64, in install.SiteSettingsRequest) error
 }
 
@@ -35,9 +37,9 @@ func (f *fakeSvc) Status(ctx context.Context) (*install.StatusResponse, error) {
 	return &install.StatusResponse{ConfigReady: true}, nil
 }
 
-func (f *fakeSvc) CreateAdmin(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error) {
+func (f *fakeSvc) CreateAdmin(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error) {
 	if f.CreateAdminFn != nil {
-		return f.CreateAdminFn(ctx, in)
+		return f.CreateAdminFn(ctx, setupCode, in)
 	}
 	return &domain.User{ID: 1, Email: in.Email}, nil
 }
@@ -51,9 +53,33 @@ func (f *fakeSvc) SaveSettings(ctx context.Context, actorUserID int64, in instal
 
 var _ install.ServiceAPI = (*fakeSvc)(nil)
 
-func newApp(svc install.ServiceAPI) *fiber.App {
+// fakeMW authenticates every request as role; an empty role has no token.
+type fakeMW struct{ role string }
+
+func (m fakeMW) RequireAuth() fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if m.role == "" {
+			return apperr.Unauthorized("missing bearer token")
+		}
+		httpx.SetIdentity(c, httpx.AuthIdentity{UserID: 7, Role: m.role})
+		return c.Next()
+	}
+}
+
+func (m fakeMW) RequireRole(roles ...string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if !slices.Contains(roles, m.role) {
+			return apperr.Forbidden("insufficient role")
+		}
+		return c.Next()
+	}
+}
+
+func newApp(svc install.ServiceAPI) *fiber.App { return newAppAs(svc, "admin") }
+
+func newAppAs(svc install.ServiceAPI, role string) *fiber.App {
 	app := fiber.New(fiber.Config{ErrorHandler: transporthttp.ErrorHandler(discardLog)})
-	install.NewHandler(svc).RegisterRoutes(app.Group("/api/v1"))
+	install.NewHandler(svc, fakeMW{role: role}).RegisterRoutes(app.Group("/api/v1"))
 	return app
 }
 
@@ -106,7 +132,7 @@ func TestHandlerStatusPropagatesError(t *testing.T) {
 
 func TestHandlerCreateAdmin(t *testing.T) {
 	var got install.CreateAdminRequest
-	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error) {
+	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error) {
 		got = in
 		return &domain.User{ID: 99, Email: in.Email}, nil
 	}}
@@ -124,7 +150,7 @@ func TestHandlerCreateAdminRejectsBadBody(t *testing.T) {
 }
 
 func TestHandlerCreateAdminConflictOnceInstalled(t *testing.T) {
-	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, in install.CreateAdminRequest) (*domain.User, error) {
+	svc := &fakeSvc{CreateAdminFn: func(ctx context.Context, setupCode string, in install.CreateAdminRequest) (*domain.User, error) {
 		return nil, apperr.Conflict("already installed")
 	}}
 	status, env := doJSON(t, newApp(svc), "POST", "/api/v1/install/admin",
@@ -143,7 +169,19 @@ func TestHandlerSaveSettings(t *testing.T) {
 	status, env := doJSON(t, newApp(svc), "POST", "/api/v1/install/settings", `{"company_name":"Acme"}`)
 	require.Equal(t, fiber.StatusOK, status)
 	assert.Nil(t, env.Error)
-	assert.Equal(t, int64(0), gotActor)
+	assert.Equal(t, int64(7), gotActor, "audited as the signed-in admin")
+}
+
+func TestHandlerSaveSettingsRequiresAdmin(t *testing.T) {
+	svc := &fakeSvc{SaveSettingsFn: func(context.Context, int64, install.SiteSettingsRequest) error {
+		t.Fatal("settings must not be written")
+		return nil
+	}}
+	for role, want := range map[string]int{"": fiber.StatusUnauthorized, "client": fiber.StatusForbidden, "staff": fiber.StatusForbidden} {
+		status, env := doJSON(t, newAppAs(svc, role), "POST", "/api/v1/install/settings", `{"company_email":"x@example.test"}`)
+		assert.Equal(t, want, status, "role %q", role)
+		require.NotNil(t, env.Error)
+	}
 }
 
 func TestHandlerSaveSettingsPropagatesError(t *testing.T) {

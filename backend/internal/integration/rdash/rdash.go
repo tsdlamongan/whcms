@@ -387,11 +387,17 @@ type dnsRecordItem struct {
 	TTL     int    `json:"ttl"`
 }
 
+// hasPriority reports whether the registrar puts the priority in front of the
+// content for this record type.
+func hasPriority(recType string) bool {
+	return strings.EqualFold(recType, "MX") || strings.EqualFold(recType, "SRV")
+}
+
 // toPort maps a wire DNS record onto ports.DNSRecord, splitting the
-// "priority value" MX content back into Prio/Value.
+// "priority value" MX/SRV content back into Prio/Value.
 func (it dnsRecordItem) toPort() ports.DNSRecord {
 	rec := ports.DNSRecord{Type: strings.ToUpper(it.Type), Host: it.Prefix, Value: it.Content, TTL: it.TTL}
-	if strings.EqualFold(it.Type, "MX") {
+	if hasPriority(it.Type) {
 		if prio, val, ok := splitPriority(it.Content); ok {
 			rec.Prio, rec.Value = prio, val
 		}
@@ -399,7 +405,7 @@ func (it dnsRecordItem) toPort() ports.DNSRecord {
 	return rec
 }
 
-// splitPriority parses a "<priority> <value>" MX content string.
+// splitPriority parses a "<priority> <value>" MX/SRV content string.
 func splitPriority(content string) (int, string, bool) {
 	parts := strings.SplitN(strings.TrimSpace(content), " ", 2)
 	if len(parts) != 2 {
@@ -796,7 +802,7 @@ func (c *Client) UpdateDNSRecords(ctx context.Context, name string, recs []ports
 	form := url.Values{}
 	for i, rec := range recs {
 		content := rec.Value
-		if strings.EqualFold(rec.Type, "MX") {
+		if hasPriority(rec.Type) {
 			content = fmt.Sprintf("%d %s", rec.Prio, rec.Value)
 		}
 		ttl := rec.TTL

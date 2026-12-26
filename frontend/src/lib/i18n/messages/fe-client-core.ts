@@ -11,10 +11,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				copy: 'Salin',
 				copied: 'Disalin ke papan klip.'
 			},
-			nav: {
-				openMenu: 'Buka menu',
-				main: 'Navigasi utama'
-			},
 			dashboard: {
 				activeServices: 'Layanan Aktif',
 				domains: 'Domain',
@@ -123,10 +119,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				actions: 'Actions',
 				copy: 'Copy',
 				copied: 'Copied to clipboard.'
-			},
-			nav: {
-				openMenu: 'Open menu',
-				main: 'Main navigation'
 			},
 			dashboard: {
 				activeServices: 'Active Services',

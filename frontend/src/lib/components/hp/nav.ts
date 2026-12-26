@@ -1,7 +1,5 @@
 /**
- * HostPanel admin navigation model - ported from HostPanel.dc.html's buildNav /
- * buildSidebar, with the mockup's client-side `go(screen)` handlers replaced by
- * real SvelteKit admin routes. The top navbar is constant; the left sidebar is
+ * HostPanel admin navigation model. The top navbar is constant; the left sidebar is
  * contextual and derived from the current pathname (`sidebarKind`).
  */
 
@@ -37,7 +35,7 @@ export type SidebarKind = 'dashboard' | 'clients' | 'billing' | 'support' | 'con
 /** Top navbar "+" (Add New) quick actions. */
 export const addNewLinks: HpLink[] = [
 	{ label: 'New Client', href: '/admin/clients/new' },
-	{ label: 'New Order', href: '/admin/orders' },
+	{ label: 'New Order', href: '/admin/orders/new' },
 	{ label: 'New Invoice', href: '/admin/invoices/new' },
 	{ label: 'New Product', href: '/admin/products/new' },
 	{ label: 'New Ticket', href: '/admin/tickets' }
@@ -63,7 +61,7 @@ export const topMenus: HpNavMenu[] = [
 		links: [
 			{ label: 'List All Orders', href: '/admin/orders' },
 			{ label: 'Pending Orders', href: '/admin/orders?status=pending' },
-			{ label: 'Add New Order', href: '/admin/orders' },
+			{ label: 'Add New Order', href: '/admin/orders/new' },
 			{ label: 'Fraud Orders', href: '/admin/orders?status=fraud' }
 		]
 	},
@@ -119,6 +117,7 @@ export const topMenus: HpNavMenu[] = [
 		label: 'Addons',
 		href: '/admin/registrars',
 		links: [
+			{ label: 'Plugins', href: '/admin/plugins' },
 			{ label: 'Domain Registrars', href: '/admin/registrars' },
 			{ label: 'Domain Addons', href: '/admin/domains/addons' },
 			{ label: 'Domain Snipe Plans', href: '/admin/snipes/plans' }
@@ -150,6 +149,7 @@ export function sidebarKind(pathname: string): SidebarKind {
 		p.startsWith('/admin/coupons') ||
 		p.startsWith('/admin/domains') ||
 		p.startsWith('/admin/servers') ||
+		p.startsWith('/admin/plugins') ||
 		p.startsWith('/admin/gateways') ||
 		p.startsWith('/admin/registrars') ||
 		p.startsWith('/admin/settings') ||
@@ -266,6 +266,7 @@ export function sidebarSections(kind: SidebarKind): HpSideSection[] {
 					links: [
 						{ label: 'General Settings', href: '/admin/settings' },
 						{ label: 'Setup Overview', href: '/admin/settings/overview' },
+						{ label: 'Plugins', href: '/admin/plugins' },
 						{ label: 'Email Templates', href: '/admin/email-templates' },
 						{ label: 'Client Groups', href: '/admin/settings' }
 					]
@@ -303,7 +304,7 @@ export function sidebarSections(kind: SidebarKind): HpSideSection[] {
 					icon: 'fas fa-bolt',
 					links: [
 						{ label: 'Add New Client', href: '/admin/clients/new' },
-						{ label: 'Add New Order', href: '/admin/orders' },
+						{ label: 'Add New Order', href: '/admin/orders/new' },
 						{ label: 'Create New Invoice', href: '/admin/invoices/new' },
 						{ label: 'Open New Ticket', href: '/admin/tickets' },
 						{ label: 'View Reports', href: '/admin/reports/revenue' },
@@ -345,6 +346,7 @@ export function pageTitle(pathname: string): string {
 		['/admin/domains/addons', 'Domain Addons'],
 		['/admin/domains', 'Domains/TLDs'],
 		['/admin/servers', 'Servers'],
+		['/admin/plugins', 'Plugins'],
 		['/admin/gateways', 'Payment Gateways'],
 		['/admin/registrars', 'Domain Registrars'],
 		['/admin/settings/overview', 'System Settings'],
@@ -352,6 +354,7 @@ export function pageTitle(pathname: string): string {
 		['/admin/email-templates', 'Email Templates'],
 		['/admin/staff', 'Administrator Users'],
 		['/admin/reports', 'Reports'],
+		['/admin/orders/new', 'Add New Order'],
 		['/admin/orders', 'Orders'],
 		['/admin/logs/email', 'Email Log'],
 		['/admin/logs/integration', 'Integration Log'],

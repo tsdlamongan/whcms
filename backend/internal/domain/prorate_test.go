@@ -1,6 +1,7 @@
 package domain_test
 
 import (
+	"math"
 	"testing"
 	"time"
 
@@ -106,4 +107,22 @@ func TestClientHasRegistrantAddress(t *testing.T) {
 	for _, c := range cases {
 		assert.False(t, c.HasRegistrantAddress(), "%+v", c)
 	}
+}
+
+func TestProRata(t *testing.T) {
+	const big = int64(4_000_000_000_000) // big*big does not fit int64
+	assert.EqualValues(t, 135_000, domain.ProRata(150_000, 180_000, 200_000))
+	assert.EqualValues(t, 33, domain.ProRata(100, 1, 3), "rounds down")
+	assert.Equal(t, big, domain.ProRata(big, big, big))
+	assert.Zero(t, domain.ProRata(math.MaxInt64, math.MaxInt64, 1), "does not fit")
+	for _, in := range [][3]int64{{0, 1, 1}, {1, 0, 1}, {1, 1, 0}, {-1, 1, 1}} {
+		assert.Zero(t, domain.ProRata(in[0], in[1], in[2]))
+	}
+}
+
+func TestSpread(t *testing.T) {
+	assert.Equal(t, []int64{33, 33, 34}, domain.Spread(100, []int64{1, 1, 1}), "the parts add up")
+	assert.Equal(t, []int64{0, 30, 0, 70}, domain.Spread(100, []int64{0, 3, 0, 7}))
+	assert.Equal(t, []int64{0, 0}, domain.Spread(100, []int64{0, 0}))
+	assert.Empty(t, domain.Spread(100, nil))
 }

@@ -73,6 +73,10 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				invalid: 'Data record DNS tidak valid.',
 				invalidRow:
 					'Record pada baris {row} tidak valid. Periksa tipe, host, nilai, TTL, dan prioritas.',
+				srvHint:
+					'Nilai SRV ditulis: bobot port target. Contoh: 5 443 sip.example.com. (prioritas diisi di kolom Prioritas)',
+				spfHint:
+					'Server email hanya membaca SPF dari record TXT. Pindahkan nilai SPF Anda ke tipe TXT.',
 				saved: 'Record DNS berhasil disimpan.'
 			},
 			epp: {
@@ -283,6 +287,10 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				unsaved: 'You have unsaved changes.',
 				invalid: 'Invalid DNS record data.',
 				invalidRow: 'Record on row {row} is invalid. Check type, host, value, TTL, and priority.',
+				srvHint:
+					'Write the SRV value as: weight port target. Example: 5 443 sip.example.com. (priority goes in the Priority column)',
+				spfHint:
+					'Mail servers only read SPF from TXT records. Move your SPF value to a TXT record.',
 				saved: 'DNS records saved successfully.'
 			},
 			epp: {

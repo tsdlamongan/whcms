@@ -120,14 +120,12 @@ test.describe('admin Pending Module Actions queue', () => {
 
 		// --- 4. Admin UI: the row is visible, viewable, and dismissible --------------
 		await page.goto('/login');
-		await page.waitForLoadState('networkidle');
 		await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
 		await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
 		await page.locator('button[type="submit"]').click();
 		await page.waitForURL(/\/admin/, { timeout: 15_000 });
 
 		await page.goto('/admin/logs/queue?type=provision:create&state=retry');
-		await page.waitForLoadState('networkidle');
 
 		const row = page
 			.locator('[data-testid^="row-module-action-"]')
@@ -253,7 +251,6 @@ test.describe('admin Pending Module Actions queue', () => {
 			.toBeGreaterThanOrEqual(2);
 
 		await page.goto('/login');
-		await page.waitForLoadState('networkidle');
 		await page.locator('input[name="email"]').fill(ADMIN_EMAIL);
 		await page.locator('input[name="password"]').fill(ADMIN_PASSWORD);
 		await page.locator('button[type="submit"]').click();
@@ -263,7 +260,6 @@ test.describe('admin Pending Module Actions queue', () => {
 		// touches the rows it created, safe alongside other concurrently
 		// running specs' own queue entries.
 		await page.goto('/admin/logs/queue?type=provision:create&state=retry');
-		await page.waitForLoadState('networkidle');
 
 		const dismissAllBtn = page.getByTestId('module-queue-dismiss-all');
 		await expect(dismissAllBtn).toBeVisible({ timeout: 10_000 });

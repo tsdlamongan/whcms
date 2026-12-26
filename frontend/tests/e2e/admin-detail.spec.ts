@@ -25,7 +25,6 @@ import {
 /** Open a list page and click through its first detail link. */
 async function openFirst(page: Page, listPath: string, linkSelector: string): Promise<void> {
 	await page.goto(listPath);
-	await page.waitForLoadState('networkidle');
 	const link = page.locator(linkSelector).first();
 	await expect(link, `expected a detail link on ${listPath}`).toBeVisible({ timeout: 15_000 });
 	await link.click();
@@ -62,7 +61,7 @@ test.describe('admin detail pages', () => {
 	});
 
 	test('order detail renders', async ({ page }) => {
-		await openFirst(page, '/admin/orders', 'a[href^="/admin/orders/"]');
+		await openFirst(page, '/admin/orders', 'a[href^="/admin/orders/"]:not([href$="/new"])');
 		await expect(page).toHaveURL(/\/admin\/orders\/\d+/);
 		await expect(page.getByTestId('order-number')).toBeVisible({ timeout: 15_000 });
 	});
@@ -88,7 +87,6 @@ test.describe('admin detail pages', () => {
 	test('create a new client via the admin form', async ({ page }) => {
 		test.setTimeout(60_000);
 		await page.goto('/admin/clients/new');
-		await page.waitForLoadState('networkidle');
 
 		const email = `${unique('admin-created')}@e2e.test`;
 		await page.getByTestId('client-field-email').fill(email);

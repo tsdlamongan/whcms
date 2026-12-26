@@ -70,7 +70,6 @@ test.describe('admin domain snipe plans', () => {
 		const name = unique('plan');
 
 		await page.goto('/admin/snipes/plans');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('snipe-plan-add').click();
 		const form = page.getByTestId('snipe-plan-form');
 		await expect(form).toBeVisible();
@@ -116,7 +115,6 @@ test.describe('admin domain snipe plans', () => {
 	test('the server rejects an invalid plan with a readable error', async ({ page }) => {
 		test.setTimeout(90_000);
 		await page.goto('/admin/snipes/plans');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('snipe-plan-add').click();
 		// Bypass the browser's own min/required checks so the SERVER's rules answer.
 		await page

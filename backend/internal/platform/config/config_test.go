@@ -42,9 +42,6 @@ func TestLoadDefaults(t *testing.T) {
 	assert.Equal(t, "http://localhost:9000", c.RustFSEndpoint)
 	assert.Equal(t, "whmcs", c.RustFSBucket)
 	assert.False(t, c.RustFSUseSSL)
-	assert.Equal(t, "sandbox", c.DuitkuEnv)
-	assert.Equal(t, "https://sandbox.duitku.com", c.DuitkuBaseURL, "derived from sandbox env")
-	assert.Equal(t, "", c.DuitkuBaseURLExplicit, "no explicit DUITKU_BASE_URL was set")
 	assert.Equal(t, "https://api.dewabiz.co.id/v1", c.RDashBaseURL)
 	assert.Equal(t, "log", c.MailDriver)
 	assert.Equal(t, 587, c.SMTPPort)
@@ -60,7 +57,6 @@ func TestLoadExplicitValues(t *testing.T) {
 	env["APP_PORT"] = "9999"
 	env["REDIS_DB"] = "3"
 	env["RUSTFS_USE_SSL"] = "true"
-	env["DUITKU_ENV"] = "production"
 	env["MAIL_DRIVER"] = "http"
 	env["MAIL_HTTP_URL"] = "http://localhost:9090/mail/send"
 	env["WORKER_CONCURRENCY"] = "25"
@@ -72,20 +68,19 @@ func TestLoadExplicitValues(t *testing.T) {
 	assert.Equal(t, 9999, c.AppPort)
 	assert.Equal(t, 3, c.RedisDB)
 	assert.True(t, c.RustFSUseSSL)
-	assert.Equal(t, "https://passport.duitku.com", c.DuitkuBaseURL, "derived from production env")
 	assert.Equal(t, "http", c.MailDriver)
 	assert.Equal(t, 25, c.WorkerConcurrency)
 	assert.Equal(t, "https://hooks.example.test/alert", c.AdminAlertWebhookURL)
 }
 
-func TestLoadExplicitDuitkuBaseURLWins(t *testing.T) {
+func TestEnvReadsPluginVariables(t *testing.T) {
 	env := validEnv()
-	env["DUITKU_BASE_URL"] = "http://localhost:9090"
+	env["ACME_KEY"] = "k"
 	c, err := config.LoadFrom(lookupFrom(env))
 	require.NoError(t, err)
-	assert.Equal(t, "http://localhost:9090", c.DuitkuBaseURL)
-	assert.Equal(t, "http://localhost:9090", c.DuitkuBaseURLExplicit,
-		"raw env pin preserved separately so the live resolver can tell it apart from a mode-derived default")
+	assert.Equal(t, "k", c.Env("ACME_KEY"))
+	assert.Empty(t, c.Env("MISSING"))
+	assert.Empty(t, config.Config{}.Env("ACME_KEY"))
 }
 
 func TestLoadMissingRequired(t *testing.T) {
@@ -149,6 +144,18 @@ func TestLoadRejectsKnownDevSecretsInProduction(t *testing.T) {
 	require.Error(t, err)
 	assert.Contains(t, err.Error(), "JWT_SECRET is a publicly-known development value")
 	assert.Contains(t, err.Error(), "APP_ENCRYPTION_KEY is a publicly-known development value")
+}
+
+func TestLoadRejectsExampleFileSecretsInProduction(t *testing.T) {
+	for _, secret := range []string{"change-me", "change-me-to-a-long-random-string"} {
+		env := validEnv()
+		env["APP_ENV"] = "production"
+		env["JWT_SECRET"] = secret
+
+		_, err := config.LoadFrom(lookupFrom(env))
+		require.Error(t, err, secret)
+		assert.Contains(t, err.Error(), "JWT_SECRET is a publicly-known development value")
+	}
 }
 
 func TestLoadAllowsKnownDevSecretsOutsideProduction(t *testing.T) {
@@ -235,4 +242,17 @@ func TestSMTPInvalidValuesRejected(t *testing.T) {
 			assert.Contains(t, err.Error(), tc.want)
 		})
 	}
+}
+
+func TestEventWebhookNeedsURLAndSecret(t *testing.T) {
+	load := func(url, secret string) error {
+		env := validEnv()
+		env["EVENT_WEBHOOK_URL"], env["EVENT_WEBHOOK_SECRET"] = url, secret
+		_, err := config.LoadFrom(lookupFrom(env))
+		return err
+	}
+	require.NoError(t, load("", ""))
+	require.NoError(t, load("https://hooks.example.test/whcms", "s3cret"))
+	assert.ErrorContains(t, load("https://hooks.example.test/whcms", ""), "EVENT_WEBHOOK_SECRET")
+	assert.ErrorContains(t, load("hooks.example.test", "s3cret"), "EVENT_WEBHOOK_URL")
 }

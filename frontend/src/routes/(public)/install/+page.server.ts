@@ -1,4 +1,5 @@
 import { apiFetch } from '$lib/server/api';
+import { setSessionCookies, type SessionTokens } from '$lib/server/session';
 import { fail, redirect } from '@sveltejs/kit';
 import type { Actions, PageServerLoad } from './$types';
 
@@ -30,6 +31,15 @@ function formValue(form: FormData, key: string): string {
 	return String(form.get(key) ?? '').trim();
 }
 
+/** The setup code the API prints in its log; required until the first admin exists. */
+function setupHeaders(form: FormData): Record<string, string> {
+	return { 'x-install-code': formValue(form, 'setup_code') };
+}
+
+function failure(action: string, error: { code: string; message: string }) {
+	return fail(422, { action, ok: false, code: error.code, message: error.message });
+}
+
 function buildDatabaseUrl(form: FormData): string {
 	const host = formValue(form, 'db_host') || 'localhost';
 	const port = formValue(form, 'db_port') || '5432';
@@ -46,9 +56,10 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const res = await apiFetch(event, '/api/v1/install/bootstrap/test-db', {
 			method: 'POST',
+			headers: setupHeaders(form),
 			body: { database_url: buildDatabaseUrl(form) }
 		});
-		if (res.error) return fail(422, { action: 'testDb', ok: false, message: res.error.message });
+		if (res.error) return failure('testDb', res.error);
 		return { action: 'testDb', ok: true };
 	},
 
@@ -56,12 +67,13 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const res = await apiFetch(event, '/api/v1/install/bootstrap/test-redis', {
 			method: 'POST',
+			headers: setupHeaders(form),
 			body: {
 				redis_addr: formValue(form, 'redis_addr'),
 				redis_password: formValue(form, 'redis_password')
 			}
 		});
-		if (res.error) return fail(422, { action: 'testRedis', ok: false, message: res.error.message });
+		if (res.error) return failure('testRedis', res.error);
 		return { action: 'testRedis', ok: true };
 	},
 
@@ -69,6 +81,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const res = await apiFetch(event, '/api/v1/install/bootstrap/test-s3', {
 			method: 'POST',
+			headers: setupHeaders(form),
 			body: {
 				rustfs_endpoint: formValue(form, 'rustfs_endpoint'),
 				rustfs_access_key: formValue(form, 'rustfs_access_key'),
@@ -77,7 +90,7 @@ export const actions: Actions = {
 				rustfs_use_ssl: form.get('rustfs_use_ssl') === 'on'
 			}
 		});
-		if (res.error) return fail(422, { action: 'testS3', ok: false, message: res.error.message });
+		if (res.error) return failure('testS3', res.error);
 		return { action: 'testS3', ok: true };
 	},
 
@@ -86,6 +99,7 @@ export const actions: Actions = {
 		const driver = formValue(form, 'mail_driver') || 'log';
 		const res = await apiFetch(event, '/api/v1/install/bootstrap/test-mail', {
 			method: 'POST',
+			headers: setupHeaders(form),
 			body: {
 				mail_driver: driver,
 				smtp_host: formValue(form, 'smtp_host'),
@@ -96,7 +110,7 @@ export const actions: Actions = {
 				test_recipient: formValue(form, 'mail_test_recipient')
 			}
 		});
-		if (res.error) return fail(422, { action: 'testMail', ok: false, message: res.error.message });
+		if (res.error) return failure('testMail', res.error);
 		return { action: 'testMail', ok: true };
 	},
 
@@ -104,6 +118,7 @@ export const actions: Actions = {
 		const form = await event.request.formData();
 		const res = await apiFetch(event, '/api/v1/install/bootstrap/save', {
 			method: 'POST',
+			headers: setupHeaders(form),
 			body: {
 				app_env: 'production',
 				app_base_url: formValue(form, 'app_base_url'),
@@ -124,8 +139,7 @@ export const actions: Actions = {
 				mail_http_url: formValue(form, 'mail_http_url')
 			}
 		});
-		if (res.error)
-			return fail(422, { action: 'saveConfig', ok: false, message: res.error.message });
+		if (res.error) return failure('saveConfig', res.error);
 		return { action: 'saveConfig', ok: true };
 	},
 
@@ -135,15 +149,25 @@ export const actions: Actions = {
 		const password = String(form.get('password') ?? '');
 		const res = await apiFetch(event, '/api/v1/install/admin', {
 			method: 'POST',
+			headers: setupHeaders(form),
 			body: { email, password }
 		});
 		if (res.error)
 			return fail(res.status >= 400 ? res.status : 422, {
 				action: 'createAdmin',
 				ok: false,
+				code: res.error.code,
 				message: res.error.message,
 				email
 			});
+		// The settings step needs an admin session. If this sign-in fails, the
+		// step reports 401 and the settings can still be set in the admin area.
+		const session = await apiFetch<SessionTokens>(event, '/api/v1/auth/login', {
+			method: 'POST',
+			body: { email, password },
+			token: null
+		});
+		if (session.data) setSessionCookies(event.cookies, session.data);
 		return { action: 'createAdmin', ok: true };
 	},
 
@@ -157,8 +181,7 @@ export const actions: Actions = {
 				company_address: formValue(form, 'company_address')
 			}
 		});
-		if (res.error)
-			return fail(422, { action: 'saveSettings', ok: false, message: res.error.message });
+		if (res.error) return failure('saveSettings', res.error);
 		redirect(303, '/login');
 	}
 };

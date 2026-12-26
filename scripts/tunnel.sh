@@ -27,13 +27,12 @@ fi
 cat <<EOF
 Webhooks exposed by this project (inbound callbacks from external services):
 
-  POST /api/v1/webhooks/duitku
-      Duitku payment gateway callback — form-urlencoded, signature-verified, no auth.
-      Registered dynamically as APP_BASE_URL + this path
-      (see backend/internal/composition/build.go, docs/CONTRACTS.md §8 "Key flows").
+  POST /api/v1/webhooks/<gateway>   (duitku, winpay, ...)
+      Payment gateway callback, signature-verified, no login.
+      The URL is APP_BASE_URL + this path (docs/PLUGINS.md).
 
 Once cloudflared prints your https://<subdomain>.trycloudflare.com URL below,
-set in .env (and run `make up` again) so Duitku's CallbackURL points at
+set in .env (and run `make up` again) so the callback URL points at
 the tunnel instead of localhost:
 
   APP_BASE_URL=https://<subdomain>.trycloudflare.com

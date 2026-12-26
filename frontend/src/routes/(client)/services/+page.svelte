@@ -34,13 +34,13 @@
 	}
 
 	function gotoPage(p: number) {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new URLSearchParams(page.url.search);
 		params.set('page', String(p));
 		goto(`/services?${params.toString()}`);
 	}
 
 	function changePerPage(perPage: number) {
-		const params = new URLSearchParams(page.url.searchParams);
+		const params = new URLSearchParams(page.url.search);
 		params.set('per_page', String(perPage));
 		params.set('page', '1');
 		goto(`/services?${params.toString()}`);
@@ -52,7 +52,7 @@
 </script>
 
 <svelte:head>
-	<title>{t('clientsvc.list.title')} — {appName}</title>
+	<title>{t('clientsvc.list.title')} — {appName()}</title>
 </svelte:head>
 
 <Breadcrumb items={breadcrumbs} />

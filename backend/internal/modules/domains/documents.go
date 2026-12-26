@@ -164,6 +164,7 @@ func (s *Service) settleRejected(ctx context.Context, domainID int64, info *port
 	if err != nil || settled == nil {
 		return err
 	}
+	s.d.Audit.Log(ctx, 0, "domain.status", "domain", settled.ID, nil, eventData(settled))
 	s.afterRejected(ctx, settled, decision, refunded)
 	return nil
 }

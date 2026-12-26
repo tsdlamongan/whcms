@@ -15,6 +15,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/queue"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 
 	"github.com/hibiken/asynq"
 	"github.com/stretchr/testify/assert"
@@ -204,6 +205,37 @@ func TestNewServerErrorHandlerLogsFailure(t *testing.T) {
 	assert.Contains(t, buf.String(), taskType)
 
 	_, _ = insp.DeleteAllPendingTasks("default")
+}
+
+// A job can start before the transaction that inserts its row commits.
+func TestNewServerRetriesAMissingRowAtOnce(t *testing.T) {
+	opt := testOpt(t)
+	cleanQueues(t, opt)
+	defer cleanQueues(t, opt)
+
+	const missing, broken = "queue-test:missing-row", "queue-test:broken"
+	mux := asynq.NewServeMux()
+	mux.HandleFunc(missing, func(context.Context, *asynq.Task) error { return apperr.NotFound("service") })
+	mux.HandleFunc(broken, func(context.Context, *asynq.Task) error { return errors.New("boom") })
+	srv := queue.NewServer(opt, 2, slog.New(slog.NewTextHandler(io.Discard, nil)))
+	require.NoError(t, srv.Start(mux))
+	defer srv.Shutdown()
+
+	client := queue.NewClient(opt)
+	defer client.Close()
+	insp := asynq.NewInspector(opt)
+	defer insp.Close()
+	delay := func(taskType string) time.Duration {
+		info, err := client.Enqueue(asynq.NewTask(taskType, nil))
+		require.NoError(t, err)
+		require.Eventually(t, func() bool {
+			info, err = insp.GetTaskInfo(info.Queue, info.ID)
+			return err == nil && info.State == asynq.TaskStateRetry
+		}, 5*time.Second, 20*time.Millisecond)
+		return info.NextProcessAt.Sub(info.LastFailedAt)
+	}
+	assert.LessOrEqual(t, delay(missing), 2*time.Second)
+	assert.GreaterOrEqual(t, delay(broken), 10*time.Second, "other failures keep the normal backoff")
 }
 
 // TestNewSchedulerPostEnqueueLogsFailure drives a real asynq scheduler

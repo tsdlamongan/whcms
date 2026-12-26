@@ -68,8 +68,10 @@ export interface RateLimitRetryOptions<T> {
 
 /**
  * /auth/register|login|verify-email share one IP-keyed fixed-window rate limit
- * (30 req/min). Retry on RATE_LIMITED with backoff spanning more than one
- * window before failing (cross-test interference, not a bug).
+ * (30 req/min). API contexts get their own IP (ownClientIp), but logins through
+ * the UI all reach the API from loopback. Retry on RATE_LIMITED with backoff
+ * spanning more than one window before failing (cross-test interference, not a
+ * bug).
  */
 export async function withAuthRateLimitRetry<T = APIResponse>(
 	fn: () => Promise<T>,
@@ -415,9 +417,18 @@ export async function clientWithActiveService(
 	return { client, serviceId: svc.id as number, domain };
 }
 
+/**
+ * Headers that give an API context its own rate-limit bucket: the API limits per
+ * IP and trusts X-Forwarded-For from loopback.
+ */
+export function ownClientIp(): Record<string, string> {
+	const octet = () => Math.floor(Math.random() * 256);
+	return { 'x-forwarded-for': `10.${octet()}.${octet()}.${octet()}` };
+}
+
 /** A disposable API request context (call .dispose() in afterAll). */
 export async function newApi(): Promise<APIRequestContext> {
-	return request.newContext();
+	return request.newContext({ extraHTTPHeaders: ownClientIp() });
 }
 
 /**

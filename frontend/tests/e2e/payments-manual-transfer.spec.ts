@@ -79,7 +79,6 @@ test.describe('client checkout: manual bank transfer, confirmed by admin', () =>
 			// --- Client: pick Bank Transfer, see instructions inline ---------------
 			await setSessionCookies(page.context(), client.accessToken, client.refreshToken);
 			await page.goto(`/billing/invoices/${invoiceId}`);
-			await page.waitForLoadState('networkidle');
 
 			await expect(page.getByTestId('payment-methods')).toBeVisible();
 			await page.getByTestId('payment-method-bank_transfer').click();

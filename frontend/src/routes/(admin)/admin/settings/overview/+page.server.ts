@@ -3,7 +3,7 @@ import type { PageServerLoad } from './$types';
 import type { RawSettingsGroups } from '../+page.server';
 
 /**
- * System Settings landing page (docs/DESIGN.md §7): navigation cards plus a
+ * System Settings landing page: navigation cards plus a
  * "setup tasks" checklist.
  *
  * Every settings group already exists after the first migration (000002 seeds
@@ -12,7 +12,7 @@ import type { RawSettingsGroups } from '../+page.server';
  * system up. Each task below therefore checks something an operator must
  * actually have done:
  *   - company / mail: the seeded placeholder identity was replaced;
- *   - gateway: Duitku has credentials or the manual bank-transfer gateway is
+ *   - gateway: a gateway is configured or the manual bank-transfer gateway is
  *     enabled with an account;
  *   - products / servers: at least one exists.
  * A task whose data the signed-in staff member cannot read (403) or that failed
@@ -26,7 +26,7 @@ const PLACEHOLDER_COMPANY_EMAIL = 'billing@example.com';
 const PLACEHOLDER_MAIL_FROM = 'no-reply@example.com';
 
 interface GatewaysConfig {
-	duitku?: { merchant_code?: string; api_key_set?: boolean };
+	gateways?: { configured: boolean }[];
 	manual?: { enabled?: boolean; accounts?: unknown[] | null };
 }
 
@@ -48,7 +48,6 @@ export const load: PageServerLoad = async (event) => {
 
 	const company = settingsRes.data?.company;
 	const mail = settingsRes.data?.mail;
-	const duitku = gatewaysRes.data?.duitku;
 	const manual = gatewaysRes.data?.manual;
 
 	const tasks: SetupTask[] = [
@@ -77,7 +76,7 @@ export const load: PageServerLoad = async (event) => {
 			href: '/admin/gateways',
 			done: gatewaysRes.error
 				? null
-				: (!!duitku?.merchant_code && !!duitku.api_key_set) ||
+				: !!gatewaysRes.data?.gateways?.some((g) => g.configured) ||
 					(!!manual?.enabled && (manual.accounts?.length ?? 0) > 0)
 		},
 		{

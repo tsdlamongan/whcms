@@ -7,6 +7,7 @@ package install
 
 import (
 	"context"
+	"crypto/subtle"
 	"strings"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
@@ -31,6 +32,8 @@ type Deps struct {
 	AuditLog ports.AuditLogger
 	Settings SettingsUpdater
 	Clock    ports.Clock
+	// SetupCode is printed in the API log; empty (worker, seed) refuses everyone.
+	SetupCode string
 }
 
 // Service implements the app-level installation steps.
@@ -53,8 +56,9 @@ func (s *Service) Status(ctx context.Context) (*StatusResponse, error) {
 
 // CreateAdmin creates the first admin account. Re-checks ExistsAnyAdmin on
 // every call (not just once at startup) so this can never be used to add a
-// second admin after the real install has already happened.
-func (s *Service) CreateAdmin(ctx context.Context, in CreateAdminRequest) (*domain.User, error) {
+// second admin after the real install has already happened. setupCode proves
+// the caller can read the server log.
+func (s *Service) CreateAdmin(ctx context.Context, setupCode string, in CreateAdminRequest) (*domain.User, error) {
 	in.Email = strings.ToLower(strings.TrimSpace(in.Email))
 	if err := s.val.Struct(in); err != nil {
 		return nil, err
@@ -66,6 +70,9 @@ func (s *Service) CreateAdmin(ctx context.Context, in CreateAdminRequest) (*doma
 	}
 	if installed {
 		return nil, apperr.Conflict("already installed")
+	}
+	if s.d.SetupCode == "" || subtle.ConstantTimeCompare([]byte(setupCode), []byte(s.d.SetupCode)) != 1 {
+		return nil, apperr.Forbidden("wrong setup code")
 	}
 
 	hash, err := s.d.Hasher.Hash(in.Password)

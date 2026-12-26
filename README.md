@@ -3,17 +3,17 @@
 [![CI](https://github.com/tsdlamongan/whcms/actions/workflows/ci.yml/badge.svg)](https://github.com/tsdlamongan/whcms/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
 [![Go 1.26](https://img.shields.io/badge/Go-1.26-00ADD8?logo=go)](backend/go.mod)
-[![SvelteKit 2](https://img.shields.io/badge/SvelteKit-2-FF3E00?logo=svelte)](frontend/package.json)
+[![SvelteKit 3](https://img.shields.io/badge/SvelteKit-3-FF3E00?logo=svelte)](frontend/package.json)
 
 **WHCMS** (Web Hosting Central Management System) is an **open-source,
 WHMCS-style billing & automation platform** for hosting providers:
-client management, product catalog, orders, invoicing (IDR), Duitku payments,
+client management, product catalog, orders, invoicing (IDR), Duitku and WinPay payments,
 automatic cPanel/DirectAdmin provisioning, RDash domain management, support
 tickets, and familiar admin + client areas.
 
 > Architecture contract: [`docs/CONTRACTS.md`](docs/CONTRACTS.md) · Product spec: [`docs/PRD.md`](docs/PRD.md) · Contributing: [`CONTRIBUTING.md`](CONTRIBUTING.md)
 
-| Public storefront (Twenty-One theme) | Admin area (HostPanel theme) |
+| Public storefront | Admin area |
 |---|---|
 | ![Public storefront](docs/screenshots/storefront.png) | ![Admin dashboard](docs/screenshots/admin-dashboard.png) |
 
@@ -23,11 +23,11 @@ tickets, and familiar admin + client areas.
 - **Catalog** — product groups, per-cycle pricing with setup fees, configurable options with price deltas, panel resource specs, coupons, product duplication.
 - **Orders** — storefront cart for hosting + domains, coupon validation, fraud limits, `on_payment` / `on_order` / `manual` activation.
 - **Billing** — invoices with PDF and proforma mode, taxes, late fees, due reminders, prorated upgrades/downgrades, renewals, credit payments; IDR-only `int64` money.
-- **Payments** — modular gateway registry: Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments) and manual bank transfer with admin confirmation.
-- **Provisioning** — automatic cPanel/WHM and DirectAdmin accounts: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
+- **Payments** — gateways are plugins, installed with one click in the admin ([`docs/PLUGINS.md`](docs/PLUGINS.md)): Duitku (inline VA/QRIS instructions, signature-verified webhook confirmed via Check Transaction, idempotent activation, resumable pending payments), WinPay (QRIS and virtual accounts) and manual bank transfer with admin confirmation.
+- **Provisioning** — control panels are plugins; cPanel/WHM and DirectAdmin ship with it: create/suspend/unsuspend/terminate, package upgrades, panel SSO, username-collision handling, reseller package prefixes.
 - **Domains** — search, register, transfer, and renew through the RDash registrar module; nameservers, EPP codes, registrant contacts, premium TLD pricing tiers.
 - **Support** — departments, tickets with S3-stored attachments, internal notes, email notifications, per-client email delivery history.
-- **Portal** — public knowledgebase with search, announcements, network status, and contact pages.
+- **Portal** — public knowledgebase with search, announcements, network status, and contact pages; client area themes ([`docs/THEMES.md`](docs/THEMES.md)).
 - **Admin area** — WHMCS-style dashboard and KPI cards, revenue/orders/services reports with CSV export, audit + email + integration logs, stuck-job module queue, staff RBAC per module, live gateway/registrar configuration (AES-256-GCM at rest).
 - **Ops** — asynq job queue with cron schedules, health probes, structured JSON logs, first-run `/install` wizard, a `whcms` CLI for one-command bare-metal install/backup/restore/update/uninstall, >90% enforced backend coverage, full Playwright E2E suite.
 
@@ -42,7 +42,7 @@ flowchart LR
     API --> S3[(RustFS / S3)]
     W["worker (asynq jobs + cron)"] --> PG
     W --> RD
-    API -.->|integrations| EXT["Duitku · WHM/cPanel · DirectAdmin · RDash · SMTP"]
+    API -.->|integrations| EXT["Duitku · WinPay · WHM/cPanel · DirectAdmin · RDash · SMTP"]
     W -.-> EXT
     MOCK["mockserver :9090 (dev/E2E)"] -. mocks .-> EXT
 ```
@@ -56,9 +56,9 @@ flowchart LR
 | Database | PostgreSQL 18, golang-migrate (auto-run on API startup) |
 | Cache / queue / tokens | Redis 7 (key prefix `whmcs:`) |
 | Object storage | RustFS (S3-compatible) via minio-go — invoice PDFs, ticket attachments |
-| Frontend | SvelteKit 2 + Svelte 5 (runes), TypeScript, Tailwind CSS v4, adapter-node SSR |
+| Frontend | SvelteKit 3 + Svelte 5 (runes), TypeScript, Tailwind CSS v4, adapter-node SSR |
 | Auth | JWT (HS256) access 15m + rotating opaque refresh tokens in Redis, Argon2id, TOTP 2FA |
-| Payments | Duitku (mock-first; real MD5 signature verification) |
+| Payments | Duitku, WinPay (plugins; signatures verified against the mockserver in tests) |
 | Provisioning | cPanel/WHM + DirectAdmin modules |
 | Domains | RDash registrar module |
 | Testing | testify (>90% coverage gate), httptest, Playwright E2E, full mockserver |
@@ -74,12 +74,12 @@ Money is **IDR-only**, stored as `int64` whole rupiah.
   /cmd/seed       dev/E2E seeder
   /internal/...   domain, ports, services, repositories, integrations, transport, platform
   /migrations     golang-migrate SQL files
-/frontend       SvelteKit 2 app (client area + admin area, BFF pattern)
-/mockserver     Go module "github.com/tsdlamongan/whcms/mockserver" — mock Duitku/WHM/DirectAdmin/RDash + mail capture (:9090)
+/frontend       SvelteKit 3 app (client area + admin area, BFF pattern)
+/mockserver     Go module "github.com/tsdlamongan/whcms/mockserver" — mock Duitku/WinPay/WHM/DirectAdmin/RDash + mail capture (:9090)
 /deploy         Dockerfiles, docker-compose.yml (dev), docker-compose.prod.yml, env-examples/
 /docs           CONTRACTS.md (binding architecture contract), STACK.md, MODULES.md,
                 WIRING.md, FRONTEND.md, E2E.md, RECONCILE.md, PRD.md (product spec),
-                DESIGN.md + DESIGN-FRONT.md (WHMCS theme clone specs)
+                DESIGN.md (look of both areas), THEMES.md, PLUGINS.md
 ```
 
 ## Quickstart — local development
@@ -105,8 +105,9 @@ for automated test runs, so running tests never resets or clobbers your local
 data (see `docs/E2E.md` §3).
 
 **New install?** Skip straight to step 2 without creating `.env` —
-`cmd/api` serves an installation wizard at `http://localhost:8080/install`
-(proxied by the frontend at `/install`) whenever required config is missing.
+the frontend shows an installation wizard at `http://localhost:5173/install`
+whenever required config is missing. The wizard asks for a setup code: `make up`
+prints it, and it is in the API log on the line with `setup_code`.
 It walks you through the database/Redis/RustFS/mail connection, writes
 `.env` for you, and creates your first admin account.
 
@@ -137,7 +138,7 @@ The seeded admin login of the **test** stack is **`admin@e2e.test` /
 To run the pieces by hand instead (config is read from the root `.env` via `ENV_FILE`):
 
 ```bash
-cd mockserver && go run .                        # optional: mocks of Duitku/WHM/DA/RDash + mail capture on :9090
+cd mockserver && go run .                        # optional: mocks of Duitku/WinPay/WHM/DA/RDash + mail capture on :9090
 cd backend && ENV_FILE=../.env go run ./cmd/api  # auto-migrates the DB
 cd backend && ENV_FILE=../.env go run ./cmd/worker
 cd frontend && npm install && npm run dev        # http://localhost:5173 (API_URL defaults to :8080)
@@ -222,12 +223,14 @@ Full annotated lists live in [`deploy/env-examples/`](deploy/env-examples/). Key
 | `MAIL_DRIVER` (`log`\|`smtp`\|`http`) + `SMTP_*` / `MAIL_HTTP_URL` | api, worker | Outbound mail |
 | `WORKER_CONCURRENCY` | worker | asynq concurrency (default 10) |
 | `ADMIN_ALERT_EMAIL` | worker | Recipient for permanent job-failure alerts |
+| `EVENT_WEBHOOK_URL` / `EVENT_WEBHOOK_SECRET` | api, worker | Signed business events to your own endpoint ([`docs/PLUGINS.md`](docs/PLUGINS.md)) |
 | `API_URL` | frontend | Server-side Go API base URL (BFF) |
-| `PUBLIC_APP_NAME` | frontend | Browser-visible app name |
+| `PUBLIC_APP_NAME` | frontend | Overrides the company name from **Setup → General Settings** |
+| `THEME` | frontend (build) | Client area theme, a folder in `frontend/src/themes` ([`docs/THEMES.md`](docs/THEMES.md)) |
 | `PORT` / `ORIGIN` or `PROTOCOL_HEADER`+`HOST_HEADER` | frontend | adapter-node listen port / origin handling behind a proxy |
 
 Most module secrets (SMTP, CAPTCHA, …) come from env **only**. The two
-exceptions are the Duitku gateway and RDash registrar API keys: they may also
+exceptions are the payment gateway keys and the RDash registrar API key: they may also
 be set live from the admin settings UI, stored **AES-256-GCM-encrypted** in
 the database (never echoed back by any endpoint), with the env vars as
 fallback for whichever field is left blank — see `docs/CONTRACTS.md` §10–§11.
@@ -244,7 +247,7 @@ Everything runs through the one root `Makefile` (`make help` lists the targets):
 | `make lint` | gofmt, `go vet`, golangci-lint, prettier and svelte-check (`.env.testing`). |
 | `make format` | Auto-format: gofmt (backend, mockserver) + prettier (frontend). |
 | `make test` | `lint`, then `cover`, then the Playwright e2e suite (`.env.testing`). |
-| `make e2e` | Only the Playwright suite, on a fresh mocked stack it starts and stops itself. Filter with `SPEC=<file>`. |
+| `make e2e` | Only the Playwright suite, on a fresh mocked stack it starts and stops itself. Filter with `SPEC=<file>`, or run a slice with `SHARD=1/3`. |
 | `make help` | List the commands. |
 
 `make test` / `make e2e` start their own stack on the ports the specs hardcode
@@ -277,21 +280,25 @@ cd backend && ../scripts/with-env.sh .env go run ./cmd/migrate up               
 
 Both platforms import the compose file directly (PRD §14.3):
 
-1. **Build & push images** (CI): build `deploy/Dockerfile.backend` and
-   `deploy/Dockerfile.frontend` with the repo root as context, push to your
-   registry as `<registry>/backend:<tag>` and `<registry>/frontend:<tag>`.
+1. **Images**: each `v*` tag publishes them to GHCR
+   ([`release.yml`](.github/workflows/release.yml)). Use
+   `REGISTRY=ghcr.io/tsdlamongan/whcms` and `TAG=<version without the v>`. To
+   ship your own theme or plugin, build `deploy/Dockerfile.backend` and
+   `deploy/Dockerfile.frontend` with the repo root as context and push them to
+   your registry as `<registry>/backend:<tag>` and `<registry>/frontend:<tag>`.
 2. **Create the app** in Coolify/Dokploy from this repo using
    `deploy/docker-compose.prod.yml` (Docker Compose build pack).
 3. **Set secrets** in the platform UI (referenced by name, never committed):
    `REGISTRY`, `TAG`, `APP_BASE_URL`, `FRONTEND_URL`, `JWT_SECRET`,
    `APP_ENCRYPTION_KEY`, `RUSTFS_ACCESS_KEY`, `RUSTFS_SECRET_KEY`,
-   `DUITKU_MERCHANT_CODE`, `DUITKU_API_KEY`, `ADMIN_ALERT_EMAIL`,
-   `POSTGRES_PASSWORD`, SMTP + RDash credentials.
+   `ADMIN_ALERT_EMAIL`, `POSTGRES_PASSWORD`, SMTP + RDash credentials.
+   Payment gateway keys are optional here: install the gateway in the admin under
+   **Setup → Plugins** and set its keys under Payment Gateways.
    Using managed Postgres/Redis/S3 instead of the in-stack services? Remove
    those service blocks and set `DATABASE_URL` / `REDIS_ADDR` /
    `RUSTFS_ENDPOINT` accordingly (comments in the compose file).
 4. **Domains & TLS**: attach your domain to `frontend` (:3000) and, if the
-   Duitku webhook needs a direct hostname, to `api` (:8080). The platform's
+   payment webhooks need a direct hostname, to `api` (:8080). The platform's
    Traefik terminates TLS and injects labels; the apps honor `X-Forwarded-*`.
 5. **Deploy**. Migrations run idempotently on API startup; `/healthz` and
    `/readyz` drive platform health checks; rolling deploys are safe because
@@ -300,8 +307,9 @@ Both platforms import the compose file directly (PRD §14.3):
    pushing a new image tag.
 
 Notes: whitelist the server's egress IP with RDash before go-live, and set the
-production callback URL in the Duitku dashboard to
-`{APP_BASE_URL}/api/v1/webhooks/duitku`.
+production callback URL at your payment gateway to
+`{APP_BASE_URL}/api/v1/webhooks/duitku` or `/winpay` (WinPay appends its own
+path, such as `/v1.0/qr/qr-mpm-notify`; do not register that part).
 
 ## Contributing
 

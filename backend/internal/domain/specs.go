@@ -8,7 +8,7 @@ import (
 )
 
 // ProvisionKey is a canonical, panel-agnostic hosting resource knob. Each key
-// maps to a concrete cPanel/DirectAdmin parameter via PanelParam.
+// maps to a parameter of the control panel inside its plugin.
 type ProvisionKey string
 
 const (
@@ -145,51 +145,4 @@ func ToPanelMB(qty int64, u SpecUnit) int64 {
 	default: // mb, count
 		return qty
 	}
-}
-
-// PanelParam maps a canonical knob to the concrete WHM/DirectAdmin parameter
-// name for the given module. isSize reports whether the value is a size (MB)
-// rather than a count. ok is false for unknown (module, key) combinations.
-func PanelParam(module ServerModuleName, key ProvisionKey) (name string, isSize bool, ok bool) {
-	switch module {
-	case ModuleCpanel:
-		switch key {
-		case SpecDisk:
-			return "quota", true, true
-		case SpecBandwidth:
-			return "bwlimit", true, true
-		case SpecAddonDomains:
-			return "maxaddon", false, true
-		case SpecSubdomains:
-			return "maxsub", false, true
-		case SpecParkedDomains:
-			return "maxpark", false, true
-		case SpecEmailAccounts:
-			return "maxpop", false, true
-		case SpecDatabases:
-			return "maxsql", false, true
-		case SpecFTPAccounts:
-			return "maxftp", false, true
-		}
-	case ModuleDirectAdmin:
-		switch key {
-		case SpecDisk:
-			return "quota", true, true
-		case SpecBandwidth:
-			return "bandwidth", true, true
-		case SpecAddonDomains:
-			return "vdomains", false, true
-		case SpecSubdomains:
-			return "nsubdomains", false, true
-		case SpecParkedDomains:
-			return "domainptr", false, true
-		case SpecEmailAccounts:
-			return "nemails", false, true
-		case SpecDatabases:
-			return "mysql", false, true
-		case SpecFTPAccounts:
-			return "ftp", false, true
-		}
-	}
-	return "", false, false
 }

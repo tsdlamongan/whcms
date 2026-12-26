@@ -25,6 +25,7 @@ type CaptchaConfigProvider interface {
 type TaxConfigProvider interface {
 	TaxConfig(ctx context.Context) settingssvc.PublicTaxConfig
 	RequireEmailVerification(ctx context.Context) bool
+	Company(ctx context.Context) (name, logoURL string)
 }
 
 // PublicConfigMiddlewares is the narrow middleware surface the handler needs.
@@ -62,8 +63,15 @@ type publicSecurityConfig struct {
 	RequireEmailVerification bool `json:"require_email_verification"`
 }
 
+// publicCompanyConfig is the brand shown in the page header.
+type publicCompanyConfig struct {
+	Name    string `json:"name"`
+	LogoURL string `json:"logo_url"`
+}
+
 // publicConfigResponse is the GET /public/config payload.
 type publicConfigResponse struct {
+	Company  publicCompanyConfig  `json:"company"`
 	Captcha  captcha.PublicConfig `json:"captcha"`
 	Billing  publicBillingConfig  `json:"billing"`
 	Security publicSecurityConfig `json:"security"`
@@ -77,7 +85,9 @@ func (h *PublicConfigHandler) Register(r fiber.Router) {
 // Get returns the browser-facing runtime config.
 func (h *PublicConfigHandler) Get(c fiber.Ctx) error {
 	tax := h.tax.TaxConfig(c.Context())
+	name, logoURL := h.tax.Company(c.Context())
 	return httpx.OK(c, publicConfigResponse{
+		Company: publicCompanyConfig{Name: name, LogoURL: logoURL},
 		Captcha: h.captcha.PublicConfig(c.Context()),
 		Billing: publicBillingConfig{
 			TaxEnabled:   tax.Enabled,

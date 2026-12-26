@@ -45,7 +45,7 @@ func TestCreateInvoiceSettingsErrors(t *testing.T) {
 	t.Run("tax rate lookup fails", func(t *testing.T) {
 		env := newFixture()
 		env.settings.GetBoolFn = func(_ context.Context, key string, def bool) (bool, error) { return true, nil }
-		env.settings.GetIntFn = func(context.Context, string, int) (int, error) { return 0, errBoom }
+		env.settings.GetJSONFn = func(context.Context, string, any) error { return errBoom }
 		in := base
 		in.DueDate = date(2026, 8, 1)
 		_, err := env.service().CreateInvoice(context.Background(), in)

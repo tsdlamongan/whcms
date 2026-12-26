@@ -33,6 +33,25 @@
 	--wp-status-gray: #6b7280;
 }
 
+/* Tailwind preflight resets buttons to the arrow cursor. Themed classes still win. */
+@layer base {
+	button,
+	summary,
+	select,
+	label[for],
+	label:has(> input[type='checkbox'], > input[type='radio']),
+	[role='button'],
+	input[type='checkbox'],
+	input[type='radio'],
+	input[type='file'] {
+		cursor: pointer;
+	}
+	:disabled,
+	[aria-disabled='true'] {
+		cursor: not-allowed;
+	}
+}
+
 body {
 	background-color: var(--color-surface);
 	color: #1f2937; /* gray-800 */

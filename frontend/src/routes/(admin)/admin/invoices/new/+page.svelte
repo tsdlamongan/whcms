@@ -81,7 +81,7 @@
 </script>
 
 <svelte:head>
-	<title>Create Manual Invoice — {appName} Admin</title>
+	<title>Create Manual Invoice — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Create Manual Invoice</h1>
@@ -131,7 +131,7 @@
 				submitting = true;
 				return async ({ update }) => {
 					submitting = false;
-					await update();
+					await update({ navigate: false });
 				};
 			}}
 		>

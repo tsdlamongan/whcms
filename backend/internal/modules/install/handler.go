@@ -14,37 +14,45 @@ import (
 // *Service; mocked in handler tests).
 type ServiceAPI interface {
 	Status(ctx context.Context) (*StatusResponse, error)
-	CreateAdmin(ctx context.Context, in CreateAdminRequest) (*domain.User, error)
+	CreateAdmin(ctx context.Context, setupCode string, in CreateAdminRequest) (*domain.User, error)
 	SaveSettings(ctx context.Context, actorUserID int64, in SiteSettingsRequest) error
 }
 
 // Compile-time check.
 var _ ServiceAPI = (*Service)(nil)
 
-// Handler exposes the install HTTP endpoints. Deliberately unauthenticated -
-// there is no admin to authenticate as yet - the service layer's own
-// ExistsAnyAdmin re-check on every mutating call is what keeps this safe
-// after a real install (see Service.CreateAdmin).
+// Middlewares is the auth surface the handler needs; satisfied by
+// *transporthttp.Middleware.
+type Middlewares interface {
+	RequireAuth() fiber.Handler
+	RequireRole(roles ...string) fiber.Handler
+}
+
+// Handler exposes the install HTTP endpoints. Status and first-admin creation
+// have no login (there is nobody to authenticate yet); CreateAdmin needs the
+// setup code and re-checks ExistsAnyAdmin on every call. Everything after that
+// needs the new admin.
 type Handler struct {
 	svc ServiceAPI
+	mw  Middlewares
 }
 
 // NewHandler builds a Handler.
-func NewHandler(svc ServiceAPI) *Handler {
-	return &Handler{svc: svc}
+func NewHandler(svc ServiceAPI, mw Middlewares) *Handler {
+	return &Handler{svc: svc, mw: mw}
 }
 
 // RegisterRoutes mounts the app-level install routes on r (the /api/v1
 // group):
 //
 //	GET  /install/status     public
-//	POST /install/admin      public (rejects with CONFLICT once installed)
-//	POST /install/settings   public (rejects with CONFLICT once installed)
+//	POST /install/admin      X-Install-Code (rejects with CONFLICT once installed)
+//	POST /install/settings   admin
 func (h *Handler) RegisterRoutes(r fiber.Router) {
 	grp := r.Group("/install")
 	grp.Get("/status", h.status)
 	grp.Post("/admin", h.createAdmin)
-	grp.Post("/settings", h.saveSettings)
+	grp.Post("/settings", h.mw.RequireAuth(), h.mw.RequireRole("admin"), h.saveSettings)
 }
 
 func (h *Handler) status(c fiber.Ctx) error {
@@ -60,7 +68,7 @@ func (h *Handler) createAdmin(c fiber.Ctx) error {
 	if err := c.Bind().Body(&in); err != nil {
 		return apperr.Validation("invalid request body")
 	}
-	user, err := h.svc.CreateAdmin(c.Context(), in)
+	user, err := h.svc.CreateAdmin(c.Context(), c.Get("X-Install-Code"), in)
 	if err != nil {
 		return err
 	}
@@ -68,14 +76,11 @@ func (h *Handler) createAdmin(c fiber.Ctx) error {
 }
 
 func (h *Handler) saveSettings(c fiber.Ctx) error {
-	// Only reachable pre-install (the frontend gates /install once
-	// installed), but there is no authenticated actor yet either way - audit
-	// as a system action (actor 0) rather than guessing a user id.
 	var in SiteSettingsRequest
 	if err := c.Bind().Body(&in); err != nil {
 		return apperr.Validation("invalid request body")
 	}
-	if err := h.svc.SaveSettings(c.Context(), 0, in); err != nil {
+	if err := h.svc.SaveSettings(c.Context(), httpx.MustIdentity(c).UserID, in); err != nil {
 		return err
 	}
 	return httpx.OK(c, fiber.Map{"ok": true})

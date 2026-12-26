@@ -1,7 +1,7 @@
 <script lang="ts">
 	/**
-	 * Twenty-One price display - the canonical `Rp1.000.000,-` nominal (see
-	 * $lib/money) plus an optional cycle label below (DESIGN §13).
+	 * Client area price display - the canonical `Rp1.000.000,-` nominal (see
+	 * $lib/money) plus an optional cycle label below.
 	 */
 	import { formatIDR } from '$lib/money';
 

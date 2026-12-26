@@ -4,6 +4,7 @@ import {
 	API_BASE,
 	authHeaders,
 	createOrder,
+	ensureSellableTld,
 	loginApi,
 	newApi,
 	payInvoiceViaMock,
@@ -20,7 +21,6 @@ import {
 /** Put the seeded hosting product in the cart via the real order UI. */
 async function addHostingToCart(page: Page): Promise<void> {
 	await page.goto('/order/product/e2e-shared-hosting');
-	await page.waitForLoadState('networkidle');
 	await page.getByTestId('product-cycle-monthly').check();
 	await page.getByTestId('domain-mode-own').check();
 	await page.getByTestId('domain-search-input').fill(`${uniqueDomainLabel()}.owned.e2e.test`);
@@ -95,7 +95,6 @@ test.describe('cart + domain management', () => {
 	test('apply and remove a coupon in the cart', async ({ page }) => {
 		// Put the seeded hosting product in the cart via the real order UI.
 		await page.goto('/order/product/e2e-shared-hosting');
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('product-cycle-monthly').check();
 		await page.getByTestId('domain-mode-own').check();
 		await page.getByTestId('domain-search-input').fill(`${uniqueDomainLabel()}.owned.e2e.test`);
@@ -117,7 +116,6 @@ test.describe('cart + domain management', () => {
 
 	test('reveal the domain EPP code', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=epp`);
-		await page.waitForLoadState('networkidle');
 		await page.getByTestId('epp-reveal-button').locator('button').click();
 		// epp-code is an <input> populated with the revealed code from the registrar.
 		await expect(page.getByTestId('epp-code')).toBeVisible({ timeout: 10_000 });
@@ -126,7 +124,6 @@ test.describe('cart + domain management', () => {
 
 	test('toggle domain auto-renew', async ({ page }) => {
 		await page.goto(`/domains/${domainId}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-name')).toContainText(domainName);
 		const toggle = page.getByTestId('domain-autorenew-toggle');
 		await expect(toggle).toBeVisible();
@@ -142,17 +139,82 @@ test.describe('cart + domain management', () => {
 			.toBe(!wasAuto);
 	});
 
+	test('a paid renewal extends the domain by exactly one year', async ({ page }) => {
+		test.setTimeout(90_000);
+		const dates = async () => {
+			const res = await api.get(`${API_BASE}/api/v1/domains/${domainId}`, {
+				headers: authHeaders(client.accessToken)
+			});
+			const d = (await res.json()).data as { expiry_date: string; next_due_date: string };
+			return { expiry: d.expiry_date.slice(0, 10), due: d.next_due_date.slice(0, 10) };
+		};
+		const { expiry } = await dates();
+		const nextYear = `${Number(expiry.slice(0, 4)) + 1}${expiry.slice(4)}`;
+
+		await page.goto(`/domains/${domainId}`);
+		await page.getByTestId('domain-renew-button').locator('button').click();
+		await page.getByTestId('domain-renew-submit').locator('button').click();
+		await expect(page).toHaveURL(/\/invoices\/\d+/);
+		const invoiceId = Number(page.url().match(/\/invoices\/(\d+)/)![1]);
+		await payInvoiceViaMock(api, client.accessToken, invoiceId);
+		await expect.poll(dates, { timeout: 45_000 }).toEqual({ expiry: nextYear, due: nextYear });
+
+		// A sync copies the registrar's own date, so a second renewal would show up here.
+		const sync = await api.post(`${API_BASE}/api/v1/admin/domains/${domainId}/sync`, {
+			headers: authHeaders(await adminToken(api))
+		});
+		expect(sync.ok(), `sync domain: ${await sync.text()}`).toBeTruthy();
+		expect(await dates()).toEqual({ expiry: nextYear, due: nextYear });
+	});
+
 	test('domain contact and DNS tabs load', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=contact`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-tabs')).toBeVisible();
 		await expect(page.getByTestId('contact-load-error')).toHaveCount(0);
 
 		await page.goto(`/domains/${domainId}?tab=dns`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('domain-tabs')).toBeVisible();
 		await expect(page.getByTestId('dns-load-error')).toHaveCount(0);
 		await expect(page.getByTestId('dns-addon-required')).toHaveCount(0);
+	});
+
+	test('TXT and SRV records save to the registrar and survive a reload', async ({ page }) => {
+		await page.goto(`/domains/${domainId}?tab=dns`);
+		const first = await page.getByTestId(/^dns-row-/).count();
+		const srv = first + 1;
+
+		await page.getByTestId('dns-add-row').click();
+		await page.getByTestId(`dns-type-${first}`).selectOption('SPF');
+		await expect(page.getByTestId('dns-spf-hint')).toBeVisible();
+		await page.getByTestId(`dns-type-${first}`).selectOption('TXT');
+		await expect(page.getByTestId('dns-spf-hint')).toHaveCount(0);
+		await page.getByTestId(`dns-host-${first}`).fill('_dmarc');
+		await page.getByTestId(`dns-value-${first}`).fill('v=DMARC1; p=none');
+		await expect(page.getByTestId(`dns-prio-${first}`)).toBeDisabled();
+
+		await page.getByTestId('dns-add-row').click();
+		await page.getByTestId(`dns-type-${srv}`).selectOption('SRV');
+		await expect(page.getByTestId('dns-srv-hint')).toBeVisible();
+		await page.getByTestId(`dns-host-${srv}`).fill('_sip._tcp');
+		await page.getByTestId(`dns-prio-${srv}`).fill('10');
+
+		// A bare target is not a valid SRV value: the row is refused and the edits stay.
+		await page.getByTestId(`dns-value-${srv}`).fill('sip.example.com.');
+		await page.getByTestId('dns-save').locator('button').click();
+		await expect(page.getByTestId('dns-error')).toContainText(String(srv + 1));
+		await expect(page.getByTestId(`dns-host-${srv}`)).toHaveValue('_sip._tcp');
+
+		await page.getByTestId(`dns-value-${srv}`).fill('5 443 sip.example.com.');
+		await page.getByTestId('dns-save').locator('button').click();
+		await expect(page.getByTestId('dns-unsaved-hint')).toHaveCount(0);
+		await expect(page.getByTestId('dns-error')).toHaveCount(0);
+
+		await page.reload();
+		await expect(page.getByTestId(`dns-type-${first}`)).toHaveValue('TXT');
+		await expect(page.getByTestId(`dns-value-${first}`)).toHaveValue('v=DMARC1; p=none');
+		await expect(page.getByTestId(`dns-type-${srv}`)).toHaveValue('SRV');
+		await expect(page.getByTestId(`dns-prio-${srv}`)).toHaveValue('10');
+		await expect(page.getByTestId(`dns-value-${srv}`)).toHaveValue('5 443 sip.example.com.');
 	});
 
 	test('DNS tab is gated behind the DNS Management add-on until purchased', async ({ page }) => {
@@ -172,7 +234,6 @@ test.describe('cart + domain management', () => {
 		expect(dom.dns_management_enabled).toBe(false);
 
 		await page.goto(`/domains/${dom.id}?tab=dns`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('dns-addon-required')).toBeVisible();
 		await expect(page.getByTestId('dns-load-error')).toHaveCount(0);
 
@@ -190,7 +251,6 @@ test.describe('cart + domain management', () => {
 		// instead of masking a real bug.
 		await expect(async () => {
 			await page.goto(`/domains/${dom.id}?tab=dns`);
-			await page.waitForLoadState('networkidle');
 			await expect(page.getByTestId('dns-addon-required')).toHaveCount(0, { timeout: 2_000 });
 			await expect(page.getByTestId('dns-load-error')).toHaveCount(0, { timeout: 2_000 });
 		}).toPass({ timeout: 20_000 });
@@ -202,7 +262,6 @@ test.describe('cart + domain management', () => {
 	// postal code are also newly mandatory (the registrar requires both).
 	test('updating the registrant contact saves through the registrar', async ({ page }) => {
 		await page.goto(`/domains/${domainId}?tab=contact`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('contact-form')).toBeVisible();
 
 		const updatedEmail = `contact-${Date.now()}@e2e.test`;
@@ -300,6 +359,99 @@ test.describe('cart tax preview', () => {
 		const subtotal = Number((await page.getByTestId('cart-subtotal').innerText()).replace(/[^\d]/g, ''));
 		const tax = Number((await page.getByTestId('cart-tax').innerText()).replace(/[^\d]/g, ''));
 		expect(tax).toBe(Math.round((subtotal * 11) / 100));
+	});
+
+	test('admin can save a decimal tax rate', async ({ page, context }) => {
+		await setSessionCookies(context, adminTok);
+		await page.goto('/admin/settings');
+		await page.getByTestId('settings-tab-billing').click();
+		await page.getByTestId('settings-field-billing.tax_rate').fill('11.5');
+		await page.getByTestId('settings-save-billing').click();
+		await expect
+			.poll(async () => {
+				const res = await api.get(`${API_BASE}/api/v1/admin/settings`, { headers: authHeaders(adminTok) });
+				return (await res.json()).data.billing.tax_rate;
+			})
+			.toBe(11.5);
+	});
+
+	test('a TLD with its own tax rate and an exempt TLD are taxed per line, from cart to renewal', async ({ page }) => {
+		test.setTimeout(120_000);
+		const amount = async (testid: string) =>
+			Number((await page.getByTestId(testid).innerText()).replace(/[^\d]/g, ''));
+		const put = await api.put(`${API_BASE}/api/v1/admin/settings`, {
+			headers: authHeaders(adminTok),
+			data: { 'billing.tax_enabled': true, 'billing.tax_rate': 11, 'billing.tax_inclusive': false }
+		});
+		expect(put.ok()).toBeTruthy();
+
+		// Rp150.000 a year each: one extension taxed at 5%, one exempt.
+		const rates = { taxed: 5, exempt: 0 };
+		const tldIds: number[] = [];
+		const domains: Record<keyof typeof rates, string> = { taxed: '', exempt: '' };
+		try {
+			for (const key of ['taxed', 'exempt'] as const) {
+				const tld = uniqueDomainLabel();
+				domains[key] = `${uniqueDomainLabel()}.${tld}`;
+				const id = await ensureSellableTld(api, adminTok, tld);
+				tldIds.push(id!);
+				const row = await api.get(`${API_BASE}/api/v1/admin/tld-pricing/${id}`, { headers: authHeaders(adminTok) });
+				const res = await api.put(`${API_BASE}/api/v1/admin/tld-pricing/${id}`, {
+					headers: authHeaders(adminTok),
+					data: { ...(await row.json()).data, tax_rate: rates[key] }
+				});
+				expect(res.ok(), `set tax rate: ${await res.text()}`).toBeTruthy();
+			}
+
+			// Hosting follows the global 11%.
+			await addHostingToCart(page);
+			for (const name of Object.values(domains)) {
+				await page.goto(`/order/domain?q=${name}`);
+				await page.getByTestId(`domain-register-${name}`).click();
+				await expect(page.getByTestId(`domain-in-cart-${name}`)).toBeVisible();
+			}
+			await page.goto('/order/cart');
+			await expect(page.getByTestId('cart-items')).toContainText(domains.exempt);
+			const subtotal = await amount('cart-subtotal');
+			const tax = Math.round((subtotal - 300_000) * 0.11) + 7_500;
+			expect(await amount('cart-tax')).toBe(tax);
+			await expect(page.getByText('(11% + 5%)')).toBeVisible();
+
+			// The server charges what the cart showed.
+			await page.getByTestId('checkout-submit').click();
+			await expect(page).toHaveURL(/\/billing\/invoices\/\d+$/, { timeout: 20_000 });
+			expect(await amount('invoice-tax')).toBe(tax);
+			expect(await amount('invoice-total')).toBe(subtotal + tax);
+			const line = (name: string) => page.locator('[data-testid^="row-invoice-item-"]', { hasText: name });
+			await expect(line(domains.taxed)).toContainText('5%');
+			await expect(line(domains.exempt)).not.toContainText('%');
+
+			// Paid domains renew at their TLD's rate.
+			const invoiceId = Number(page.url().split('/').pop());
+			await payInvoiceViaMock(api, client.accessToken, invoiceId);
+			for (const key of ['taxed', 'exempt'] as const) {
+				const dom = await pollListStatus(
+					api,
+					client.accessToken,
+					'/api/v1/domains',
+					(r) => r.name === domains[key],
+					'active'
+				);
+				const res = await api.post(`${API_BASE}/api/v1/domains/${dom.id}/renew`, {
+					headers: authHeaders(client.accessToken)
+				});
+				expect(res.ok(), `renew: ${await res.text()}`).toBeTruthy();
+				expect((await res.json()).data).toMatchObject({
+					subtotal: 150_000,
+					tax_rate: rates[key],
+					tax_total: 1_500 * rates[key]
+				});
+			}
+		} finally {
+			for (const id of tldIds) {
+				await api.delete(`${API_BASE}/api/v1/admin/tld-pricing/${id}`, { headers: authHeaders(adminTok) });
+			}
+		}
 	});
 });
 
@@ -439,7 +591,6 @@ test.describe('checkout blocks domain purchases for an incomplete profile', () =
 
 		const domainName = `${uniqueDomainLabel()}.com`;
 		await page.goto(`/order/domain?q=${encodeURIComponent(domainName)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-result-${domainName}`)).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId(`domain-register-${domainName}`).click();
 		await expect(page.getByTestId(`domain-in-cart-${domainName}`)).toBeVisible({ timeout: 5_000 });
@@ -483,7 +634,6 @@ test.describe('checkout blocks domain purchases for an incomplete profile', () =
 
 		const domainName = `${uniqueDomainLabel()}.com`;
 		await page.goto(`/order/domain?q=${encodeURIComponent(domainName)}`);
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId(`domain-result-${domainName}`)).toBeVisible({ timeout: 15_000 });
 		await page.getByTestId(`domain-register-${domainName}`).click();
 		await expect(page.getByTestId(`domain-in-cart-${domainName}`)).toBeVisible({ timeout: 5_000 });

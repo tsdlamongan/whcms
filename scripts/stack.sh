@@ -98,7 +98,7 @@ wait_worker() {
 }
 
 # start_frontend launches vite with a scrubbed environment: only what the
-# SvelteKit BFF needs (API_URL, PUBLIC_*), never the backend's secrets (JWT key,
+# SvelteKit BFF needs (API_URL, THEME, PUBLIC_*), never the backend's secrets (JWT key,
 # DB password, SMTP password, ...) that the loaded env file carries.
 start_frontend() {
 	local port="$1" k
@@ -107,7 +107,7 @@ start_frontend() {
 		log "frontend/node_modules missing - running npm ci"
 		(cd "$REPO_ROOT/frontend" && npm ci)
 	}
-	for k in PATH HOME USER SHELL TERM LANG LC_ALL TMPDIR NODE_OPTIONS API_URL ORIGIN $(compgen -e | grep '^PUBLIC_' || true); do
+	for k in PATH HOME USER SHELL TERM LANG LC_ALL TMPDIR NODE_OPTIONS API_URL ORIGIN THEME $(compgen -e | grep '^PUBLIC_' || true); do
 		if [[ -n "${!k:-}" ]]; then fenv+=("$k=${!k}"); fi
 	done
 	log "starting frontend on :$port"
@@ -183,13 +183,17 @@ cmd_up_dev() {
 		# air builds first; don't fail `make up` over a worker with a bad config
 		wait_worker 120 || warn "no worker running (queued emails/provisioning won't be processed) - fix the config, then run 'make up' again"
 	else
-		warn "no worker yet: finish the wizard at http://localhost:$api_port/install (it writes $file), then run 'make up' again to start the worker"
+		warn "no worker yet: finish the wizard at /install on the frontend (it writes $file), then run 'make up' again to start the worker"
 	fi
 	start_frontend "$fe_port"
+
+	local setup_code
+	setup_code="$(sed -nE 's/.*setup_code[=":]+([^" ]+).*/\1/p' "$STATE_DIR/api.log" | tail -1)"
 
 	log "dev stack is up (config: $file)"
 	echo "  api      http://localhost:$api_port"
 	echo "  frontend http://localhost:$fe_port"
+	[[ -z "$setup_code" ]] || echo "  install  http://localhost:$fe_port/install (setup code: $setup_code)"
 	echo "  logs     $STATE_DIR/{api,worker,frontend}.log"
 	echo "  stop     make down"
 }

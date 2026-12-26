@@ -30,8 +30,7 @@
 	// svelte-ignore state_referenced_locally
 	const storageKey = `hp-panel-collapsed:${id ?? title}`;
 
-	// Collapsed state is persisted per admin (docs/DESIGN.md §9 "posisi tersimpan per
-	// admin") since re-expanding is always one click away. Closed state is
+	// Collapsed state is persisted per admin since re-expanding is always one click away. Closed state is
 	// intentionally session-only (plain $state, not persisted) - with no
 	// "restore hidden widgets" affordance anywhere yet, persisting it forever
 	// would let an admin close a widget away permanently by accident.

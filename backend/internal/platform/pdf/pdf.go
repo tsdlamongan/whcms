@@ -114,6 +114,10 @@ func (g *Generator) InvoicePDF(_ context.Context, inv ports.InvoicePDFData) ([]b
 	p.Line(pageMargin, p.GetY(), 210-pageMargin, p.GetY())
 
 	// --- Totals -------------------------------------------------------------
+	taxLabel := "Tax" // lines with different rates: each line names its own
+	if inv.TaxRate > 0 {
+		taxLabel = fmt.Sprintf("Tax (%.2f%%)", inv.TaxRate)
+	}
 	totals := []struct {
 		label string
 		value int64
@@ -121,7 +125,7 @@ func (g *Generator) InvoicePDF(_ context.Context, inv ports.InvoicePDFData) ([]b
 	}{
 		{"Subtotal", inv.Subtotal, true},
 		{"Discount", -inv.Discount, inv.Discount != 0},
-		{fmt.Sprintf("Tax (%.2f%%)", inv.TaxRate), inv.TaxTotal, inv.TaxTotal != 0},
+		{taxLabel, inv.TaxTotal, inv.TaxTotal != 0},
 		{"Credit applied", -inv.CreditApplied, inv.CreditApplied != 0},
 	}
 	p.Ln(2)

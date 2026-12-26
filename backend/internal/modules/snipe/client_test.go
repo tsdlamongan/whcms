@@ -73,13 +73,18 @@ func newClientFx() *clientFx {
 
 func (f *clientFx) who() ClientIdentity { return ClientIdentity{UserID: 70, ClientID: 7} }
 
-func (f *clientFx) taxed(rate int, inclusive bool) {
-	f.cfgOverride[settingTaxRate] = rate
+func (f *clientFx) taxed(rate float64, inclusive bool) {
+	f.settings.GetJSONFn = func(_ context.Context, key string, out any) error {
+		if key == "billing.tax_rate" {
+			*(out.(*float64)) = rate
+		}
+		return nil
+	}
 	f.settings.GetBoolFn = func(_ context.Context, key string, def bool) (bool, error) {
 		switch key {
-		case settingTaxEnabled:
+		case "billing.tax_enabled":
 			return true, nil
-		case settingTaxInclusive:
+		case "billing.tax_inclusive":
 			return inclusive, nil
 		}
 		return def, nil
@@ -91,7 +96,7 @@ func (f *clientFx) taxed(rate int, inclusive bool) {
 		for _, it := range in.Items {
 			sub += it.Amount
 		}
-		res := domain.CalcTax(sub, float64(rate), inclusive)
+		res := domain.CalcTax(sub, rate, inclusive)
 		total := sub
 		if !inclusive {
 			total += res.Tax
@@ -170,6 +175,26 @@ func TestQuote(t *testing.T) {
 		assert.Positive(t, q.Tax)
 	})
 
+	t.Run("the TLD's own rate replaces the global one on the quote and every invoice line", func(t *testing.T) {
+		f := newClientFx()
+		f.taxed(11, false)
+		exempt := 0.0
+		f.domains.QuoteRegistrationFn = func(context.Context, string, int) (*ports.DomainQuote, error) {
+			return &ports.DomainQuote{Total: 150_000, RenewPerYear: 160_000, TaxRate: &exempt}, nil
+		}
+		q, err := f.service().Quote(ctx, QuoteRequest{Domain: "hunt.my.id", PlanID: 3})
+		require.NoError(t, err)
+		assert.Zero(t, q.Tax)
+		assert.EqualValues(t, 200_000, q.Total)
+
+		_, err = f.service().Create(ctx, f.who(), CreateRequest{Domain: "hunt.my.id", PlanID: 3})
+		require.NoError(t, err)
+		require.Len(t, f.invoiceIn.Items, 2)
+		for _, it := range f.invoiceIn.Items {
+			assert.Equal(t, &exempt, it.TaxRate, it.Description)
+		}
+	})
+
 	t.Run("a zero tax rate adds nothing", func(t *testing.T) {
 		f := newClientFx()
 		f.taxed(0, false)
@@ -222,14 +247,14 @@ func TestQuote(t *testing.T) {
 
 		f = newClientFx()
 		f.taxed(11, false)
-		f.settings.GetIntFn = func(context.Context, string, int) (int, error) { return 0, errBoom }
+		f.settings.GetJSONFn = func(context.Context, string, any) error { return errBoom }
 		_, err = f.service().Quote(ctx, QuoteRequest{Domain: "hunt.com", PlanID: 3})
 		assertCode(t, err, apperr.CodeInternal)
 
 		f = newClientFx()
 		f.taxed(11, false)
 		f.settings.GetBoolFn = func(_ context.Context, key string, def bool) (bool, error) {
-			if key == settingTaxInclusive {
+			if key == "billing.tax_inclusive" {
 				return false, errBoom
 			}
 			return true, nil

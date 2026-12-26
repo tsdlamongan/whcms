@@ -4,7 +4,7 @@
 	import LoadingButton from '$lib/components/LoadingButton.svelte';
 	import { t } from '$lib/i18n';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { untrack } from 'svelte';
 	import { DNS_TYPES, type DnsRecord } from '../shared';
 
@@ -49,7 +49,7 @@
 			if (result.type === 'success') {
 				toast.success(t('clientDomains.dns.saved'));
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	};
 
@@ -140,6 +140,7 @@
 										bind:value={row.value}
 										required
 										aria-label={t('clientDomains.dns.value')}
+										aria-describedby={row.type === 'SRV' ? 'dns-srv-hint' : undefined}
 										data-testid={`dns-value-${i}`}
 									/>
 								</td>
@@ -163,7 +164,7 @@
 										bind:value={row.prio}
 										min="0"
 										max="65535"
-										disabled={row.type !== 'MX'}
+										disabled={row.type !== 'MX' && row.type !== 'SRV'}
 										aria-label={t('clientDomains.dns.prio')}
 										data-testid={`dns-prio-${i}`}
 									/>
@@ -184,6 +185,15 @@
 				</tbody>
 			</table>
 		</div>
+
+		{#if rows.some((r) => r.type === 'SRV')}
+			<p id="dns-srv-hint" class="ca-muted mt-3" data-testid="dns-srv-hint">
+				{t('clientDomains.dns.srvHint')}
+			</p>
+		{/if}
+		{#if rows.some((r) => r.type === 'SPF')}
+			<p class="ca-muted mt-3" data-testid="dns-spf-hint">{t('clientDomains.dns.spfHint')}</p>
+		{/if}
 
 		<form method="POST" action="?/dns" use:enhance={submitDns} class="mt-4">
 			<input type="hidden" name="records" value={serialized} />

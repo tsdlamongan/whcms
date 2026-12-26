@@ -74,6 +74,51 @@ type itemOptions struct {
 	// at activation instead of re-deriving it from the initial term's total.
 	DomainRenewPerYear int64  `json:"domain_renew_per_year,omitempty"`
 	EPPCodeEnc         string `json:"epp_code_enc,omitempty"`
+	// RecurringPrice is a product's normal price per cycle, set when an admin
+	// overrode the price of this order only; nil = renew at unit_price.
+	RecurringPrice *int64 `json:"recurring_price,omitempty"`
+	// RenewTaxRate becomes the service's or domain's own tax percent.
+	RenewTaxRate *float64 `json:"renew_tax_rate,omitempty"`
+}
+
+// AdminOrderRequest is the body of POST /admin/orders and /admin/orders/quote:
+// an order an admin places for a client.
+type AdminOrderRequest struct {
+	ClientID int64                   `json:"client_id" validate:"required,min=1"`
+	Items    []AdminOrderItemRequest `json:"items" validate:"required,min=1,max=20,dive"`
+	Notes    string                  `json:"notes" validate:"omitempty,max=1000"`
+	// TaxExempt charges no tax on this order, whatever the product or TLD rate.
+	TaxExempt bool `json:"tax_exempt"`
+	// ApplyToRenewals keeps the overridden prices and the exemption on every
+	// later renewal; false renews at the normal price and tax.
+	ApplyToRenewals bool `json:"apply_to_renewals"`
+}
+
+// AdminOrderItemRequest is a checkout line plus an optional price of its own.
+type AdminOrderItemRequest struct {
+	OrderItemRequest
+	// PriceOverride replaces the price of the whole line before tax, setup fee
+	// included.
+	PriceOverride *int64 `json:"price_override" validate:"omitempty,min=0"`
+}
+
+// OrderQuote is what an AdminOrderRequest would charge.
+type OrderQuote struct {
+	Items        []OrderQuoteItem `json:"items"`
+	Subtotal     int64            `json:"subtotal"`
+	TaxTotal     int64            `json:"tax_total"`
+	TaxInclusive bool             `json:"tax_inclusive"`
+	Total        int64            `json:"total"`
+}
+
+// OrderQuoteItem is one line of an OrderQuote, amounts before tax.
+type OrderQuoteItem struct {
+	Description  string  `json:"description"`
+	NormalAmount int64   `json:"normal_amount"` // without the price override
+	Amount       int64   `json:"amount"`
+	TaxRate      float64 `json:"tax_rate"`
+	// RenewalAmount is the price of the next renewal; null = never renews.
+	RenewalAmount *int64 `json:"renewal_amount"`
 }
 
 // CheckoutResponse is returned by POST /orders: the created order (status

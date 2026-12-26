@@ -429,6 +429,35 @@ func TestRepoServicesReports(t *testing.T) {
 	}
 }
 
+func TestRepoPanelUsage(t *testing.T) {
+	d := testDB(t)
+	ctx := context.Background()
+	q := d.Querier(ctx)
+	panel := "p" + uuid.NewString()[:8]
+	var groupID, serverID int64
+	t.Cleanup(func() {
+		_, _ = q.Exec(ctx, `DELETE FROM products WHERE group_id = $1`, groupID)
+		_, _ = q.Exec(ctx, `DELETE FROM product_groups WHERE id = $1`, groupID)
+		_, _ = q.Exec(ctx, `DELETE FROM servers WHERE id = $1`, serverID)
+	})
+	require.NoError(t, q.QueryRow(ctx, `INSERT INTO product_groups (name, slug) VALUES ($1, $1) RETURNING id`, panel).Scan(&groupID))
+	require.NoError(t, q.QueryRow(ctx, `
+		INSERT INTO servers (name, module, hostname, port, username) VALUES ($1, $1, 'h.example', 1, 'u') RETURNING id`, panel).Scan(&serverID))
+	_, err := q.Exec(ctx, `
+		INSERT INTO products (group_id, type, name, slug, module, deleted_at)
+		VALUES ($1, 'shared_hosting', 'live', $2::text || '-a', $2, NULL), ($1, 'shared_hosting', 'gone', $2::text || '-b', $2, now())`, groupID, panel)
+	require.NoError(t, err)
+
+	servers, products, err := adminops.NewRepo(d).PanelUsage(ctx, panel)
+	require.NoError(t, err)
+	assert.Equal(t, []int64{1, 1}, []int64{servers, products}, "a deleted product does not count")
+
+	cancelled, cancel := context.WithCancel(ctx)
+	cancel()
+	_, _, err = adminops.NewRepo(d).PanelUsage(cancelled, panel)
+	assert.Error(t, err)
+}
+
 func TestRepoListStaff(t *testing.T) {
 	d := testDB(t)
 	repo := adminops.NewRepo(d)

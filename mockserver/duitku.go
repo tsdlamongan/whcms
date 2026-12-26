@@ -71,6 +71,8 @@ func duitkuMethods() []duitkuPaymentMethod {
 		mk("VC", "Credit Card (Visa / Master)", 5000),
 		mk("BC", "BCA Virtual Account", 4000),
 		mk("M2", "Mandiri Virtual Account", 4000),
+		mk("BR", "BRI Virtual Account", 4000),
+		mk("I1", "BNI Virtual Account", 4000),
 		mk("OV", "OVO", 0),
 		mk("SA", "ShopeePay Apps", 0),
 		mk("SP", "QRIS ShopeePay", 700),

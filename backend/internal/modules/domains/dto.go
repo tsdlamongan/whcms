@@ -60,11 +60,10 @@ type UpdateDomainRequest struct {
 	Contact   *ContactInput `json:"contact"`
 }
 
-// DNSRecordInput is one DNS record in a PUT /dns body. The type set matches
-// what the registrar actually supports (no TXT/NS/SRV/CAA - SPF is its own
-// legacy record type there, not folded into TXT).
+// DNSRecordInput is one DNS record in a PUT /dns body. The type set is what
+// the registrar documents (no NS/CAA/etc.). An SRV value is "weight port target".
 type DNSRecordInput struct {
-	Type  string `json:"type" validate:"required,oneof=A AAAA CNAME MX SPF"`
+	Type  string `json:"type" validate:"required,oneof=A AAAA CNAME MX TXT SRV SPF"`
 	Host  string `json:"host" validate:"max=253"`
 	Value string `json:"value" validate:"required,max=4096"`
 	TTL   int    `json:"ttl" validate:"omitempty,min=60,max=604800"`
@@ -174,14 +173,15 @@ type AdminCreateDomainRequest struct {
 // manually-added existing domain can have its renewal billing corrected
 // without a registrar round-trip.
 type AdminUpdateDomainRequest struct {
-	Status           *string  `json:"status" validate:"omitempty,oneof=pending active pending_transfer expired cancelled suspended rejected"`
-	AutoRenew        *bool    `json:"auto_renew"`
-	Nameservers      []string `json:"nameservers" validate:"omitempty,min=2,max=4,dive,required"`
-	RegistrationDate *string  `json:"registration_date" validate:"omitempty,datetime=2006-01-02"`
-	ExpiryDate       *string  `json:"expiry_date" validate:"omitempty,datetime=2006-01-02"`
-	NextDueDate      *string  `json:"next_due_date" validate:"omitempty,datetime=2006-01-02"`
-	RecurringAmount  *int64   `json:"recurring_amount" validate:"omitempty,min=0"`
-	BillingCycle     *string  `json:"billing_cycle" validate:"omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
+	Status           *string             `json:"status" validate:"omitempty,oneof=pending active pending_transfer expired cancelled suspended rejected"`
+	AutoRenew        *bool               `json:"auto_renew"`
+	Nameservers      []string            `json:"nameservers" validate:"omitempty,min=2,max=4,dive,required"`
+	RegistrationDate *string             `json:"registration_date" validate:"omitempty,datetime=2006-01-02"`
+	ExpiryDate       *string             `json:"expiry_date" validate:"omitempty,datetime=2006-01-02"`
+	NextDueDate      *string             `json:"next_due_date" validate:"omitempty,datetime=2006-01-02"`
+	RecurringAmount  *int64              `json:"recurring_amount" validate:"omitempty,min=0"`
+	BillingCycle     *string             `json:"billing_cycle" validate:"omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
+	TaxRate          domain.TaxRatePatch `json:"tax_rate"`
 }
 
 // EPPResponse carries a domain's transfer auth code.
@@ -208,6 +208,7 @@ type TLDPricingRequest struct {
 	RenewPrices    map[string]int64 `json:"renew_prices"`
 	TransferPrice  int64            `json:"transfer_price" validate:"gte=0"`
 	RestorePrice   int64            `json:"restore_price" validate:"gte=0"`
+	TaxRate        *float64         `json:"tax_rate" validate:"omitempty,gte=0,lte=100"` // null = billing.tax_rate, 0 = exempt
 }
 
 // yearPriceKeys validates a register/renew price map's keys are "1".."10"
@@ -266,6 +267,7 @@ func (in TLDPricingRequest) toTLDPricing(id int64) (*domain.TLDPricing, error) {
 		RenewPrices:    renewPrices,
 		TransferPrice:  in.TransferPrice,
 		RestorePrice:   in.RestorePrice,
+		TaxRate:        in.TaxRate,
 	}, nil
 }
 

@@ -51,8 +51,14 @@
 	let fMaxYears = $state(10);
 	let fTransferPrice = $state(0);
 	let fRestorePrice = $state(0);
+	let fTaxRate = $state('');
 	let fRegisterPrices = $state<Record<number, number>>({});
 	let fRenewPrices = $state<Record<number, number>>({});
+
+	function taxLabel(rate: number | null): string {
+		if (rate === null) return 'Global';
+		return rate === 0 ? 'None' : `${rate}%`;
+	}
 
 	function openCreateTld() {
 		editingTld = null;
@@ -63,6 +69,7 @@
 		fMaxYears = 10;
 		fTransferPrice = 0;
 		fRestorePrice = 0;
+		fTaxRate = '';
 		fRegisterPrices = {};
 		fRenewPrices = {};
 		tldModalOpen = true;
@@ -77,6 +84,7 @@
 		fMaxYears = row.max_years;
 		fTransferPrice = row.transfer_price;
 		fRestorePrice = row.restore_price;
+		fTaxRate = row.tax_rate === null ? '' : String(row.tax_rate);
 		// A year absent from register_prices/renew_prices means "no override
 		// configured" (falls back to the registrar's live quote) - leave its
 		// input blank, not 0, so a genuinely-typed 0 (free-domain promo) stays
@@ -318,7 +326,7 @@
 </script>
 
 <svelte:head>
-	<title>Domain Pricing — {appName} Admin</title>
+	<title>Domain Pricing — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Domain Pricing</h1>
@@ -383,6 +391,7 @@
 					<th class="r" style="width:140px">Renew (1yr)</th>
 					<th class="r" style="width:120px">Transfer</th>
 					<th class="r" style="width:120px">Restore</th>
+					<th class="r" style="width:80px">Tax</th>
 					<th style="width:160px"></th>
 				</tr>
 			</thead>
@@ -410,6 +419,7 @@
 						<td class="r">{idr(row.renew_prices['1'] ?? 0)}</td>
 						<td class="r">{idr(row.transfer_price)}</td>
 						<td class="r">{idr(row.restore_price)}</td>
+						<td class="r" data-testid={`tld-pricing-tax-${row.id}`}>{taxLabel(row.tax_rate)}</td>
 						<td style="white-space:nowrap">
 							<button
 								type="button"
@@ -432,11 +442,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="9" style="text-align:center;padding:28px;color:#999"
-							>No TLD pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="10" style="text-align:center;padding:28px;color:#999">
+							No TLD pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -514,11 +524,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="5" style="text-align:center;padding:28px;color:#999"
-							>No premium domain pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="5" style="text-align:center;padding:28px;color:#999">
+							No premium domain pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -600,11 +610,11 @@
 						</td>
 					</tr>
 				{:else}
-					<tr
-						><td colspan="4" style="text-align:center;padding:28px;color:#999"
-							>No premium length-tier pricing configured</td
-						></tr
-					>
+					<tr>
+						<td colspan="4" style="text-align:center;padding:28px;color:#999">
+							No premium length-tier pricing configured
+						</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -627,7 +637,7 @@
 					const skippedCount = (result.data?.skipped as string[] | undefined)?.length ?? 0;
 					toast.success(`Imported ${importedCount} TLD(s), skipped ${skippedCount}.`);
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -710,11 +720,11 @@
 				</thead>
 				<tbody>
 					{#if importLoading}
-						<tr
-							><td colspan="5" style="text-align:center;padding:28px;color:#999"
-								>Loading registrar catalog…</td
-							></tr
-						>
+						<tr>
+							<td colspan="5" style="text-align:center;padding:28px;color:#999">
+								Loading registrar catalog…
+							</td>
+						</tr>
 					{:else}
 						{#each importFilteredCatalog as row (row.tld)}
 							<tr class="hp-row">
@@ -737,10 +747,9 @@
 								</td>
 							</tr>
 						{:else}
-							<tr
-								><td colspan="5" style="text-align:center;padding:28px;color:#999">No TLDs found</td
-								></tr
-							>
+							<tr>
+								<td colspan="5" style="text-align:center;padding:28px;color:#999">No TLDs found</td>
+							</tr>
 						{/each}
 					{/if}
 				</tbody>
@@ -786,7 +795,7 @@
 					tldModalOpen = false;
 					toast.success('TLD pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -830,6 +839,12 @@
 				hint="Redemption fee for reactivating an expired domain (RDash/Dewabiz's 'redemption' fee)."
 			/>
 		</div>
+		<FormField
+			label="Tax Rate (%)"
+			name="tax_rate"
+			bind:value={fTaxRate}
+			hint="Leave blank to use the global rate. 0 means no tax. The global rate and Enable Tax are in General Settings, Billing tab."
+		/>
 		<FormField label="Active" name="active" type="checkbox" bind:value={fActive} />
 
 		<p class="hp-help" style="margin:6px 0 10px">
@@ -911,7 +926,7 @@
 			tldDeleting = false;
 			tldConfirmOpen = false;
 			if (result.type === 'success') toast.success('TLD pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >
@@ -946,7 +961,7 @@
 					premiumModalOpen = false;
 					toast.success('Premium domain pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -1015,7 +1030,7 @@
 			premiumDeleting = false;
 			premiumConfirmOpen = false;
 			if (result.type === 'success') toast.success('Premium domain pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >
@@ -1050,7 +1065,7 @@
 					lengthModalOpen = false;
 					toast.success('Premium length pricing saved successfully.');
 				}
-				await update();
+				await update({ navigate: false });
 			};
 		}}
 	>
@@ -1103,7 +1118,7 @@
 			lengthDeleting = false;
 			lengthConfirmOpen = false;
 			if (result.type === 'success') toast.success('Premium length pricing deleted successfully.');
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 >

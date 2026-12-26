@@ -6,6 +6,55 @@ All notable changes to WHCMS are documented here. The format follows
 
 ## [Unreleased]
 
+### Themes
+- The client area can be themed: a folder in `frontend/src/themes`, chosen with
+  `THEME` when the frontend is built. A dark theme, `midnight`, ships next to the
+  default. See `docs/THEMES.md`.
+- `docs/DESIGN.md` describes the project's own look and replaces the two specs
+  that were written to copy WHMCS. The client stylesheet is now `client.css`.
+- Darker badge, alert, default button and muted text colours in the client area,
+  so that all text reaches a contrast of 4.5:1.
+- The client area header shows the company name and logo from **Setup → General
+  Settings**. `PUBLIC_APP_NAME` still wins when it is set. The setting
+  `company.logo_key`, which was never shown, became `company.logo_url`.
+
+### Plugins
+- Payment gateways are plugins: one Go package that implements
+  `backend/pkg/plugin` and one line in `backend/plugins/plugins.go`. The admin
+  form, encrypted storage, webhook route and reconciliation come from the core.
+  See `docs/PLUGINS.md`.
+- **Breaking (API):** `GET /admin/gateways` returns a list of gateways with
+  their fields, and `PUT /admin/gateways` became `PUT /admin/gateways/:id`.
+  Saved Duitku settings and the webhook URL stay the same.
+- **Setup → Plugins** in the admin installs and uninstalls the plugins that come
+  with the build, without a restart. Existing sites keep Duitku, WinPay, cPanel and
+  DirectAdmin installed. A new site starts without plugins, and a plugin you added
+  to `plugins.go` yourself has to be installed once after this update.
+- The integration log replaces the value of every `Secret` field with
+  `[REDACTED]`, whatever name the plugin logs it under.
+- `backend/pkg/plugin/plugintest` checks what every plugin has to get right, such as
+  refusing forged webhooks. `docs/PLUGINS.md` explains how a plugin gets into the
+  official image.
+- Duitku, cPanel and DirectAdmin moved to `backend/plugins`. The invoice page folds
+  the channel list of every gateway after the first five, not only Duitku's.
+- New gateway plugin: WinPay (SNAP API) with QRIS and virtual accounts. Set it
+  up on **Setup → Payment Gateways** and register
+  `{APP_BASE_URL}/api/v1/webhooks/winpay` as the callback URL at WinPay.
+- Control panels are plugins too: cPanel and DirectAdmin are registered in
+  `plugins.go`, and a third panel needs no migration, route or frontend change.
+  `GET /admin/server-modules` lists the installed panels.
+- Event webhook: set `EVENT_WEBHOOK_URL` and `EVENT_WEBHOOK_SECRET` to receive
+  signed events such as `invoice.paid` or `service.activated`. Domain
+  registrations, renewals and status changes are now in the audit log too.
+- A payment that stays unpaid for a day after it expired is closed as `expired`.
+  A payment notification that arrives later still settles it.
+
+### Build
+- A `v*` tag publishes the backend and frontend images to GHCR and creates the
+  GitHub release.
+- Go 1.26.12 is the new minimum. It fixes six vulnerabilities in the Go standard
+  library, and CI now runs `govulncheck`.
+
 ### Added
 - Domain sniper (admin side): background hunts that keep trying to register a
   dropping domain until the registrar accepts it. A supervisor in the worker
@@ -96,6 +145,19 @@ All notable changes to WHCMS are documented here. The format follows
   `make format` formats both sides.
 
 ### Fixed
+- Staff permissions: every module after the catalog also asked for the
+  `products` permission, so staff without it got 403 on orders, invoices,
+  servers, domains and tickets. Each permission now covers its own module only.
+- Security: the `/install` wizard needs a setup code that is printed in the API
+  log. Before, anyone who reached a fresh instance first could create the admin
+  account or point it at their own database.
+- Payments: a gateway that is down no longer hides the other payment methods.
+  Duitku credentials are optional; without them its methods are not offered.
+- Payments: money that arrives for an invoice that is already paid, refunded or
+  cancelled is no longer dropped. It is booked as client credit (transaction
+  status `credited`, migration `000029`) and the admin is alerted. After the
+  upgrade the reconcile job also credits older payments of this kind that were
+  still pending.
 - Provisioning: account creation is idempotent; username collisions and
   reserved-username rejections retry with a fresh candidate; DirectAdmin
   account creation sends the server IP and tolerates DA's no-error-key

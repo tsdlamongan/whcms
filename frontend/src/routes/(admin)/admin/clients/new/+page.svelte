@@ -24,9 +24,9 @@
 
 {#snippet field(label: string, key: string, type = 'text', required = false)}
 	<div class="hp-formrow">
-		<label for={`field-${key}`}
-			>{label}{#if required}<span style="color:#d9534f"> *</span>{/if}</label
-		>
+		<label for={`field-${key}`}>
+			{label}{#if required}<span style="color:#d9534f"> *</span>{/if}
+		</label>
 		<div class="hp-field">
 			<input
 				id={`field-${key}`}
@@ -47,7 +47,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Create New Client — {appName} Admin</title>
+	<title>Create New Client — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Create New Client</h1>
@@ -65,7 +65,7 @@
 		submitting = true;
 		return async ({ update }) => {
 			submitting = false;
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	}}
 >

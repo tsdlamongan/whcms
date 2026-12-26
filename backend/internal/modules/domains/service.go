@@ -63,6 +63,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/jobs"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	settingssvc "github.com/tsdlamongan/whcms/backend/internal/service/settings"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
@@ -75,6 +76,9 @@ const (
 
 // syncBatchLimit bounds one SyncAllDomains run.
 const syncBatchLimit = 200
+
+// renewLockTTL outlasts a renew job whose registrar calls all time out.
+const renewLockTTL = 5 * time.Minute
 
 // registrarName is the registrars.name row every domain is attributed to
 // (single-registrar setup, same constant the orders module resolves).
@@ -104,6 +108,8 @@ type Deps struct {
 	// avoid creating a second invoice (owned by billing; see
 	// ports.RenewalInvoiceChecker).
 	RenewalCheck ports.RenewalInvoiceChecker
+	// Locker keeps renew jobs for one domain from running side by side.
+	Locker ports.Locker
 	// Payments resolves what a client paid for a domain's registration - the
 	// basis of the refund issued when the registrar rejects the domain.
 	Payments  ports.DomainPaymentSource
@@ -289,8 +295,11 @@ func (s *Service) UpdateNameservers(ctx context.Context, clientID, domainID int6
 	if err != nil {
 		return nil, apperr.Internal(err)
 	}
-	dom.Nameservers = raw
-	if err := s.d.Domains.Update(ctx, dom); err != nil {
+	dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) error {
+		d.Nameservers = raw
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	s.d.Audit.Log(ctx, 0, "domain.nameservers_update", "domain", dom.ID,
@@ -427,12 +436,17 @@ func (s *Service) RenewNow(ctx context.Context, clientID, domainID int64) (*doma
 		if open {
 			return apperr.Conflict("a renewal invoice is already open for this domain")
 		}
+		taxRate, terr := settingssvc.DomainTaxRate(ctx, s.d.TLDPricing, locked)
+		if terr != nil {
+			return terr
+		}
 		created, cerr := s.d.Invoices.CreateInvoice(ctx, ports.CreateInvoiceInput{
 			ClientID: locked.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: "Domain Renewal: " + locked.Name + " (" + strconv.Itoa(years) + " " + unit + ")",
 				Amount:      locked.RecurringAmount,
 				Taxed:       true,
+				TaxRate:     taxRate,
 				RelatedType: domain.RelatedDomainRenewal,
 				RelatedID:   locked.ID,
 			}},
@@ -473,8 +487,11 @@ func (s *Service) UpdateDomain(ctx context.Context, clientID, domainID int64, in
 		contactUpdated = true
 	}
 	if in.AutoRenew != nil {
-		dom.AutoRenew = *in.AutoRenew
-		if err := s.d.Domains.Update(ctx, dom); err != nil {
+		dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) error {
+			d.AutoRenew = *in.AutoRenew
+			return nil
+		})
+		if err != nil {
 			return nil, err
 		}
 	}
@@ -519,11 +536,14 @@ func (s *Service) UpdateDomainAddons(ctx context.Context, clientID, domainID int
 		total += price[k]
 	}
 	beforeAmount := dom.RecurringAmount
-	dom.IDProtection = selected[string(domain.DomainAddonIDProtection)]
-	dom.DNSManagementEnabled = selected[string(domain.DomainAddonDNSManagement)]
-	dom.EmailForwardingEnabled = selected[string(domain.DomainAddonEmailForwarding)]
-	dom.RecurringAmount = total
-	if err := s.d.Domains.Update(ctx, dom); err != nil {
+	dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) error {
+		d.IDProtection = selected[string(domain.DomainAddonIDProtection)]
+		d.DNSManagementEnabled = selected[string(domain.DomainAddonDNSManagement)]
+		d.EmailForwardingEnabled = selected[string(domain.DomainAddonEmailForwarding)]
+		d.RecurringAmount = total
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	s.d.Audit.Log(ctx, 0, "domain.addons_update", "domain", dom.ID,
@@ -571,18 +591,64 @@ func (s *Service) baseRenewPrice(ctx context.Context, dom *domain.Domain, addonP
 
 // Cross-module (ports.DomainRenewer)
 
-// RenewDomainAfterPayment enqueues the registrar renew job for a paid domain
-// renewal invoice (called by billing.ProcessPaid, must tolerate re-runs; the
-// job itself is guarded by registrar-side idempotency of Renew per expiry).
+// RenewDomainAfterPayment moves next_due_date one term ahead and enqueues the
+// registrar renew job (called by billing.ProcessPaid inside the payment
+// transaction). The moved date is what tells the job a renewal is owed: a
+// payment that rolls back takes it back too.
 func (s *Service) RenewDomainAfterPayment(ctx context.Context, domainID int64) error {
-	dom, err := s.d.Domains.GetByID(ctx, domainID)
+	dom, err := s.updateLocked(ctx, domainID, func(d *domain.Domain) error {
+		s.addRenewalTerm(d)
+		return nil
+	})
 	if err != nil {
 		return err
 	}
 	return s.d.Enqueuer.Enqueue(ctx, jobs.TypeDomainRenew, jobs.DomainRenewPayload{
 		DomainID: dom.ID,
 		Years:    cycleYears(dom.BillingCycle),
+		Paid:     true,
 	})
+}
+
+// addRenewalTerm moves next_due_date one billing term past the time already
+// covered by the registration or by earlier payments.
+func (s *Service) addRenewalTerm(dom *domain.Domain) {
+	base := s.d.Clock.Now()
+	switch {
+	case dom.ExpiryDate != nil && (dom.NextDueDate == nil || dom.ExpiryDate.After(*dom.NextDueDate)):
+		base = *dom.ExpiryDate
+	case dom.NextDueDate != nil:
+		base = *dom.NextDueDate
+	}
+	next := base.AddDate(cycleYears(dom.BillingCycle), 0, 0)
+	dom.NextDueDate = &next
+}
+
+// renewalOwed reports whether the registration ends at least one term before
+// due. Terms are whole years, so a gap under six months is only date drift.
+func renewalOwed(due *time.Time, expiry time.Time) bool {
+	return due != nil && due.AddDate(0, -6, 0).After(expiry)
+}
+
+// updateLocked applies fn to the freshly read, row-locked domain and stores
+// it, so a caller that waited on the registrar cannot write back old columns.
+func (s *Service) updateLocked(ctx context.Context, id int64, fn func(*domain.Domain) error) (*domain.Domain, error) {
+	var dom *domain.Domain
+	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) error {
+		locked, err := s.d.Domains.GetByIDForUpdate(ctx, id)
+		if err != nil {
+			return err
+		}
+		if err := fn(locked); err != nil {
+			return err
+		}
+		dom = locked
+		return s.d.Domains.Update(ctx, locked)
+	})
+	if err != nil {
+		return nil, err
+	}
+	return dom, nil
 }
 
 // Worker job methods (MODULES.md §2 signatures)
@@ -681,37 +747,79 @@ func (s *Service) TransferDomainJob(ctx context.Context, domainID int64) error {
 }
 
 // RenewDomainJob renews the domain at the registrar and advances
-// expiry_date/next_due_date; expired domains transition back to active.
-func (s *Service) RenewDomainJob(ctx context.Context, domainID int64) error {
-	dom, err := s.d.Domains.GetByID(ctx, domainID)
+// expiry_date/next_due_date; expired domains transition back to active. The
+// registrar accepts every renew call it gets, so the job first compares its
+// expiry date with next_due_date and only renews when a term is still owed.
+// paid means next_due_date already includes this renewal.
+func (s *Service) RenewDomainJob(ctx context.Context, domainID int64, paid bool) error {
+	key := "domain:renew:" + strconv.FormatInt(domainID, 10)
+	return s.d.Locker.WithLock(ctx, key, renewLockTTL, func() error {
+		return s.renewOwedTerm(ctx, domainID, paid)
+	})
+}
+
+func (s *Service) renewOwedTerm(ctx context.Context, domainID int64, paid bool) error {
+	var dom *domain.Domain
+	// The row lock waits for the payment that queued this job to commit.
+	err := s.d.Tx.WithinTx(ctx, func(ctx context.Context) (err error) {
+		dom, err = s.d.Domains.GetByIDForUpdate(ctx, domainID)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	years := cycleYears(dom.BillingCycle)
-	res, err := s.d.Registrar.Renew(ctx, dom.Name, years)
+	if !paid {
+		s.addRenewalTerm(dom)
+	}
+
+	info, err := s.d.Registrar.SyncDomain(ctx, dom.Name)
 	if err != nil {
 		return err
 	}
-	expiry := res.ExpiryDate
-	if expiry.IsZero() {
-		base := s.d.Clock.Now()
-		if dom.ExpiryDate != nil && dom.ExpiryDate.After(base) {
-			base = *dom.ExpiryDate
-		}
-		expiry = base.AddDate(years, 0, 0)
+	expiry := info.ExpiryDate
+	if expiry.IsZero() && dom.ExpiryDate != nil {
+		expiry = *dom.ExpiryDate
 	}
-	dom.ExpiryDate = &expiry
-	dom.NextDueDate = &expiry
-	if dom.Status == domain.DomainExpired {
-		next, err := domain.TransitionDomain(dom.Status, domain.DomainActive)
+	if renewalOwed(dom.NextDueDate, expiry) {
+		years := cycleYears(dom.BillingCycle)
+		res, err := s.d.Registrar.Renew(ctx, dom.Name, years)
 		if err != nil {
 			return err
 		}
-		dom.Status = next
+		expiry = res.ExpiryDate
+		if expiry.IsZero() {
+			base := s.d.Clock.Now()
+			if dom.ExpiryDate != nil && dom.ExpiryDate.After(base) {
+				base = *dom.ExpiryDate
+			}
+			expiry = base.AddDate(years, 0, 0)
+		}
+	} else {
+		s.d.Log.WarnContext(ctx, "domain renew: no renewal owed, registrar not called",
+			"domain", dom.Name, "expiry", expiry, "next_due", dom.NextDueDate)
+		if dom.ExpiryDate != nil && dom.ExpiryDate.Equal(expiry) {
+			return nil
+		}
 	}
-	if err := s.d.Domains.Update(ctx, dom); err != nil {
+
+	dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) error {
+		d.ExpiryDate = &expiry
+		if !renewalOwed(d.NextDueDate, expiry) {
+			d.NextDueDate = &expiry
+		}
+		if d.Status == domain.DomainExpired {
+			next, err := domain.TransitionDomain(d.Status, domain.DomainActive)
+			if err != nil {
+				return err
+			}
+			d.Status = next
+		}
+		return nil
+	})
+	if err != nil {
 		return err
 	}
+	s.d.Audit.Log(ctx, 0, "domain.renew", "domain", dom.ID, nil, eventData(dom))
 	if userID, err := s.clientUserID(ctx, dom.ClientID); err == nil {
 		s.notify(ctx, userID, tplDomainRenewed, dom)
 	}
@@ -736,12 +844,18 @@ func (s *Service) SyncDomainJob(ctx context.Context, domainID int64) error {
 		dom.Status != domain.DomainRejected && domain.DomainCanTransition(dom.Status, next) {
 		return s.settleRejected(ctx, domainID, info)
 	}
-	ev, err := s.mutateFromSync(ctx, dom, info)
+	var ev syncEvents
+	var before domain.DomainStatus
+	dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) (err error) {
+		before = d.Status
+		ev, err = s.mutateFromSync(ctx, d, info)
+		return err
+	})
 	if err != nil {
 		return err
 	}
-	if err := s.d.Domains.Update(ctx, dom); err != nil {
-		return err
+	if dom.Status != before {
+		s.d.Audit.Log(ctx, 0, "domain.status", "domain", dom.ID, map[string]any{"status": before}, eventData(dom))
 	}
 	s.dispatchSyncEvents(ctx, dom, ev)
 	return nil
@@ -792,7 +906,8 @@ func (s *Service) AdminSync(ctx context.Context, actorUserID, id int64) (*domain
 }
 
 // AdminForceRenew enqueues a registrar renew for the domain regardless of
-// invoice state (audited).
+// invoice state (audited). After a paid renewal that failed at the registrar
+// it retries that one rather than adding another term.
 func (s *Service) AdminForceRenew(ctx context.Context, actorUserID, id int64) error {
 	dom, err := s.d.Domains.GetByID(ctx, id)
 	if err != nil {
@@ -894,60 +1009,62 @@ func dateOrNil(s string) *time.Time {
 // client-facing nameserver update, persisted directly without pushing to the
 // registrar). Audits the change.
 func (s *Service) AdminUpdate(ctx context.Context, actorUserID, domainID int64, in AdminUpdateDomainRequest) (*domain.Domain, error) {
-	dom, err := s.d.Domains.GetByID(ctx, domainID)
-	if err != nil {
-		return nil, err
-	}
 	if in.Status == nil && in.AutoRenew == nil && in.Nameservers == nil &&
 		in.RegistrationDate == nil && in.ExpiryDate == nil && in.NextDueDate == nil &&
-		in.RecurringAmount == nil && in.BillingCycle == nil {
+		in.RecurringAmount == nil && in.BillingCycle == nil && !in.TaxRate.Set {
 		return nil, apperr.Validation("nothing to update")
 	}
-	before := *dom
+	var before domain.Domain
+	dom, err := s.updateLocked(ctx, domainID, func(dom *domain.Domain) error {
+		before = *dom
 
-	if in.Nameservers != nil {
-		hosts, err := ValidateNameservers(in.Nameservers)
-		if err != nil {
-			return nil, err
-		}
-		raw, err := json.Marshal(hosts)
-		if err != nil {
-			return nil, apperr.Internal(err)
-		}
-		dom.Nameservers = raw
-	}
-	if in.AutoRenew != nil {
-		dom.AutoRenew = *in.AutoRenew
-	}
-	// Billing fields: a nil pointer leaves the field untouched; an explicit
-	// empty date string clears it.
-	if in.RegistrationDate != nil {
-		dom.RegistrationDate = dateOrNil(*in.RegistrationDate)
-	}
-	if in.ExpiryDate != nil {
-		dom.ExpiryDate = dateOrNil(*in.ExpiryDate)
-	}
-	if in.NextDueDate != nil {
-		dom.NextDueDate = dateOrNil(*in.NextDueDate)
-	}
-	if in.RecurringAmount != nil {
-		dom.RecurringAmount = *in.RecurringAmount
-	}
-	if in.BillingCycle != nil && *in.BillingCycle != "" {
-		dom.BillingCycle = domain.BillingCycle(*in.BillingCycle)
-	}
-	if in.Status != nil {
-		target := domain.DomainStatus(*in.Status)
-		if target != dom.Status {
-			next, err := domain.TransitionDomain(dom.Status, target)
+		if in.Nameservers != nil {
+			hosts, err := ValidateNameservers(in.Nameservers)
 			if err != nil {
-				return nil, err
+				return err
 			}
-			dom.Status = next
+			raw, err := json.Marshal(hosts)
+			if err != nil {
+				return apperr.Internal(err)
+			}
+			dom.Nameservers = raw
 		}
-	}
-
-	if err := s.d.Domains.Update(ctx, dom); err != nil {
+		if in.AutoRenew != nil {
+			dom.AutoRenew = *in.AutoRenew
+		}
+		// Billing fields: a nil pointer leaves the field untouched; an explicit
+		// empty date string clears it.
+		if in.RegistrationDate != nil {
+			dom.RegistrationDate = dateOrNil(*in.RegistrationDate)
+		}
+		if in.ExpiryDate != nil {
+			dom.ExpiryDate = dateOrNil(*in.ExpiryDate)
+		}
+		if in.NextDueDate != nil {
+			dom.NextDueDate = dateOrNil(*in.NextDueDate)
+		}
+		if in.RecurringAmount != nil {
+			dom.RecurringAmount = *in.RecurringAmount
+		}
+		if in.BillingCycle != nil && *in.BillingCycle != "" {
+			dom.BillingCycle = domain.BillingCycle(*in.BillingCycle)
+		}
+		if in.TaxRate.Set {
+			dom.TaxRate = in.TaxRate.Rate
+		}
+		if in.Status != nil {
+			target := domain.DomainStatus(*in.Status)
+			if target != dom.Status {
+				next, err := domain.TransitionDomain(dom.Status, target)
+				if err != nil {
+					return err
+				}
+				dom.Status = next
+			}
+		}
+		return nil
+	})
+	if err != nil {
 		return nil, err
 	}
 	s.d.Audit.Log(ctx, actorUserID, "domain.update", "domain", dom.ID, before, dom)
@@ -1452,7 +1569,15 @@ func (s *Service) activateFromResult(ctx context.Context, dom *domain.Domain, re
 			dom.RegistrarMeta = raw
 		}
 	}
-	return s.d.Domains.Update(ctx, dom)
+	if err := s.d.Domains.Update(ctx, dom); err != nil {
+		return err
+	}
+	s.d.Audit.Log(ctx, 0, "domain.register", "domain", dom.ID, nil, eventData(dom))
+	return nil
+}
+
+func eventData(dom *domain.Domain) map[string]any {
+	return map[string]any{"name": dom.Name, "client_id": dom.ClientID, "status": dom.Status, "expiry_date": dom.ExpiryDate}
 }
 
 // heldByRegistrar reports whether the registrar accepted the order but keeps

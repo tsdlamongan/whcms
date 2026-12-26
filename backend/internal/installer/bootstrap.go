@@ -11,6 +11,7 @@ package installer
 import (
 	"context"
 	"crypto/rand"
+	"crypto/subtle"
 	"encoding/base64"
 	"fmt"
 	"io"
@@ -48,26 +49,40 @@ func EnvFilePath() string {
 	return ".env"
 }
 
+// SetupCodeHeader carries the setup code on every installer request.
+const SetupCodeHeader = "X-Install-Code"
+
+// EnsureSetupCode returns INSTALL_CODE, generating one when it is unset. The
+// code goes back into the environment so it survives execSelf.
+func EnsureSetupCode() (string, error) {
+	if code := os.Getenv("INSTALL_CODE"); code != "" {
+		return code, nil
+	}
+	code := rand.Text()
+	return code, os.Setenv("INSTALL_CODE", code)
+}
+
 // RunBootstrap serves the bootstrap installer app on APP_PORT (default 8080)
 // until an operator submits a complete, validated config, at which point it
 // writes it to the env file and self-restarts (syscall.Exec) so the next
 // boot picks up the finished config fresh via the normal path. cfgErr is
 // config.Load's error, surfaced by the status endpoint so the wizard can
-// explain what's missing.
-func RunBootstrap(log *slog.Logger, cfgErr error) error {
+// explain what's missing. setupCode is required by every bootstrap route.
+func RunBootstrap(log *slog.Logger, cfgErr error, setupCode string) error {
 	port := os.Getenv("APP_PORT")
 	if port == "" {
 		port = "8080"
 	}
 
-	app, h := newBootstrapApp(log, EnvFilePath(), cfgErr)
+	app, h := newBootstrapApp(log, EnvFilePath(), cfgErr, setupCode)
 
 	errCh := make(chan error, 1)
 	go func() {
 		errCh <- app.Listen(":"+port, fiber.ListenConfig{DisableStartupMessage: true})
 	}()
 	log.Warn("api: required config missing/invalid - serving the installation wizard instead of the full API",
-		"reason", cfgErr, "install_url", fmt.Sprintf("http://localhost:%s/install", port))
+		"reason", cfgErr, "install_url", fmt.Sprintf("http://localhost:%s/install", port),
+		"setup_code", setupCode)
 
 	stop := make(chan os.Signal, 1)
 	signal.Notify(stop, os.Interrupt, syscall.SIGTERM)
@@ -98,7 +113,7 @@ func execSelf() error {
 // newBootstrapApp builds the bootstrap Fiber app and its handler, split out
 // from RunBootstrap so tests can drive routes via app.Test() without going
 // through the blocking Listen/signal/restart select loop.
-func newBootstrapApp(log *slog.Logger, envPath string, cfgErr error) (*fiber.App, *bootstrapHandler) {
+func newBootstrapApp(log *slog.Logger, envPath string, cfgErr error, setupCode string) (*fiber.App, *bootstrapHandler) {
 	app := fiber.New(fiber.Config{
 		AppName:      "WHCMS API (installer)",
 		ErrorHandler: transporthttp.ErrorHandler(log),
@@ -114,13 +129,24 @@ func newBootstrapApp(log *slog.Logger, envPath string, cfgErr error) (*fiber.App
 	// config_ready:false.
 	api := app.Group("/api/v1/install")
 	api.Get("/status", h.status)
-	grp := api.Group("/bootstrap")
+	grp := api.Group("/bootstrap", requireSetupCode(setupCode))
 	grp.Post("/test-db", h.testDB)
 	grp.Post("/test-redis", h.testRedis)
 	grp.Post("/test-s3", h.testS3)
 	grp.Post("/test-mail", h.testMail)
 	grp.Post("/save", h.save)
 	return app, h
+}
+
+// requireSetupCode stops strangers from pointing a fresh install at their own
+// database, or using the connection tests to probe the internal network.
+func requireSetupCode(code string) fiber.Handler {
+	return func(c fiber.Ctx) error {
+		if code == "" || subtle.ConstantTimeCompare([]byte(c.Get(SetupCodeHeader)), []byte(code)) != 1 {
+			return apperr.Forbidden("wrong setup code")
+		}
+		return c.Next()
+	}
 }
 
 type bootstrapHandler struct {

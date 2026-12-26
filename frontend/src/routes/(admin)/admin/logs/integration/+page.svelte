@@ -11,7 +11,7 @@
 	let viewerOpen = $state(false);
 	let viewerRow = $state<IntegrationLogRow | null>(null);
 
-	const PROVIDERS = ['duitku', 'cpanel', 'directadmin', 'rdash'];
+	const PROVIDERS = ['duitku', 'winpay', 'cpanel', 'directadmin', 'rdash'];
 
 	const total = $derived(data.meta?.total ?? data.logs.length);
 	const curPage = $derived(data.meta?.page ?? data.page);
@@ -45,7 +45,7 @@
 </script>
 
 <svelte:head>
-	<title>Integration Log — {appName} Admin</title>
+	<title>Integration Log — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Integration Log</h1>
@@ -58,13 +58,21 @@
 
 <form method="get" class="hp-filter" data-testid="integration-filter-form">
 	<div style="flex:0 0 200px">
-		<div class="hp-field-label">Provider</div>
-		<select class="hp-select" name="provider" data-testid="integration-provider-filter">
-			<option value="" selected={data.filters.provider === ''}>All — Provider</option>
+		<label class="hp-field-label" for="log-provider">Provider</label>
+		<input
+			id="log-provider"
+			class="hp-input"
+			name="provider"
+			value={data.filters.provider}
+			list="log-providers"
+			placeholder="All"
+			data-testid="integration-provider-filter"
+		/>
+		<datalist id="log-providers">
 			{#each PROVIDERS as p (p)}
-				<option value={p} selected={data.filters.provider === p}>{p}</option>
+				<option value={p}></option>
 			{/each}
-		</select>
+		</datalist>
 	</div>
 	<div style="flex:0 0 180px">
 		<div class="hp-field-label">Result</div>
@@ -100,9 +108,9 @@
 		<tbody>
 			{#each data.logs as row (row.id)}
 				<tr class="hp-row">
-					<td data-testid={`row-integration-log-${row.id}`}
-						><DateText value={row.created_at} mode="datetime" /></td
-					>
+					<td data-testid={`row-integration-log-${row.id}`}>
+						<DateText value={row.created_at} mode="datetime" />
+					</td>
 					<td style="font-weight:600;color:#444">{row.provider}</td>
 					<td>
 						<code
@@ -122,11 +130,11 @@
 							{row.status_code || '—'}
 						</span>
 					</td>
-					<td
-						><span class={`hp-stext ${row.success ? 'green' : 'red'}`}
-							>{row.success ? 'Success' : 'Failed'}</span
-						></td
-					>
+					<td>
+						<span class={`hp-stext ${row.success ? 'green' : 'red'}`}>
+							{row.success ? 'Success' : 'Failed'}
+						</span>
+					</td>
 					<td class="r" style="font-variant-numeric:tabular-nums">{row.latency_ms} ms</td>
 					<td class="r">
 						<button
@@ -140,11 +148,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="8" style="text-align:center;padding:28px;color:#999"
-						>No integration log entries found</td
-					></tr
-				>
+				<tr>
+					<td colspan="8" style="text-align:center;padding:28px;color:#999">
+						No integration log entries found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -162,9 +170,9 @@
 				{viewerRow.method}
 				{viewerRow.endpoint}
 			</code>
-			<span style="font-variant-numeric:tabular-nums"
-				>HTTP {viewerRow.status_code} · {viewerRow.latency_ms} ms</span
-			>
+			<span style="font-variant-numeric:tabular-nums">
+				HTTP {viewerRow.status_code} · {viewerRow.latency_ms} ms
+			</span>
 		</div>
 		{#if viewerRow.error}
 			<div style="margin-bottom:10px">

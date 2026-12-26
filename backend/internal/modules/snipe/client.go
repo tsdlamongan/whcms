@@ -8,16 +8,13 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/modules/domains"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	settingssvc "github.com/tsdlamongan/whcms/backend/internal/service/settings"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
 // Settings read by the client-facing flows (shared with orders/billing).
 const (
-	settingTaxEnabled         = "billing.tax_enabled"
-	settingTaxRate            = "billing.tax_rate"
-	settingTaxInclusive       = "billing.tax_inclusive"
 	settingRequireEmailVerify = "security.require_email_verification"
-	defaultTaxRate            = 11
 
 	// maxClientBurstWindow caps the intensive-attempt window a client may ask
 	// for. Inside it a hunt fires a registration request every few hundred
@@ -107,26 +104,17 @@ func (s *Service) price(ctx context.Context, rawName string, planID int64, years
 	p.subtotal = p.fee + p.domainPart
 	p.total = p.subtotal
 
-	// Same tax rules billing.CreateInvoice applies (every line is taxed).
-	taxEnabled, err := s.d.Settings.GetBool(ctx, settingTaxEnabled, false)
+	// Same tax rules billing.CreateInvoice applies: every line, the service
+	// fees included, is taxed at the rate of the domain's TLD.
+	tax, err := settingssvc.LoadTax(ctx, s.d.Settings)
 	if err != nil {
-		return nil, apperr.Internal(err)
+		return nil, err
 	}
-	if taxEnabled {
-		rate, err := s.d.Settings.GetInt(ctx, settingTaxRate, defaultTaxRate)
-		if err != nil {
-			return nil, apperr.Internal(err)
-		}
-		inclusive, err := s.d.Settings.GetBool(ctx, settingTaxInclusive, false)
-		if err != nil {
-			return nil, apperr.Internal(err)
-		}
-		if rate > 0 {
-			res := domain.CalcTax(p.subtotal, float64(rate), inclusive)
-			p.tax, p.taxRate, p.taxInclusive = res.Tax, float64(rate), inclusive
-			if !inclusive {
-				p.total += res.Tax
-			}
+	if rate := tax.RateFor(quote.TaxRate); rate > 0 {
+		res := domain.CalcTax(p.subtotal, rate, tax.Inclusive)
+		p.tax, p.taxRate, p.taxInclusive = res.Tax, rate, tax.Inclusive
+		if !tax.Inclusive {
+			p.total += res.Tax
 		}
 	}
 	return p, nil
@@ -329,17 +317,17 @@ func (s *Service) invoiceItems(snipeID int64, p *priced) []ports.CreateInvoiceIt
 	if p.fee > 0 {
 		items = append(items, ports.CreateInvoiceItem{
 			Description: fmt.Sprintf("Domain snipe service fee - %s (%s)", p.name, p.plan.Name),
-			Amount:      p.fee, Taxed: true, RelatedType: domain.RelatedManual,
+			Amount:      p.fee, Taxed: true, TaxRate: p.quote.TaxRate, RelatedType: domain.RelatedManual,
 		})
 	}
 	items = append(items, ports.CreateInvoiceItem{
 		Description: fmt.Sprintf("Domain registration - %s, %d yr (credited back if the domain is not acquired)", p.name, p.years),
-		Amount:      p.quote.Total, Taxed: true, RelatedType: domain.RelatedDomainSnipe, RelatedID: snipeID,
+		Amount:      p.quote.Total, Taxed: true, TaxRate: p.quote.TaxRate, RelatedType: domain.RelatedDomainSnipe, RelatedID: snipeID,
 	})
 	if p.plan.SuccessFee > 0 {
 		items = append(items, ports.CreateInvoiceItem{
 			Description: fmt.Sprintf("Success fee - %s (credited back if the domain is not acquired)", p.name),
-			Amount:      p.plan.SuccessFee, Taxed: true, RelatedType: domain.RelatedManual,
+			Amount:      p.plan.SuccessFee, Taxed: true, TaxRate: p.quote.TaxRate, RelatedType: domain.RelatedManual,
 		})
 	}
 	return items

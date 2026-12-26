@@ -92,7 +92,6 @@ test.describe('client area', () => {
 
 	test('deposit (add funds) creates an invoice', async ({ page }) => {
 		await page.goto('/billing/deposit');
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('deposit-form')).toBeVisible();
 		await page.getByTestId('deposit-amount-input').locator('input').fill('100000');
 		await page.getByTestId('deposit-submit').locator('button').click();

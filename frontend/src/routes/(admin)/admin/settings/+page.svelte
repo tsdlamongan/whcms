@@ -4,7 +4,7 @@
 	import { page } from '$app/state';
 	import { invalidateAll, replaceState } from '$app/navigation';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import type { PageProps } from './$types';
 
 	let { data, form }: PageProps = $props();
@@ -46,7 +46,7 @@
 					toast.success('Changes saved successfully');
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		};
 	}
@@ -59,7 +59,7 @@
 		return async ({ result, update }) => {
 			saving.testEmail = false;
 			if (result.type === 'success') toast.success('Test email sent');
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 </script>
@@ -70,17 +70,19 @@
 	type: string,
 	value: string | number,
 	required = false,
-	hint = ''
+	hint = '',
+	step: string | undefined = undefined
 )}
 	<div class="hp-formrow">
-		<label for={`field-${key}`}
-			>{label}{#if required}<span style="color:#d9534f"> *</span>{/if}</label
-		>
+		<label for={`field-${key}`}>
+			{label}{#if required}<span style="color:#d9534f"> *</span>{/if}
+		</label>
 		<div class="hp-field">
 			<input
 				id={`field-${key}`}
 				name={key}
 				{type}
+				{step}
 				{value}
 				{required}
 				class="hp-input"
@@ -116,7 +118,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>General Settings — {appName} Admin</title>
+	<title>General Settings — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">General Settings</h1>
@@ -182,20 +184,22 @@
 					</div>
 				</div>
 				{@render textField(
-					'Logo Key',
-					'company.logo_key',
+					'Logo URL',
+					'company.logo_url',
 					'text',
-					data.settings.company.logo_key,
+					data.settings.company.logo_url,
 					false,
-					'Object storage key of your company logo'
+					'Full https:// address of your logo. Leave it blank to show the company name.'
 				)}
 				<div class="hp-form-actions">
 					<button
 						type="submit"
 						class="hp-btn hp-btn-primary"
 						disabled={saving.general}
-						data-testid="settings-save-general">Save Changes</button
+						data-testid="settings-save-general"
 					>
+						Save Changes
+					</button>
 				</div>
 			</div>
 		</form>
@@ -219,7 +223,8 @@
 					'number',
 					data.settings.billing.tax_rate,
 					false,
-					'Applied to taxable invoice items'
+					'Applied to taxable invoice items. A product or TLD can have its own rate, set in the product form (Pricing tab) or Domain Pricing.',
+					'any'
 				)}
 				{@render checkField(
 					'Prices are tax-inclusive',
@@ -270,8 +275,10 @@
 						type="submit"
 						class="hp-btn hp-btn-primary"
 						disabled={saving.billing}
-						data-testid="settings-save-billing">Save Changes</button
+						data-testid="settings-save-billing"
 					>
+						Save Changes
+					</button>
 				</div>
 			</div>
 		</form>
@@ -309,8 +316,10 @@
 						type="submit"
 						class="hp-btn hp-btn-primary"
 						disabled={saving.automation}
-						data-testid="settings-save-automation">Save Changes</button
+						data-testid="settings-save-automation"
 					>
+						Save Changes
+					</button>
 				</div>
 			</div>
 		</form>
@@ -321,9 +330,9 @@
 			<div class="hp-alert-red" data-testid="settings-error-mail">{errorText}</div>
 		{/if}
 		<div class="hp-info">
-			<i class="fas fa-info-circle" style="margin-right:8px"></i>The mail transport (<code
-				>MAIL_DRIVER</code
-			>, <code>SMTP_HOST</code>, <code>SMTP_PORT</code>,
+			<i class="fas fa-info-circle" style="margin-right:8px"></i>The mail transport (<code>
+				MAIL_DRIVER
+			</code>, <code>SMTP_HOST</code>, <code>SMTP_PORT</code>,
 			<code>SMTP_ENCRYPTION</code>, <code>SMTP_AUTH</code>) is configured via environment variables.
 			The sender identity below is stored in the database and applies immediately.
 		</div>
@@ -354,8 +363,10 @@
 						type="submit"
 						class="hp-btn hp-btn-primary"
 						disabled={saving.mail}
-						data-testid="settings-save-mail">Save Changes</button
+						data-testid="settings-save-mail"
 					>
+						Save Changes
+					</button>
 				</div>
 			</div>
 		</form>
@@ -449,8 +460,10 @@
 						type="submit"
 						class="hp-btn hp-btn-primary"
 						disabled={saving.tickets}
-						data-testid="settings-save-tickets">Save Changes</button
+						data-testid="settings-save-tickets"
 					>
+						Save Changes
+					</button>
 				</div>
 			</div>
 		</form>
@@ -503,8 +516,10 @@
 						type="submit"
 						class="hp-btn hp-btn-primary"
 						disabled={saving.security}
-						data-testid="settings-save-security">Save Changes</button
+						data-testid="settings-save-security"
 					>
+						Save Changes
+					</button>
 				</div>
 			</div>
 		</form>

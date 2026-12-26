@@ -23,6 +23,10 @@ func (f *invoiceCreatorFwd) CreateInvoice(ctx context.Context, in ports.CreateIn
 	return f.inner.CreateInvoice(ctx, in)
 }
 
+func (f *invoiceCreatorFwd) NotifyInvoiceCreated(ctx context.Context, inv *domain.Invoice) {
+	f.inner.NotifyInvoiceCreated(ctx, inv)
+}
+
 // serviceActivatorFwd forwards ports.ServiceActivator to the orders service.
 type serviceActivatorFwd struct{ inner ports.ServiceActivator }
 
@@ -78,7 +82,7 @@ func (f *paidInvoiceProcessorFwd) ProcessPaid(ctx context.Context, invoiceID int
 
 // creditServiceFwd forwards AddCredit/DeductCredit to the clients service. It
 // satisfies every narrower consumer interface (billing.CreditService,
-// payments.CreditDeducter, provisioning.CreditAdder) via structural typing.
+// payments.CreditLedger, provisioning.CreditAdder) via structural typing.
 type creditServiceFwd struct {
 	inner interface {
 		AddCredit(ctx context.Context, clientID int64, delta int64, reason string, relatedInvoiceID int64) error

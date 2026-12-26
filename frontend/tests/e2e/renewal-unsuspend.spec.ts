@@ -317,11 +317,6 @@ test('overdue renewal invoice paid via client UI unsuspends the service', async 
 		let loggedIn = false;
 		for (let attempt = 1; attempt <= 8 && !loggedIn; attempt++) {
 			await page.goto('/login');
-			// SvelteKit hydration race: filling before client JS hydration wires
-			// up bind:value can get silently wiped by the hydration effect
-			// snapping the field back to its initial empty state - widens under
-			// concurrent-suite load, so always wait for network-idle first.
-			await page.waitForLoadState('networkidle');
 			await page.locator('input[name="email"]').fill(clientEmail);
 			await page.locator('input[name="password"]').fill(clientPassword);
 			await page.locator('button[type="submit"]').click();
@@ -339,10 +334,6 @@ test('overdue renewal invoice paid via client UI unsuspends the service', async 
 
 	await test.step('client UI: pay the renewal invoice', async () => {
 		await page.goto(`/billing/invoices/${renewalInvoiceId}`);
-		// SvelteKit hydration race: a click can silently no-op if it lands
-		// before client JS finishes hydrating and wiring up the button's
-		// handler - widens under concurrent-suite load, so wait first.
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('invoice-status')).toContainText(/unpaid|belum dibayar/i);
 
 		// "VC" (credit card) has no VA/QRIS raw payload to render inline, so

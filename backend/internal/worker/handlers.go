@@ -247,7 +247,7 @@ func (h *handlers) domainRenew(ctx context.Context, t *asynq.Task) error {
 	if p.DomainID <= 0 {
 		return skipInvalidID(t, "domain_id", p.DomainID)
 	}
-	return h.d.Domains.RenewDomainJob(ctx, p.DomainID)
+	return h.d.Domains.RenewDomainJob(ctx, p.DomainID, p.Paid)
 }
 
 func (h *handlers) domainSync(ctx context.Context, t *asynq.Task) error {
@@ -294,4 +294,21 @@ func (h *handlers) paymentReconcileOne(ctx context.Context, t *asynq.Task) error
 		return skipInvalidID(t, "transaction_id", p.TransactionID)
 	}
 	return h.d.Payments.ReconcileOne(ctx, p.TransactionID)
+}
+
+func (h *handlers) eventDeliver(ctx context.Context, t *asynq.Task) error {
+	var p jobs.EventDeliverPayload
+	if err := unmarshalPayload(t, &p); err != nil {
+		return err
+	}
+	if p.AuditLogID <= 0 {
+		return skipInvalidID(t, "audit_log_id", p.AuditLogID)
+	}
+	err := h.d.Events.Deliver(ctx, p.AuditLogID)
+	// Still missing on the third try: its transaction was rolled back, so the
+	// event never happened.
+	if retried, _ := getRetryCount(ctx); err != nil && retried >= 2 && apperr.From(err).Code == apperr.CodeNotFound {
+		return nil
+	}
+	return err
 }

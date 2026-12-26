@@ -96,8 +96,8 @@ func (f *fakeDeps) RegisterDomainJob(_ context.Context, domainID int64) error {
 func (f *fakeDeps) TransferDomainJob(_ context.Context, domainID int64) error {
 	return f.record("TransferDomainJob", domainID)
 }
-func (f *fakeDeps) RenewDomainJob(_ context.Context, domainID int64) error {
-	return f.record("RenewDomainJob", domainID)
+func (f *fakeDeps) RenewDomainJob(_ context.Context, domainID int64, paid bool) error {
+	return f.record("RenewDomainJob", domainID, paid)
 }
 func (f *fakeDeps) SyncDomainJob(_ context.Context, domainID int64) error {
 	return f.record("SyncDomainJob", domainID)
@@ -130,6 +130,11 @@ func (f *fakeDeps) ReconcilePending(_ context.Context) (int, error) {
 }
 func (f *fakeDeps) ReconcileOne(_ context.Context, transactionID int64) error {
 	return f.record("ReconcileOne", transactionID)
+}
+
+// EventDeliverer
+func (f *fakeDeps) Deliver(_ context.Context, auditLogID int64) error {
+	return f.record("Deliver", auditLogID)
 }
 
 // MailDeliverer
@@ -192,6 +197,7 @@ func newFixture() *env {
 		Payments:      f,
 		Notifications: f,
 		AdminOps:      f,
+		Events:        f,
 		Notifier:      f,
 		Locker:        l,
 		Log:           log,
@@ -240,11 +246,12 @@ var oneOffDispatch = []struct {
 	{jobs.TypeProvisionChangePassword, jobs.ProvisionChangePasswordPayload{ServiceID: 12, Password: "S3cret!pass"}, "ProvisionChangePassword", []any{int64(12), "S3cret!pass"}},
 	{jobs.TypeDomainRegister, jobs.DomainRegisterPayload{DomainID: 13, Years: 2}, "RegisterDomainJob", []any{int64(13)}},
 	{jobs.TypeDomainTransfer, jobs.DomainTransferPayload{DomainID: 14, EPPCode: "epp-x", Years: 1}, "TransferDomainJob", []any{int64(14)}},
-	{jobs.TypeDomainRenew, jobs.DomainRenewPayload{DomainID: 15, Years: 1}, "RenewDomainJob", []any{int64(15)}},
+	{jobs.TypeDomainRenew, jobs.DomainRenewPayload{DomainID: 15, Years: 1, Paid: true}, "RenewDomainJob", []any{int64(15), true}},
 	{jobs.TypeDomainSync, jobs.DomainSyncPayload{DomainID: 16}, "SyncDomainJob", []any{int64(16)}},
 	{jobs.TypeMailSend, jobs.MailSendPayload{EmailLogID: 17}, "DeliverEmail", []any{int64(17)}},
 	{jobs.TypeInvoiceGeneratePDF, jobs.InvoiceGeneratePDFPayload{InvoiceID: 18}, "GenerateInvoicePDF", []any{int64(18)}},
 	{jobs.TypePaymentReconcileOne, jobs.PaymentReconcileOnePayload{TransactionID: 19}, "ReconcileOne", []any{int64(19)}},
+	{jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}, "Deliver", []any{int64(23)}},
 }
 
 var cronDispatch = []struct {
@@ -538,6 +545,7 @@ func TestRegisterHandlers_NilLoggerFallsBackToDefault(t *testing.T) {
 		Payments:      f,
 		Notifications: f,
 		AdminOps:      f,
+		Events:        f,
 		Notifier:      f,
 		Locker:        &fakeLocker{},
 		Log:           nil,
@@ -553,4 +561,20 @@ func TestRegisterHandlers_UnknownTypeIsNotHandled(t *testing.T) {
 	e := newFixture()
 	err := e.processRaw("nope:unknown", nil)
 	require.Error(t, err, "unregistered task types must not be silently handled")
+}
+
+// An event whose audit row never appears belongs to a rolled back transaction:
+// it is dropped quietly instead of ending in an admin alert.
+func TestEventOfARolledBackTransactionIsDropped(t *testing.T) {
+	e := newFixture()
+	e.deps.errs["Deliver"] = apperr.NotFound("audit log")
+
+	setRetryMeta(t, 1, 5, true)
+	require.Error(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}))
+	setRetryMeta(t, 2, 5, true)
+	require.NoError(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}))
+
+	e.deps.errs["Deliver"] = apperr.External("event webhook", nil)
+	require.Error(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{AuditLogID: 23}))
+	require.Error(t, e.process(t, jobs.TypeEventDeliver, jobs.EventDeliverPayload{}))
 }

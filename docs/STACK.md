@@ -8,7 +8,7 @@
 
 | Dependency | Version |
 |---|---|
-| Go toolchain | 1.26.3 (`go 1.26` in go.mod) |
+| Go toolchain | 1.26.12 or newer (go.mod); the images build with 1.27.5 |
 | github.com/gofiber/fiber/v3 | **v3.4.0** (stable v3) |
 | github.com/jackc/pgx/v5 | v5.10.0 |
 | github.com/redis/go-redis/v9 | v9.21.0 |

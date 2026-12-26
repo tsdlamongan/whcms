@@ -54,7 +54,7 @@ payments:  ApplyPayment(ctx context.Context, invoiceID int64, tx ports.ApplyTx) 
 orders:    ActivateOrder(ctx context.Context, orderID int64) error                                     // billing.ProcessPaid
 provisioning: RenewService(ctx context.Context, serviceID int64) error                                 // billing.ProcessPaid
 provisioning: ApplyUpgrade(ctx context.Context, serviceID int64) error                                 // billing.ProcessPaid (service_upgrade items)
-domains:   RenewDomainAfterPayment(ctx context.Context, domainID int64) error                          // billing.ProcessPaid (enqueues domain:renew)
+domains:   RenewDomainAfterPayment(ctx context.Context, domainID int64) error                          // billing.ProcessPaid (advances next_due_date, enqueues domain:renew)
 notifications: SendTemplate(ctx context.Context, userID int64, key string, data map[string]any) error  // everyone (via ports.NotificationSender)
 notifications: AlertAdmin(ctx context.Context, subject, message string) error                          // provisioning/worker failures
 clients:   AddCredit(ctx context.Context, clientID int64, delta int64, reason string, relatedInvoiceID int64) error   // billing(deposit paid), payments(credit pay uses DeductCredit)
@@ -64,7 +64,7 @@ clients:   DeductCredit(ctx context.Context, clientID int64, amount int64, reaso
 billing:   GenerateRenewalInvoices(ctx) (int, error); MarkOverdue(ctx) (int, error); SendReminders(ctx) (int, error); ApplyLateFees(ctx) (int, error); GenerateInvoicePDF(ctx, invoiceID int64) error
 payments:  ReconcilePending(ctx) (int, error); ReconcileOne(ctx, transactionID int64) error
 provisioning: AutoSuspend(ctx) (int, error); AutoTerminate(ctx) (int, error); ProvisionCreate(ctx, serviceID int64) error; ProvisionSuspend(ctx, serviceID int64, reason string) error; ProvisionUnsuspend(ctx, serviceID int64) error; ProvisionTerminate(ctx, serviceID int64) error; ProvisionChangePackage(ctx, serviceID int64) error
-domains:   RegisterDomainJob(ctx, domainID int64) error; TransferDomainJob(ctx, domainID int64) error; RenewDomainJob(ctx, domainID int64) error; SyncDomainJob(ctx, domainID int64) error; SyncAllDomains(ctx) (int, error); SyncAwaitingVerification(ctx) (int, error)   // verification poller (CONTRACTS §16)
+domains:   RegisterDomainJob(ctx, domainID int64) error; TransferDomainJob(ctx, domainID int64) error; RenewDomainJob(ctx, domainID int64, paid bool) error; SyncDomainJob(ctx, domainID int64) error; SyncAllDomains(ctx) (int, error); SyncAwaitingVerification(ctx) (int, error)   // verification poller (CONTRACTS §16)
 notifications: DeliverEmail(ctx, emailLogID int64) error
 adminops:  Housekeep(ctx) (int, error)
 ```
@@ -97,7 +97,7 @@ CSV export (stream). Client self: profile via auth /me for identity; client-faci
 (/api/v1/account/profile) for address fields.
 
 ### M-CATALOG `internal/modules/catalog`
-FR-PROD-001..007. Product groups CRUD, products CRUD (module binding cpanel|directadmin|none, package_name,
+FR-PROD-001..007. Product groups CRUD, products CRUD (module binding: a control-panel plugin or `none`, package_name,
 server_group_id, auto_setup, stock, welcome template), pricing per cycle CRUD (IDR), configurable option
 groups/options/values CRUD, coupons CRUD + Validate(code, productIDs, subtotal) → discount amount. Public:
 GET /products (grouped, visible only, cached via ports.Cache 10m, invalidate on write), GET /products/:slug,
@@ -117,12 +117,13 @@ strong password encrypted, status pending, next_due_date = today+cycle, recurrin
 coupon, coupon_id if recurring) + enqueue provision:create (unless auto_setup=manual → leave pending, notify
 admin); domain_register/transfer → create domains row (pending, nameservers default from settings or product) +
 enqueue domain:register|transfer; other/none module → service active immediately. Order → active; notification
-order activated. Admin: list/detail/set-status (accept=activate manually, cancel → cancel unpaid invoice + restore
+order activated. Admin: create/quote an order for a client with price overrides or without tax (`admin_order.go`,
+CONTRACTS §5), list/detail/set-status (accept=activate manually, cancel → cancel unpaid invoice + restore
 stock, fraud → same + audit).
 
 ### M-BILLING `internal/modules/billing`
 FR-BILL-001..009 + credit apply + PDF + ProcessPaid dispatcher. CreateInvoice: tx → number via counters
-(`invoice:YYYYMM`), tax from settings (rate, inclusive/exclusive; taxed items only), optional auto credit apply
+(`invoice:YYYYMM`), tax from settings (rate, inclusive/exclusive; taxed items only; a product, service, domain or TLD can have its own rate, CONTRACTS §5), optional auto credit apply
 (ApplyCredit flag: deduct min(credit,total) via clients.DeductCredit, add credit_applied; if fully covered → mark
 paid immediately through payments.ApplyPayment with gateway credit)… simpler: CreateInvoice never auto-applies;
 explicit credit pay endpoint handles it. Items persisted; totals computed via domain helpers; audit. ProcessPaid
@@ -152,26 +153,23 @@ refund (paid → refunded + tx refunded + audit + optional AddCredit refund-to-c
 ### M-PAYMENTS `internal/modules/payments`
 FR-PAY-001..011 + PRD §8.1 exactly. Owns transactions repo. GET /payments/methods?invoice_id → validate ownership
 + unpaid → aggregate GetPaymentMethods(remaining total) across the gateway registry (Deps.Gateways/GatewayOrder;
-cache 10m per amount bucket), each method tagged `gateway`. POST /invoices/:id/pay {method}: unpaid/overdue only;
-routes by method — `"credit"` → PayWithCredit; `ManualMethodBankTransfer` ("bank_transfer") → the manual gateway;
-anything else → Duitku (DefaultGateway) — merchantOrderID = fmt "%s-%02d" invoice_number attempt (attempt = count
+cache 1m per amount), each method tagged `gateway`. POST /invoices/:id/pay {method, gateway?}: unpaid/overdue only;
+`gateway` picks the plugin, and without it the method decides: `"credit"` → PayWithCredit; `ManualMethodBankTransfer` ("bank_transfer") → the manual gateway;
+anything else → DefaultGateway (the first plugin) — merchantOrderID = fmt "%s-%02d" invoice_number attempt (attempt = count
 existing tx for invoice +1); CreateTransaction (details from client profile, callback URL APP_BASE_URL +
-/api/v1/webhooks/duitku, return URL FRONTEND_URL + /payments/return, expiry per method or default 1440); store tx
-pending (raw response, `Gateway` = the routed gateway code); return {payment_url, va_number, qr_string,
+/api/v1/webhooks/<gateway>, return URL FRONTEND_URL + /payments/return, expiry per method or default 1440); store tx
+pending (raw response, `Gateway` = the routed gateway code); return {payment_url, va_number, qr_string, qr_image_url,
 bank_accounts, note, reference, amount, expires_at} (bank_accounts/note: manual gateway only). method="credit" →
 PayWithCredit: tx: lock invoice, guard deposit-items, DeductCredit(total - credit_applied?) full remaining, then
-ApplyPayment(gateway credit). Webhook POST /webhooks/duitku (public, form-urlencoded, rate-limited 120/min/IP, body
-capped 16KB before parsing → 413): parse, find tx by
-merchantOrderId (unknown → 404), VerifyCallbackSignature → 400 + integration log on fail; resultCode!=00 → mark tx
-failed, 200 "OK"; else CheckTransaction (double verify) → statusCode 00 → ApplyPayment; 01 → leave pending; 02 →
-mark cancelled. Always 200 "OK" for valid-signature callbacks (idempotent re-delivery → no-op OK). Both the
-webhook (HandleCallback) and ReconcileOne look up a FIXED `Gateways["duitku"]` entry, never dispatching on a
-transaction's own Gateway field — a manual (or any future non-polled) gateway has neither a webhook shape nor an
-external status to poll. ApplyPayment (THE idempotent core, gateway-agnostic): WithinTx: InvoiceRepo.GetForUpdate;
-if paid/refunded → nil; validate amount >= remaining (log mismatch, still accept if >= total-credit_applied; short
+ApplyPayment(gateway credit). Webhook POST /webhooks/:gateway/* (public, rate-limited 120/min/IP, body
+capped 16KB before parsing → 413): ParseWebhook of that gateway → ErrBadSignature → 400 + integration log; find
+tx by merchantOrderId (unknown, or of another gateway → 404); CheckTransaction always decides, never the webhook
+itself: 00 → ApplyPayment; 01 → leave pending; 02 → mark failed. Always 200 + the gateway's reply ("OK" by
+default) for signed callbacks (idempotent re-delivery → no-op OK). ApplyPayment (THE idempotent core, gateway-agnostic): WithinTx: InvoiceRepo.GetForUpdate;
+money for a paid/refunded/cancelled invoice → tx `credited` + clients.AddCredit + admin alert (re-delivery → nil); validate amount >= remaining (log mismatch, still accept if >= total-credit_applied; short
 → apperr CONFLICT); upsert tx success (merchant_order_id match or create for credit/manual), invoice →
 paid(paid_at), then billing.ProcessPaid(ctx) same tx. GET /payments/return?merchantOrderId= → lookup tx → redirect
-FRONTEND_URL/billing/invoices/<id>?paid=<status>. ReconcilePending: Duitku tx pending older than 5m →
+FRONTEND_URL/billing/invoices/<id>?paid=<status>. ReconcilePending: tx of any plugin pending older than 5m →
 ReconcileOne: CheckTransaction → 00 ApplyPayment / 02 expire (manual transactions are never auto-reconciled — no
 external system to poll — see ConfirmManualTransaction below). Signature helpers tested against PRD formulas with
 fixed vectors. Refund marking done by billing (owns invoice); payments exposes tx listing (admin
@@ -274,9 +272,10 @@ password (optional) encrypted at rest. Audit "service.admin_create".
 FR-DOM-001..010. Owns domains+registrars repos. POST /domains/check (public, rate-limited 20/min/IP): syntax
 validate (idn ok), RegistrarModule.CheckAvailability. RegisterDomainJob: domains row pending → registrar.Register
 (contact from client profile, ns from input/default) → active + dates + notification domain_registered; failure
-retry/alert as provisioning. Transfer similar (epp from epp_code_enc). RenewDomainAfterPayment → enqueue
-domain:renew; RenewDomainJob: registrar.Renew(1y default per cycle) → expiry_date/next_due_date advance +
-notification. Client: list/detail, PATCH nameservers (validate 2-4 hosts) → registrar.UpdateNameservers + store,
+retry/alert as provisioning. Transfer similar (epp from epp_code_enc). RenewDomainAfterPayment → advance
+next_due_date one term + enqueue domain:renew, both in the payment tx; RenewDomainJob (single-flight per domain via
+Locker): registrar.Renew(1y default per cycle) ONLY while next_due_date is a term ahead of the registrar's own expiry
+(CONTRACTS §7) → expiry_date/next_due_date advance + notification. Client: list/detail, PATCH nameservers (validate 2-4 hosts) → registrar.UpdateNameservers + store,
 GET/PUT dns (records CRUD via registrar), GET epp (decrypt or registrar.GetEPPCode), POST renew → billing
 renewal invoice now (years=1), PATCH auto_renew + contact update. Admin: list/detail/sync (SyncDomainJob:
 registrar.SyncDomain → update status/expiry/ns), force-renew, registrar config endpoints (get/update rdash row
@@ -380,8 +379,10 @@ day/month between from/to; totals + gateway split), orders report, services repo
 CSV variants. Staff mgmt: list/create/update staff users (role staff + permissions JSONB, uses ports.UserRepo),
 deactivate. Logs: audit list (filter actor/entity/date), email log list (reuse), integration logs list (filter
 provider/success). Housekeep: delete integration_logs & email_log older than 90d, audit older than 365d (counts).
-Gateways config endpoint: GET/PUT /admin/gateways (duitku row: merchant_code, mode — from settings/gateways table;
-secrets remain env — expose masked presence only).
+Gateways config endpoint: GET /admin/gateways, PUT /admin/gateways/:id, PUT /admin/gateways/manual; the fields come
+from each installed plugin, values go through `internal/service/pluginconfig` (secrets encrypted, only presence is returned).
+Plugins endpoint (role admin): GET /admin/plugins, PUT /admin/plugins/:kind/:id {installed} (kind `gateway`|`server`).
+Uninstalling a panel that a server or a non-deleted product uses is a CONFLICT.
 
 ### M-WORKER `internal/worker` (package worker)
 RegisterHandlers(mux *asynq.ServeMux, d Deps) binding every jobs.* task type → Deps method (Deps = struct of
@@ -392,18 +393,19 @@ auto_terminate "30 3 * * *", payment_reconcile "*/10 * * * *", domain_sync "0 4 
 Each cron handler wraps in Locker.WithLock("cron:<name>", 10m). Unit tests with fake Deps verifying dispatch +
 lock usage (fake Locker).
 
-### Adapters `internal/integration/<name>` (packages duitku, manual, cpanel, directadmin, rdash)
+### Adapters `plugins/<name>` (duitku, winpay, cpanel, directadmin) and `internal/integration/<name>` (manual, rdash)
 Implement ports interfaces exactly; constructor takes config struct + *http.Client + ports.IntegrationLogger +
 ports.Clock. Timeouts 30s, retry 2x on 5xx/network (idempotent GETs only — POSTs no auto-retry except explicitly
-safe), circuit-breaker-lite (consecutive-failure counter → EXTERNAL error fast-fail 60s). Redact per CONTRACTS §3.
+safe), circuit-breaker-lite (consecutive-failure counter → EXTERNAL error fast-fail 60s; cpanel/directadmin count per server,
+so one dead panel never blocks the others). Redact per CONTRACTS §3.
 - duitku: 3 endpoints + signature helpers (MD5 inquiry/callback/check, SHA256 getmethod, datetime format
   `2006-01-02 15:04:05`); amount decimals: none (int). Map statusCode/resultCode per PRD §8.1. Live merchant
-  code/mode-or-overridden base URL/API key resolved fresh per call (no restart) — see resolveDuitkuCredentials in
-  WIRING.md.
+  code/mode-or-overridden base URL/API key resolved fresh per call (no restart) — see `Plugin()` in
+  plugin.go.
 - manual: no HTTP calls at all — `GetPaymentMethods` returns one static channel (only when enabled + ≥1 bank
   account configured), `CreateTransaction` returns the configured bank accounts + instructions instead of a
-  paymentUrl/vaNumber/qrString, `CheckTransaction`/`VerifyCallbackSignature` are unsupported/false (never invoked —
-  no webhook route, no reconciliation entry for this gateway). Config resolved live from settings
+  paymentUrl/vaNumber/qrString, `CheckTransaction`/`ParseWebhook` return errors (this gateway
+  has no webhook and is not reconciled). Config resolved live from settings
   (`gateway.manual.config`, adminops), same live/no-restart pattern as duitku/rdash.
 - cpanel: WHM API 1 GET/POST w/ `Authorization: whm user:token`, TLS-skip-verify option per server config
   (use_ssl), map metadata.result!=1 → errors; createacct password rules; SSOURL via create_user_session.
@@ -414,15 +416,12 @@ Tests: httptest servers replaying real-shaped fixtures incl. error/edge cases + 
 (pure adapters). ALSO write a thin compile-time check `var _ ports.PaymentGateway = (*Client)(nil)` etc.
 
 **Payment gateway registry** (payments module, MODULES.md §M-PAYMENTS below): `payments.Deps.Gateways
-map[string]ports.PaymentGateway` keyed by `domain.Gateway` code, `GatewayOrder []string` (aggregation/display
-order), `DefaultGateway string` ("duitku"). `PayInvoice` routes by method: `"credit"` → credit balance,
-`payments.ManualMethodBankTransfer` ("bank_transfer") → the `"manual"` entry, anything else → `DefaultGateway`
-(preserves raw Duitku channel codes like "VA"/"OV" unprefixed — no namespacing convention needed, PRD §8.1's
-channel-code space cannot collide with "bank_transfer"). `GetPaymentMethods` aggregates every registered
-gateway's methods, tagging each with its `Gateway` code; the default gateway erroring propagates, a non-default
-gateway erroring or returning empty is silently omitted. `HandleCallback`/`ReconcileOne` stay hardcoded to a
-fixed `Gateways["duitku"]` lookup (never dispatch on a transaction's own `Gateway` field) since webhook
-shape/reconciliation are inherently Duitku-specific.
+map[string]ports.PaymentGateway` keyed by plugin ID plus `"manual"`, `GatewayOrder []string` (aggregation/display
+order), `DefaultGateway string` (the first plugin). The plugins come from `backend/plugins/plugins.go`; see
+[`PLUGINS.md`](PLUGINS.md). `GetPaymentMethods` aggregates every registered gateway's methods, tagging each with its
+`Gateway` code; a gateway that errors is left out (and the partial list is not cached), its error is returned only
+when no gateway has a method to offer. `PayInvoice` takes that code back, because two gateways may use the same
+method code. `HandleCallback` uses the gateway from the URL and `ReconcileOne` the one stored on the transaction.
 
 ## 4. Definition of done per module
 

@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"slices"
 	"testing"
 	"time"
 
@@ -12,6 +13,9 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/internal/ports/mocks"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
+	"github.com/tsdlamongan/whcms/backend/plugins/cpanel"
+	"github.com/tsdlamongan/whcms/backend/plugins/directadmin"
 
 	"github.com/stretchr/testify/assert"
 	"github.com/stretchr/testify/require"
@@ -165,12 +169,16 @@ func (m *creditAdderMock) AddCredit(ctx context.Context, clientID int64, delta i
 var testNow = time.Date(2026, 7, 1, 10, 0, 0, 0, time.UTC)
 
 type fx struct {
+	uninstalled  []string
+	installedErr error
+
 	store    *serviceStoreMock
 	servers  *serverStoreMock
 	products *mocks.MockProductRepo
 	clients  *mocks.MockClientRepo
 	users    *mocks.MockUserRepo
 	invoices *mocks.MockInvoiceRepo
+	renewals *mocks.MockRenewalInvoiceChecker
 	cpanel   *mocks.MockServerModule
 	da       *mocks.MockServerModule
 	crypt    *mocks.MockEncryptor
@@ -200,6 +208,12 @@ func newFixture() *fx {
 		clients:  &mocks.MockClientRepo{},
 		users:    &mocks.MockUserRepo{},
 		invoices: &mocks.MockInvoiceRepo{},
+		renewals: &mocks.MockRenewalInvoiceChecker{
+			// By default the client still owes, so auto-suspend goes ahead.
+			HasOpenRenewalInvoiceFn: func(context.Context, domain.InvoiceItemRelatedType, int64) (bool, error) {
+				return true, nil
+			},
+		},
 		cpanel:   &mocks.MockServerModule{},
 		da:       &mocks.MockServerModule{},
 		crypt:    &mocks.MockEncryptor{},
@@ -219,6 +233,10 @@ func newFixture() *fx {
 		}
 		cp := *f.service
 		return &cp, nil
+	}
+	// Delegates at call time, so a test that overrides GetByIDFn covers both.
+	f.store.GetByIDForUpdateFn = func(ctx context.Context, id int64) (*domain.Service, error) {
+		return f.store.GetByIDFn(ctx, id)
 	}
 	f.store.GetByIDsFn = func(_ context.Context, ids []int64) ([]domain.Service, error) {
 		if f.service == nil {
@@ -302,7 +320,12 @@ func newFixture() *fx {
 		Clients:  f.clients,
 		Users:    f.users,
 		Invoices: f.invoices,
+		Renewals: f.renewals,
 		Modules:  map[string]ports.ServerModule{"cpanel": f.cpanel},
+		Panels:   []plugin.ServerPlugin{cpanel.Plugin(), directadmin.Plugin()},
+		Installed: func(_ context.Context, panel string) (bool, error) {
+			return !slices.Contains(f.uninstalled, panel), f.installedErr
+		},
 		Crypt:    f.crypt,
 		Queue:    f.queue,
 		Notify:   f.notify,
@@ -2100,4 +2123,163 @@ func TestValidatePasswordStrength(t *testing.T) {
 	assertCode(t, validatePasswordStrength("Ab1"), apperr.CodeValidation)
 	assertCode(t, validatePasswordStrength("abcdefghijkl"), apperr.CodeValidation)  // no upper/digit
 	assertCode(t, validatePasswordStrength("ABCDEFGHIJKL1"), apperr.CodeValidation) // no lower
+}
+
+func TestProvisionSuspendOverdueSkipsAClientWhoHasPaid(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	f.renewals.HasOpenRenewalInvoiceFn = func(context.Context, domain.InvoiceItemRelatedType, int64) (bool, error) {
+		return false, nil
+	}
+	f.cpanel.SuspendFn = func(context.Context, ports.ServerConfig, string, string) error {
+		t.Fatal("a paid-up account must not be suspended")
+		return nil
+	}
+	require.NoError(t, f.svc.ProvisionSuspend(context.Background(), 42, suspendReasonOverdue))
+	assert.Equal(t, domain.ServiceActive, f.service.Status)
+	assert.Empty(t, f.updated)
+
+	f.renewals.HasOpenRenewalInvoiceFn = func(context.Context, domain.InvoiceItemRelatedType, int64) (bool, error) {
+		return false, errors.New("db down")
+	}
+	assertCode(t, f.svc.ProvisionSuspend(context.Background(), 42, suspendReasonOverdue), apperr.CodeInternal)
+}
+
+func TestProvisionSuspendKeepsARenewalPaidDuringThePanelCall(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive) // next due 2026-07-16
+	f.withProduct(cpanelProduct())
+	f.withServer(cpanelServer())
+	f.cpanel.SuspendFn = func(ctx context.Context, _ ports.ServerConfig, _, _ string) error {
+		return f.svc.RenewService(ctx, 42) // the payment lands mid-call
+	}
+
+	require.NoError(t, f.svc.ProvisionSuspend(context.Background(), 42, suspendReasonOverdue))
+	require.NotNil(t, f.service.NextDueDate)
+	assert.Equal(t, date(2026, 8, 16), *f.service.NextDueDate, "the paid renewal survives")
+	require.Len(t, f.queue.Tasks, 1)
+	assert.Equal(t, jobs.TypeProvisionUnsuspend, f.queue.Tasks[0].TaskType)
+	assert.NotContains(t, f.sent, "service_suspended")
+}
+
+func TestProvisionUnsuspendKeepsTheRenewalThatQueuedIt(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceSuspended) // next due 2026-07-16
+	f.withProduct(cpanelProduct())
+	f.withServer(cpanelServer())
+	f.cpanel.UnsuspendFn = func(ctx context.Context, _ ports.ServerConfig, _ string) error {
+		return f.svc.RenewService(ctx, 42) // the payment commits after the job's first read
+	}
+
+	require.NoError(t, f.svc.ProvisionUnsuspend(context.Background(), 42))
+	assert.Equal(t, domain.ServiceActive, f.service.Status)
+	require.NotNil(t, f.service.NextDueDate)
+	assert.Equal(t, date(2026, 8, 16), *f.service.NextDueDate, "the paid renewal survives")
+}
+
+func TestProvisionChangePackageWaitsForTheUpgradeToCommit(t *testing.T) {
+	f := newFixture()
+	f.withServer(cpanelServer())
+	f.products.GetByIDFn = func(_ context.Context, id int64) (*domain.Product, error) {
+		p := cpanelProduct()
+		p.ID = id
+		p.PackageName = map[int64]string{5: "basic", 6: "pro"}[id]
+		return p, nil
+	}
+	upgraded := baseService(domain.ServiceActive)
+	upgraded.ProductID = 6
+	f.store.GetByIDFn = func(context.Context, int64) (*domain.Service, error) {
+		return baseService(domain.ServiceActive), nil // what a plain read sees before the commit
+	}
+	f.store.GetByIDForUpdateFn = func(context.Context, int64) (*domain.Service, error) {
+		return upgraded, nil
+	}
+	var pkg string
+	f.cpanel.ChangePackageFn = func(_ context.Context, _ ports.ServerConfig, _, name string) error {
+		pkg = name
+		return nil
+	}
+
+	require.NoError(t, f.svc.ProvisionChangePackage(context.Background(), 42))
+	assert.Equal(t, "pro", pkg)
+	assert.EqualValues(t, 6, f.service.ProductID, "the paid upgrade survives")
+}
+
+// A renewal invoice paid while the cancellation runs stays paid.
+func TestCancelServiceLeavesAnInvoicePaidMeanwhile(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	renewalID := int64(42)
+	f.invoices.ListByClientFn = func(_ context.Context, _ int64, p ports.ListParams) ([]domain.Invoice, int64, error) {
+		if p.Status == string(domain.InvoiceUnpaid) {
+			return []domain.Invoice{{ID: 100, Status: domain.InvoiceUnpaid}}, 1, nil
+		}
+		return nil, 0, nil
+	}
+	f.invoices.GetItemsByInvoiceIDsFn = func(context.Context, []int64) (map[int64][]domain.InvoiceItem, error) {
+		return map[int64][]domain.InvoiceItem{
+			100: {{InvoiceID: 100, RelatedType: domain.RelatedServiceRenewal, RelatedID: &renewalID}},
+		}, nil
+	}
+	f.invoices.UpdateStatusFn = func(context.Context, int64, domain.InvoiceStatus, *time.Time) error {
+		return apperr.Conflict("invoice is paid, cannot become cancelled")
+	}
+	_, err := f.svc.CancelService(context.Background(), 10, 7, 42, CancelServiceInput{Mode: CancelModeImmediate})
+	require.NoError(t, err)
+}
+
+func TestUpgradeServiceTaxRate(t *testing.T) {
+	for name, tt := range map[string]struct{ own, target, want *float64 }{
+		"follows the target product":     {target: ptr(0.0), want: ptr(0.0)},
+		"the service's own rate wins":    {own: ptr(0.0), target: ptr(11.0), want: ptr(0.0)},
+		"neither: billing's global rate": {},
+	} {
+		t.Run(name, func(t *testing.T) {
+			f := newFixture()
+			f.service = baseService(domain.ServiceActive)
+			f.service.TaxRate = tt.own
+			f.withUpgradeProducts(200_000)
+			lookup := f.products.GetByIDFn
+			f.products.GetByIDFn = func(ctx context.Context, id int64) (*domain.Product, error) {
+				p, err := lookup(ctx, id)
+				if id == 6 {
+					p.TaxRate = tt.target
+				}
+				return p, err
+			}
+			var got *float64
+			f.billing.CreateInvoiceFn = func(_ context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {
+				got = in.Items[0].TaxRate
+				return &domain.Invoice{ID: 77, ClientID: in.ClientID, Status: domain.InvoiceUnpaid}, nil
+			}
+			_, err := f.svc.UpgradeService(context.Background(), 10, 7, 42,
+				UpgradeServiceInput{ProductID: 6, Cycle: domain.CycleMonthly})
+			require.NoError(t, err)
+			assert.Equal(t, tt.want, got)
+		})
+	}
+}
+
+func TestAdminUpdateServiceTaxRate(t *testing.T) {
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	update := func(in AdminUpdateServiceInput) (*domain.Service, error) {
+		return f.svc.AdminUpdateService(context.Background(), 10, 42, in)
+	}
+
+	got, err := update(AdminUpdateServiceInput{TaxRate: domain.TaxRatePatch{Set: true, Rate: ptr(0.0)}})
+	require.NoError(t, err)
+	require.NotNil(t, got.TaxRate)
+	assert.Zero(t, *got.TaxRate)
+
+	got, err = update(AdminUpdateServiceInput{Notes: ptr("x")})
+	require.NoError(t, err)
+	assert.NotNil(t, got.TaxRate, "an absent tax_rate leaves it alone")
+
+	got, err = update(AdminUpdateServiceInput{TaxRate: domain.TaxRatePatch{Set: true}})
+	require.NoError(t, err)
+	assert.Nil(t, got.TaxRate, "null follows the product again")
+
+	_, err = update(AdminUpdateServiceInput{TaxRate: domain.TaxRatePatch{Set: true, Rate: ptr(101.0)}})
+	assertCode(t, err, apperr.CodeValidation)
 }

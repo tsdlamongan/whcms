@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { t } from '$lib/i18n';
 
-	/** Twenty-One store sidebar (DESIGN §8): collapsible Categories + Actions cards. */
+	/** Client area store sidebar: collapsible Categories + Actions cards. */
 	interface Category {
 		label: string;
 		href: string;

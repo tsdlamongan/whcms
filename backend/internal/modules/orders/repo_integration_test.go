@@ -17,6 +17,7 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/modules/orders"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/db"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 
 	"github.com/google/uuid"
 	"github.com/stretchr/testify/assert"
@@ -127,7 +128,9 @@ func TestRepoOrderLifecycle(t *testing.T) {
 	got, err = repo.GetByID(ctx, order.ID)
 	require.NoError(t, err)
 	assert.Equal(t, domain.OrderActive, got.Status)
-	assert.Error(t, repo.UpdateStatus(ctx, -1, domain.OrderActive))
+	assert.Equal(t, apperr.CodeConflict, apperr.From(repo.UpdateStatus(ctx, order.ID, domain.OrderCancelled)).Code,
+		"an order that left pending cannot be overwritten")
+	assert.Equal(t, apperr.CodeNotFound, apperr.From(repo.UpdateStatus(ctx, -1, domain.OrderActive)).Code)
 
 	_, err = repo.GetByID(ctx, -1)
 	assert.Error(t, err)

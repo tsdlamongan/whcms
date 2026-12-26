@@ -211,6 +211,7 @@ func newFixture() *fixtures {
 		Options:  f.options,
 		Specs:    f.specs,
 		Coupons:  f.coupons,
+		Modules:  []string{"cpanel", "directadmin"},
 		Tx:       &mocks.MockTxManager{},
 		Cache:    f.cache,
 		Audit:    f.audit,
@@ -450,7 +451,7 @@ func TestPublicCatalog(t *testing.T) {
 	require.Len(t, custom.Specs[0].Pricing, 1)
 	assert.Equal(t, int64(1_000), custom.Specs[0].Pricing[0].UnitPrice)
 
-	assert.Contains(t, f.cache.m, "catalog:products:v2", "result is cached")
+	assert.Contains(t, f.cache.m, "catalog:products:v3", "result is cached")
 }
 
 func TestPublicCatalogCacheHit(t *testing.T) {
@@ -474,11 +475,11 @@ func TestPublicCatalogInvalidatedOnAdminWrite(t *testing.T) {
 	visibleFixture(f)
 	_, err := f.svc.PublicCatalog(context.Background())
 	require.NoError(t, err)
-	require.Contains(t, f.cache.m, "catalog:products:v2")
+	require.Contains(t, f.cache.m, "catalog:products:v3")
 
 	_, err = f.svc.CreateGroup(context.Background(), 1, catalog.GroupInput{Name: "New Group"})
 	require.NoError(t, err)
-	assert.NotContains(t, f.cache.m, "catalog:products:v2", "admin write invalidates the catalog cache")
+	assert.NotContains(t, f.cache.m, "catalog:products:v3", "admin write invalidates the catalog cache")
 	assert.NotContains(t, f.cache.m, "catalog:groups")
 }
 
@@ -862,6 +863,7 @@ func sourceProductForDuplicate() *domain.Product {
 		PackageName: "starter", AutoSetup: domain.SetupOnPayment, StockEnabled: true, StockQty: 5,
 		Hidden: false, Sort: 2, WelcomeEmailTemplate: "welcome",
 		ShellAccess: true, CGIAccess: true, FeatureList: "custom_features",
+		TaxRate: ptr(0.0),
 	}
 }
 
@@ -927,6 +929,7 @@ func TestDuplicateProductHappyPath(t *testing.T) {
 	assert.True(t, dup.ShellAccess, "package options must carry over to the copy")
 	assert.True(t, dup.CGIAccess)
 	assert.Equal(t, "custom_features", dup.FeatureList)
+	assert.Equal(t, ptr(0.0), dup.TaxRate, "an exempt product stays exempt when copied")
 
 	require.Len(t, createdPricing, 1)
 	assert.Equal(t, int64(99), createdPricing[0].ProductID)
@@ -1190,9 +1193,9 @@ func TestUpdateOptionGroup(t *testing.T) {
 
 func TestDeleteOptionEntitiesInvalidateCache(t *testing.T) {
 	f := newFixture()
-	require.NoError(t, f.cache.SetJSON(context.Background(), "catalog:products:v2", []string{"x"}, time.Minute))
+	require.NoError(t, f.cache.SetJSON(context.Background(), "catalog:products:v3", []string{"x"}, time.Minute))
 	require.NoError(t, f.svc.DeleteOptionGroup(context.Background(), 1, 5))
-	assert.NotContains(t, f.cache.m, "catalog:products:v2")
+	assert.NotContains(t, f.cache.m, "catalog:products:v3")
 
 	require.NoError(t, f.svc.DeleteOption(context.Background(), 1, 5))
 	require.NoError(t, f.svc.DeleteOptionValue(context.Background(), 1, 5))
@@ -1385,4 +1388,45 @@ func TestListGroupsAdminIncludesHidden(t *testing.T) {
 	_, err := f.svc.ListGroups(context.Background(), true)
 	require.NoError(t, err)
 	assert.True(t, gotInclude)
+}
+
+func TestProductModuleMustBeInstalled(t *testing.T) {
+	f := newFixture()
+	in := catalog.ProductInput{GroupID: 1, Name: "P", Type: "shared_hosting", Module: "acme", PackageName: "gold"}
+	_, err := f.svc.CreateProduct(context.Background(), 1, in)
+	assertCode(t, err, apperr.CodeValidation)
+}
+
+func TestProductTaxRate(t *testing.T) {
+	f := newFixture()
+	f.products.GetGroupByIDFn = func(_ context.Context, id int64) (*domain.ProductGroup, error) {
+		return &domain.ProductGroup{ID: id}, nil
+	}
+	var saved *domain.Product
+	f.products.CreateFn = func(_ context.Context, pr *domain.Product) error { saved = pr; return nil }
+	f.products.UpdateFn = func(_ context.Context, pr *domain.Product) error { saved = pr; return nil }
+	f.products.GetByIDFn = func(_ context.Context, id int64) (*domain.Product, error) {
+		return &domain.Product{ID: id, GroupID: 1, Name: "Basic", Slug: "basic", Type: domain.ProductOther,
+			Module: domain.ModuleNone, AutoSetup: domain.SetupOnPayment, TaxRate: ptr(5.0)}, nil
+	}
+	create := func(rate *float64) error {
+		_, err := f.svc.CreateProduct(context.Background(), 1,
+			productInput(func(in *catalog.ProductInput) { in.TaxRate = rate }))
+		return err
+	}
+	update := func(p domain.TaxRatePatch) error {
+		_, err := f.svc.UpdateProduct(context.Background(), 1, 10,
+			catalog.ProductUpdateInput{Name: ptr("Basic"), TaxRate: p})
+		return err
+	}
+
+	require.NoError(t, create(ptr(0.0)))
+	assert.Equal(t, ptr(0.0), saved.TaxRate)
+	assertCode(t, create(ptr(101.0)), apperr.CodeValidation)
+
+	require.NoError(t, update(domain.TaxRatePatch{}))
+	assert.Equal(t, ptr(5.0), saved.TaxRate, "an absent tax_rate leaves it alone")
+	require.NoError(t, update(domain.TaxRatePatch{Set: true}))
+	assert.Nil(t, saved.TaxRate, "null follows the global rate again")
+	assertCode(t, update(domain.TaxRatePatch{Set: true, Rate: ptr(-1.0)}), apperr.CodeValidation)
 }

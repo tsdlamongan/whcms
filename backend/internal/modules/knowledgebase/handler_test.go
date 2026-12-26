@@ -177,6 +177,7 @@ func TestHandlerPublicArticles(t *testing.T) {
 
 func TestHandlerPublicArticleBySlug(t *testing.T) {
 	h := newApp(nil)
+	h.fx.repo.GetCategoryByIDFn = visibleCategory
 	h.fx.repo.GetArticleBySlugFn = func(ctx context.Context, slug string) (*domain.KBArticle, error) {
 		return &domain.KBArticle{ID: 1, Slug: slug, Published: true}, nil
 	}

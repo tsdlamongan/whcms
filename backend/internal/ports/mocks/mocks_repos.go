@@ -18,6 +18,7 @@ import (
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
 // MockTxManager mocks ports.TxManager. When WithinTxFn is nil it simply runs
@@ -1491,8 +1492,9 @@ func (m *MockSettingsRepo) All(ctx context.Context) ([]domain.Setting, error) {
 
 // MockAuditRepo mocks ports.AuditRepo.
 type MockAuditRepo struct {
-	CreateFn func(ctx context.Context, a *domain.AuditLog) error
-	ListFn   func(ctx context.Context, p ports.ListParams) ([]domain.AuditLog, int64, error)
+	CreateFn  func(ctx context.Context, a *domain.AuditLog) error
+	GetByIDFn func(ctx context.Context, id int64) (*domain.AuditLog, error)
+	ListFn    func(ctx context.Context, p ports.ListParams) ([]domain.AuditLog, int64, error)
 }
 
 func (m *MockAuditRepo) Create(ctx context.Context, a *domain.AuditLog) error {
@@ -1500,6 +1502,13 @@ func (m *MockAuditRepo) Create(ctx context.Context, a *domain.AuditLog) error {
 		return m.CreateFn(ctx, a)
 	}
 	return nil
+}
+
+func (m *MockAuditRepo) GetByID(ctx context.Context, id int64) (*domain.AuditLog, error) {
+	if m.GetByIDFn != nil {
+		return m.GetByIDFn(ctx, id)
+	}
+	return nil, apperr.NotFound("audit log")
 }
 
 func (m *MockAuditRepo) List(ctx context.Context, p ports.ListParams) ([]domain.AuditLog, int64, error) {

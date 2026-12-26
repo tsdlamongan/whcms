@@ -19,6 +19,7 @@ const (
 	TypeMailSend            = "mail:send"
 	TypeInvoiceGeneratePDF  = "invoice:generate_pdf"
 	TypePaymentReconcileOne = "payment:reconcile_one"
+	TypeEventDeliver        = "event:deliver"
 )
 
 // Periodic (cron) task types - run by the worker scheduler under a Redis
@@ -112,6 +113,9 @@ type DomainTransferPayload struct {
 type DomainRenewPayload struct {
 	DomainID int64 `json:"domain_id"`
 	Years    int   `json:"years"`
+	// Paid: next_due_date already includes this renewal. Unset for an admin
+	// force-renew and for jobs queued before this field existed.
+	Paid bool `json:"paid,omitempty"`
 }
 
 // DomainSyncPayload syncs status/expiry from the registrar.
@@ -128,6 +132,11 @@ type MailSendPayload struct {
 // InvoiceGeneratePDFPayload renders and stores the invoice PDF.
 type InvoiceGeneratePDFPayload struct {
 	InvoiceID int64 `json:"invoice_id"`
+}
+
+// EventDeliverPayload sends one audit log entry to the event webhook.
+type EventDeliverPayload struct {
+	AuditLogID int64 `json:"audit_log_id"`
 }
 
 // PaymentReconcileOnePayload re-checks one pending gateway transaction.

@@ -40,6 +40,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				refundedBanner: 'Pembayaran invoice ini telah dikembalikan.',
 				draftBanner: 'Invoice ini masih berupa draf.',
 				taxWithRate: 'Pajak ({rate}%)',
+				itemTax: 'Pajak {rate}%',
 				creditApplied: 'Kredit terpakai',
 				paymentTitle: 'Pembayaran',
 				chooseMethod: 'Pilih metode pembayaran',
@@ -66,7 +67,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				copied: 'Tersalin!',
 				awaitingPayment: 'Menunggu pembayaran — status akan diperbarui otomatis.',
 				paymentReceived: 'Pembayaran diterima. Terima kasih!',
-				payFailed: 'Pembayaran gagal diproses. Silakan coba lagi.',
 				previousTransactions: 'Riwayat transaksi invoice ini'
 			},
 			deposit: {
@@ -77,8 +77,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				minError: 'Jumlah deposit minimal Rp10.000,-.',
 				submit: 'Buat Invoice Deposit',
 				created:
-					'Invoice deposit berhasil dibuat. Silakan selesaikan pembayaran melalui halaman Tagihan.',
-				failed: 'Deposit gagal diproses. Silakan coba lagi.'
+					'Invoice deposit berhasil dibuat. Silakan selesaikan pembayaran melalui halaman Tagihan.'
 			},
 			return: {
 				title: 'Status Pembayaran',
@@ -92,7 +91,8 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				backToBilling: 'Kembali ke Tagihan',
 				missingOrder: 'Referensi pembayaran tidak ditemukan pada URL.'
 			}
-		}
+		},
+		status: { credited: 'Masuk saldo' }
 	},
 	en: {
 		clientBilling: {
@@ -132,6 +132,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				refundedBanner: 'This invoice has been refunded.',
 				draftBanner: 'This invoice is still a draft.',
 				taxWithRate: 'Tax ({rate}%)',
+				itemTax: 'Tax {rate}%',
 				creditApplied: 'Credit applied',
 				paymentTitle: 'Payment',
 				chooseMethod: 'Choose a payment method',
@@ -158,7 +159,6 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				copied: 'Copied!',
 				awaitingPayment: 'Awaiting payment — the status refreshes automatically.',
 				paymentReceived: 'Payment received. Thank you!',
-				payFailed: 'The payment could not be processed. Please try again.',
 				previousTransactions: 'Transactions for this invoice'
 			},
 			deposit: {
@@ -168,8 +168,7 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				minHint: 'Minimum Rp10.000,- whole rupiah only.',
 				minError: 'The minimum deposit amount is Rp10.000,-.',
 				submit: 'Create Deposit Invoice',
-				created: 'Deposit invoice created. Please complete the payment from the Billing page.',
-				failed: 'The deposit could not be processed. Please try again.'
+				created: 'Deposit invoice created. Please complete the payment from the Billing page.'
 			},
 			return: {
 				title: 'Payment Status',
@@ -182,7 +181,8 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				backToBilling: 'Back to Billing',
 				missingOrder: 'No payment reference was found in the URL.'
 			}
-		}
+		},
+		status: { credited: 'Added to balance' }
 	}
 };
 

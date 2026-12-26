@@ -36,6 +36,9 @@ func TestInvoiceCreatorFwd(t *testing.T) {
 	assert.Same(t, wantInv, inv)
 	assert.Equal(t, wantIn, gotIn)
 
+	f.NotifyInvoiceCreated(ctx, wantInv)
+	assert.Equal(t, []*domain.Invoice{wantInv}, inner.Notified)
+
 	// Error propagation.
 	wantErr := errors.New("boom")
 	inner.CreateInvoiceFn = func(ctx context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {

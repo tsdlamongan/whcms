@@ -2,16 +2,18 @@ package mocks
 
 import (
 	"context"
+	"net/http"
 
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // MockPaymentGateway mocks ports.PaymentGateway.
 type MockPaymentGateway struct {
-	GetPaymentMethodsFn       func(ctx context.Context, amount int64) ([]ports.PaymentMethod, error)
-	CreateTransactionFn       func(ctx context.Context, req ports.CreateTxRequest) (*ports.CreateTxResult, error)
-	CheckTransactionFn        func(ctx context.Context, merchantOrderID string) (*ports.TxStatus, error)
-	VerifyCallbackSignatureFn func(p ports.CallbackPayload) bool
+	GetPaymentMethodsFn func(ctx context.Context, amount int64) ([]ports.PaymentMethod, error)
+	CreateTransactionFn func(ctx context.Context, req ports.CreateTxRequest) (*ports.CreateTxResult, error)
+	CheckTransactionFn  func(ctx context.Context, tx plugin.TxRef) (*ports.TxStatus, error)
+	ParseWebhookFn      func(ctx context.Context, r *http.Request) (*plugin.WebhookEvent, error)
 }
 
 func (m *MockPaymentGateway) GetPaymentMethods(ctx context.Context, amount int64) ([]ports.PaymentMethod, error) {
@@ -28,18 +30,18 @@ func (m *MockPaymentGateway) CreateTransaction(ctx context.Context, req ports.Cr
 	return nil, nil
 }
 
-func (m *MockPaymentGateway) CheckTransaction(ctx context.Context, merchantOrderID string) (*ports.TxStatus, error) {
+func (m *MockPaymentGateway) CheckTransaction(ctx context.Context, tx plugin.TxRef) (*ports.TxStatus, error) {
 	if m.CheckTransactionFn != nil {
-		return m.CheckTransactionFn(ctx, merchantOrderID)
+		return m.CheckTransactionFn(ctx, tx)
 	}
 	return nil, nil
 }
 
-func (m *MockPaymentGateway) VerifyCallbackSignature(p ports.CallbackPayload) bool {
-	if m.VerifyCallbackSignatureFn != nil {
-		return m.VerifyCallbackSignatureFn(p)
+func (m *MockPaymentGateway) ParseWebhook(ctx context.Context, r *http.Request) (*plugin.WebhookEvent, error) {
+	if m.ParseWebhookFn != nil {
+		return m.ParseWebhookFn(ctx, r)
 	}
-	return false
+	return nil, plugin.ErrBadSignature
 }
 
 // MockCaptchaVerifier mocks ports.CaptchaVerifier.

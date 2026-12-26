@@ -13,7 +13,7 @@
 
 	let { data, form }: PageProps = $props();
 
-	// Password gate (docs/DESIGN.md §4 / §9). Real "sudo mode": the unlock form
+	// Password gate. Real "sudo mode": the unlock form
 	// posts the password to POST /auth/confirm-password (verified server-side,
 	// attempt-limited) and the loader/actions re-check the server-held
 	// confirmation window (15 min), so the list stays withheld until it is open.
@@ -196,8 +196,9 @@
 						</td>
 					</tr>
 				{:else}
-					<tr><td colspan="7" style="text-align:center;padding:22px;color:#999">{emptyText}</td></tr
-					>
+					<tr>
+						<td colspan="7" style="text-align:center;padding:22px;color:#999">{emptyText}</td>
+					</tr>
 				{/each}
 			</tbody>
 		</table>
@@ -205,7 +206,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Administrators — {appName} Admin</title>
+	<title>Administrators — {appName()} Admin</title>
 </svelte:head>
 
 {#if !data.confirmed}
@@ -219,7 +220,7 @@
 				gateBusy = true;
 				return async ({ update }) => {
 					gateBusy = false;
-					await update({ reset: true });
+					await update({ reset: true, navigate: false });
 				};
 			}}
 		>
@@ -314,7 +315,7 @@
 						modalOpen = false;
 						await invalidateAll();
 					}
-					await update({ reset: false });
+					await update({ reset: false, navigate: false });
 				};
 			}}
 		>
@@ -433,7 +434,7 @@
 					toast.success('Administrator deactivated.');
 					await invalidateAll();
 				}
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>

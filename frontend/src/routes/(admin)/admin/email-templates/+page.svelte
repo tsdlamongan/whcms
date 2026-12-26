@@ -10,8 +10,7 @@
 		keys: string[];
 	}
 
-	// Grouping per docs/DESIGN.md §8.5 (WHMCS Email Templates page: two columns of
-	// per-category mini-tables). Keys sourced from backend/migrations/000002_seed_core.up.sql -
+	// Two columns of per-category tables. Keys sourced from backend/migrations/000002_seed_core.up.sql -
 	// every seeded template key is accounted for below; anything unrecognised still
 	// renders (see `otherRows`) so nothing is ever silently dropped.
 	const leftCategories: Category[] = [
@@ -136,7 +135,7 @@
 {/snippet}
 
 <svelte:head>
-	<title>Email Templates — {appName} Admin</title>
+	<title>Email Templates — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Email Templates</h1>

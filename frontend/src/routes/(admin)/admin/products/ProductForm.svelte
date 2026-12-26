@@ -12,7 +12,8 @@
 		type PricingRow,
 		type ProductGroupRow,
 		type ProductRow,
-		type ServerGroupRow
+		type ServerGroupRow,
+		type ServerModuleRow
 	} from './catalog';
 
 	interface Props {
@@ -21,6 +22,7 @@
 		pricing?: PricingRow[];
 		groups: ProductGroupRow[];
 		serverGroups: ServerGroupRow[];
+		modules: ServerModuleRow[];
 		templateKeys: string[];
 		/** Form action, e.g. '?/save'. Omit for the default action. */
 		action?: string;
@@ -42,6 +44,7 @@
 		pricing = [],
 		groups,
 		serverGroups,
+		modules,
 		templateKeys,
 		action,
 		errorText = null,
@@ -75,6 +78,7 @@
 
 	let stockEnabled = $state(untrack(() => product?.stock_enabled ?? false));
 	let stockQty = $state(untrack(() => product?.stock_qty ?? 0));
+	let taxRate = $state(untrack(() => String(product?.tax_rate ?? '')));
 
 	interface CycleState {
 		enabled: boolean;
@@ -216,7 +220,7 @@
 				// values, so a form reset would blank every input (they have no
 				// `value` attribute to reset to) while the state keeps its value,
 				// leaving the form visually empty until a full refresh.
-				await update({ reset: false });
+				await update({ reset: false, navigate: false });
 			};
 		}}
 	>
@@ -340,8 +344,12 @@
 				<div class="hp-field">
 					<select id="field-module" name="module" bind:value={module_} class="hp-select">
 						<option value="none">No module (manual)</option>
-						<option value="cpanel">cPanel/WHM</option>
-						<option value="directadmin">DirectAdmin</option>
+						{#each modules as m (m.id)}
+							<option value={m.id}>{m.name}</option>
+						{/each}
+						{#if module_ !== 'none' && !modules.some((m) => m.id === module_)}
+							<option value={module_}>{module_} (not installed)</option>
+						{/if}
 					</select>
 				</div>
 			</div>
@@ -607,6 +615,22 @@
 			</div>
 
 			<div style="margin-top:16px;border-top:1px solid #eee;padding-top:14px">
+				<div class="hp-formrow" data-testid="product-tax-rate-field">
+					<label for="field-tax_rate">Tax Rate (%)</label>
+					<div class="hp-field">
+						<input
+							id="field-tax_rate"
+							name="tax_rate"
+							inputmode="decimal"
+							bind:value={taxRate}
+							class="hp-input"
+						/>
+						<div class="hp-help" style="margin-top:3px">
+							Leave blank to use the global rate. 0 means no tax. The global rate and Enable Tax are
+							in General Settings, Billing tab.
+						</div>
+					</div>
+				</div>
 				<div class="hp-formrow" data-testid="product-stock-enabled-field">
 					<label for="field-stock_enabled">&nbsp;</label>
 					<div class="hp-field" style="flex:1 1 auto">

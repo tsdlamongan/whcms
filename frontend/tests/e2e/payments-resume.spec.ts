@@ -39,7 +39,6 @@ test.describe('client checkout: pending payment resumes on reload instead of sta
 
 		await setSessionCookies(page.context(), client.accessToken, client.refreshToken);
 		await page.goto(`/billing/invoices/${invoiceId}`);
-		await page.waitForLoadState('networkidle');
 
 		// --- Pick a VA method -------------------------------------------------------------
 		await expect(page.getByTestId('payment-methods')).toBeVisible();
@@ -51,7 +50,6 @@ test.describe('client checkout: pending payment resumes on reload instead of sta
 
 		// --- Reload: must resume the SAME pending transaction, not start a new one ---------
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('payment-instructions')).toBeVisible({ timeout: 10_000 });
 		await expect(page.getByTestId('payment-va-number')).toHaveText(firstVaNumber ?? '');
 		// The method picker must NOT reappear on its own.
@@ -77,7 +75,6 @@ test.describe('client checkout: pending payment resumes on reload instead of sta
 
 		// --- Reload again: now resumes the NEWEST pending transaction (QRIS) --------------
 		await page.reload();
-		await page.waitForLoadState('networkidle');
 		await expect(page.getByTestId('payment-instructions')).toBeVisible({ timeout: 10_000 });
 		await expect(page.getByTestId('payment-qr-image')).toBeVisible();
 		await expect(page.getByTestId('payment-va-number')).toHaveCount(0);

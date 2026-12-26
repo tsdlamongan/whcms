@@ -1,0 +1,35 @@
+/* Midnight: a dark theme. The accents are light, because --ca-on-primary and
+   --ca-surface are the text on them. */
+.ca {
+	color-scheme: dark;
+
+	--ca-primary: #8bb8e0;
+	--ca-primary-hover: #a9cbea;
+	--ca-success: #7fcb94;
+	--ca-success-hover: #9bd8ac;
+	--ca-danger: #f0958f;
+	--ca-danger-hover: #f5b0ab;
+	--ca-warning: #eeb662;
+	--ca-info: #7cc6d4;
+	--ca-on-primary: #14191f;
+
+	--ca-body: #14191f;
+	--ca-surface: #1d242c;
+	--ca-surface-alt: #262f39;
+	--ca-hover: #2b3541;
+	--ca-border: #3a4653;
+	--ca-border-soft: #2f3a45;
+	--ca-input-border: #6b7a8a;
+	--ca-default-border: #a3b0bd;
+
+	--ca-text: #e3e8ed;
+	--ca-heading: #eef2f5;
+	--ca-text-soft: #c3ccd5;
+	--ca-muted: #a3b0bd;
+	--ca-faint: #7f8d9b;
+	--ca-link: #a9cbea;
+
+	--ca-breadcrumb-bg: #1d242c;
+	--ca-footer-bg: #0e1216;
+	--ca-footer-text: #c3ccd5;
+}

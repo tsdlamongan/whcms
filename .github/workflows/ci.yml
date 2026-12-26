@@ -43,7 +43,11 @@ jobs:
       - uses: actions/setup-go@v7
         with:
           go-version-file: backend/go.mod
-          cache-dependency-path: backend/go.sum
+          # The Makefile only makes the key differ from the lint job's, whose
+          # cache has none of the -race and coverage objects this job builds.
+          cache-dependency-path: |
+            backend/go.sum
+            Makefile
 
       # S3-compatible storage on :9000, pinned to the RustFS release prod runs
       # (MinIO's images on Docker Hub and quay.io are no longer pullable) — the
@@ -89,6 +93,24 @@ jobs:
           version: v2.12
           working-directory: backend
 
+  vulnerabilities:
+    name: Known vulnerabilities (govulncheck)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        module: [backend, mockserver]
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: ${{ matrix.module }}/go.mod
+          cache-dependency-path: ${{ matrix.module }}/go.sum
+      - name: govulncheck
+        working-directory: ${{ matrix.module }}
+        run: go run golang.org/x/vuln/cmd/govulncheck@v1.11.0 ./...
+
   mockserver:
     name: Mockserver (vet + tests)
     runs-on: ubuntu-latest
@@ -119,6 +141,9 @@ jobs:
       - name: Install dependencies
         working-directory: frontend
         run: npm ci
+      - name: Prettier
+        working-directory: frontend
+        run: npm run format:check
       - name: svelte-check
         working-directory: frontend
         run: npm run check
@@ -126,11 +151,16 @@ jobs:
         working-directory: frontend
         run: npm run build
 
-  e2e:
-    name: E2E (Playwright against the full stack)
+  # The specs share one stack and change its global settings, so they can't run
+  # side by side on it; each shard gets a machine and a full stack of its own.
+  e2e-shard:
+    name: E2E shard ${{ matrix.shard }}/3
     runs-on: ubuntu-latest
-    timeout-minutes: 45
-    needs: [backend, frontend]
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
     services:
       postgres:
         image: postgres:18-alpine
@@ -186,21 +216,33 @@ jobs:
 
       - name: Install Playwright browsers
         working-directory: frontend
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install --with-deps --only-shell chromium
 
       # make e2e starts mockserver + api + seed + worker + frontend from
       # .env.testing, runs Playwright against them (with CI blanked so
       # playwright.config.ts reuses that frontend dev server) and tears the
       # stack down again.
       - name: make e2e
-        run: make e2e
+        run: make e2e SHARD=${{ matrix.shard }}/3
 
       - name: Upload Playwright artifacts
         if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: playwright-artifacts
+          name: playwright-artifacts-${{ matrix.shard }}
           path: |
             frontend/test-results/
             .stack/*.log
           if-no-files-found: ignore
+
+  # Branch protection requires a check with exactly this name. `always()` because
+  # a skipped required check counts as passed.
+  e2e:
+    name: E2E (Playwright against the full stack)
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    needs: e2e-shard
+    if: always()
+    steps:
+      - name: Every shard passed
+        run: test "${{ needs.e2e-shard.result }}" = success

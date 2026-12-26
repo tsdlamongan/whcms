@@ -21,7 +21,10 @@
 //	DELETE /admin/logs/queue/:queue/:id        dismiss one module action         [perm: logs]
 //	DELETE /admin/logs/queue            ?type&state - dismiss every matching action [perm: logs]
 //	GET   /admin/gateways                                                         [role: admin]
-//	PUT   /admin/gateways                                                         [role: admin]
+//	PUT   /admin/gateways/:id                                                     [role: admin]
+//	PUT   /admin/gateways/manual                                                  [role: admin]
+//	GET   /admin/plugins                                                          [role: admin]
+//	PUT   /admin/plugins/:kind/:id      {installed}                               [role: admin]
 //
 // Housekeep(ctx) is the cron:housekeeping entrypoint consumed by the worker.
 package adminops
@@ -29,13 +32,17 @@ package adminops
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"slices"
 	"strings"
 	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/validate"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
+	"github.com/tsdlamongan/whcms/backend/internal/service/pluginconfig"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+	"github.com/tsdlamongan/whcms/backend/pkg/plugin"
 )
 
 // KnownPermissionModules whitelists the staff permissions JSONB keys
@@ -73,25 +80,8 @@ const (
 	auditRetentionDays = 365 // audit_logs
 )
 
-// Settings keys for the duitku gateway configuration. Exported:
-// internal/composition/build.go reads all of these to resolve live
-// credentials (merchant code, mode/base URL, API key) for the running
-// *duitku.Client without a process restart.
-const (
-	SettingDuitkuMerchantCode = "gateway.duitku.merchant_code"
-	SettingDuitkuMode         = "gateway.duitku.mode"
-
-	// SettingDuitkuBaseURL holds an optional, non-secret "custom endpoint"
-	// override (e.g. to point at the mockserver instead of a mode-derived
-	// sandbox.duitku.com/passport.duitku.com URL) - blank means "derive from
-	// Mode", same idea as registrars.base_url (CONTRACTS.md §5/§10).
-	SettingDuitkuBaseURL = "gateway.duitku.base_url"
-
-	// SettingDuitkuAPIKeyEnc holds the AES-256-GCM-encrypted Duitku API key
-	// (ports.Encryptor) - an admin-configurable dynamic credential, env var
-	// as fallback when blank.
-	SettingDuitkuAPIKeyEnc = "gateway.duitku.api_key_enc"
-)
+// GatewaySettingsPrefix starts the settings keys of a gateway plugin.
+const GatewaySettingsPrefix = "gateway."
 
 // SettingManualGatewayConfig holds the manual bank-transfer gateway config
 // as one JSON blob ({enabled, accounts, instructions}) - non-secret (bank
@@ -125,29 +115,42 @@ type LogStore interface {
 	PurgeAuditLogsBefore(ctx context.Context, before time.Time) (int64, error)
 }
 
+// PanelUsage counts what still depends on a control panel (implemented by *Repo).
+type PanelUsage interface {
+	PanelUsage(ctx context.Context, module string) (servers, products int64, err error)
+}
+
 // StaffLister lists users with role=staff (implemented by *Repo;
 // ports.UserRepo.List cannot filter by role).
 type StaffLister interface {
 	ListStaff(ctx context.Context, p ports.ListParams) ([]domain.User, int64, error)
 }
 
+// SessionRevoker ends every refresh session of a user (the token manager).
+type SessionRevoker interface {
+	RevokeAllForUser(ctx context.Context, userID int64) error
+}
+
 // Deps are the service dependencies (small interfaces, wired by the
 // composition root).
 type Deps struct {
+	Sessions  SessionRevoker
 	Dashboard DashboardStore
 	Logs      LogStore
 	Staff     StaffLister
 	Users     ports.UserRepo     // staff CRUD (impl provided by the auth module)
 	Audit     ports.AuditRepo    // dashboard recent activity
 	EmailLogs ports.EmailLogRepo // email log listing
-	Settings  ports.SettingsRepo // gateway config
+	Settings  ports.SettingsRepo // manual gateway config
 	Cache     ports.Cache        // dashboard cache (60s)
 	Hasher    ports.PasswordHasher
 	AuditLog  ports.AuditLogger
 	Clock     ports.Clock
 	Presence  ports.PresenceTracker // "Staff Online" widget
-	Secrets   GatewaySecrets
-	Encryptor ports.Encryptor    // encrypts the admin-configurable Duitku API key at rest
+	Gateways  []plugin.GatewayPlugin
+	Panels    []plugin.ServerPlugin
+	Usage     PanelUsage
+	Config    *pluginconfig.Store
 	Jobs      ports.JobInspector // Pending Module Actions queue
 }
 
@@ -493,6 +496,12 @@ func (s *Service) UpdateStaff(ctx context.Context, actorUserID, id int64, in Upd
 			return nil, apperr.Internal(err)
 		}
 	}
+	// A reset or disabled account must not keep its open sessions.
+	if in.Password != nil || user.Status != domain.UserActive {
+		if err := s.d.Sessions.RevokeAllForUser(ctx, user.ID); err != nil {
+			return nil, apperr.Internal(err)
+		}
+	}
 
 	s.d.AuditLog.Log(ctx, actorUserID, "staff.update", "user", user.ID, before, map[string]any{
 		"status":           user.Status,
@@ -515,6 +524,9 @@ func (s *Service) DeactivateStaff(ctx context.Context, actorUserID, id int64) (*
 	before := map[string]any{"status": user.Status}
 	user.Status = domain.UserInactive
 	if err := s.d.Users.Update(ctx, user); err != nil {
+		return nil, apperr.Internal(err)
+	}
+	if err := s.d.Sessions.RevokeAllForUser(ctx, user.ID); err != nil {
 		return nil, apperr.Internal(err)
 	}
 	s.d.AuditLog.Log(ctx, actorUserID, "staff.deactivate", "user", user.ID,
@@ -609,43 +621,42 @@ func (s *Service) DismissAllModuleActions(ctx context.Context, actorUserID int64
 
 // Gateways
 
-// Gateways returns the duitku gateway configuration with secrets masked to
-// presence booleans. Settings values fall back to the ENV-derived defaults.
-// APIKeySet is true if either the DB (encrypted) or the environment has one.
+// Gateways returns the settings of every installed gateway plugin (secrets
+// masked) and of the built-in bank transfer.
 func (s *Service) Gateways(ctx context.Context) (*GatewaysConfig, error) {
-	mode := s.d.Secrets.DuitkuMode
-	if mode == "" {
-		mode = "sandbox"
-	}
-	merchantCode, err := s.d.Settings.GetString(ctx, SettingDuitkuMerchantCode, s.d.Secrets.DuitkuMerchantCode)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	mode, err = s.d.Settings.GetString(ctx, SettingDuitkuMode, mode)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	baseURL, err := s.d.Settings.GetString(ctx, SettingDuitkuBaseURL, s.d.Secrets.DuitkuBaseURL)
-	if err != nil {
-		return nil, apperr.Internal(err)
-	}
-	apiKeyEnc, err := s.d.Settings.GetString(ctx, SettingDuitkuAPIKeyEnc, "")
-	if err != nil {
-		return nil, apperr.Internal(err)
+	out := &GatewaysConfig{Gateways: make([]GatewayConfig, 0, len(s.d.Gateways))}
+	for _, p := range s.d.Gateways {
+		if ok, err := s.d.Config.Installed(ctx, pluginconfig.KindGateway, p.ID); err != nil {
+			return nil, err
+		} else if !ok {
+			continue
+		}
+		g, err := s.gatewayConfig(ctx, p)
+		if err != nil {
+			return nil, err
+		}
+		out.Gateways = append(out.Gateways, *g)
 	}
 	manual, err := s.manualGatewayConfig(ctx)
 	if err != nil {
 		return nil, err
 	}
-	return &GatewaysConfig{
-		Duitku: DuitkuGatewayConfig{
-			MerchantCode: merchantCode,
-			Mode:         mode,
-			BaseURL:      baseURL,
-			APIKeySet:    apiKeyEnc != "" || s.d.Secrets.DuitkuAPIKeySet,
-		},
-		Manual: *manual,
-	}, nil
+	out.Manual = *manual
+	return out, nil
+}
+
+func (s *Service) gatewayConfig(ctx context.Context, p plugin.GatewayPlugin) (*GatewayConfig, error) {
+	fields, err := s.d.Config.Describe(ctx, GatewaySettingsPrefix+p.ID, p.Fields)
+	if err != nil {
+		return nil, err
+	}
+	g := &GatewayConfig{ID: p.ID, Name: p.Name, Configured: true, Fields: fields}
+	for _, f := range fields {
+		if f.Required && !f.Set {
+			g.Configured = false
+		}
+	}
+	return g, nil
 }
 
 // manualGatewayConfig reads the manual bank-transfer config; an unset key
@@ -659,49 +670,89 @@ func (s *Service) manualGatewayConfig(ctx context.Context) (*ManualGatewayConfig
 	return &cfg, nil
 }
 
-// UpdateGateways stores the duitku configuration (merchant code, mode, base
-// URL override, and optionally a new/cleared encrypted API key) in settings
-// and audits the change. The API key itself is never included in the audit
-// log snapshot.
-func (s *Service) UpdateGateways(ctx context.Context, actorUserID int64, in UpdateGatewaysInput) (*GatewaysConfig, error) {
-	if err := s.val.Struct(in); err != nil {
-		return nil, err
+// UpdateGateway stores the settings of one gateway plugin. The audit entry lists
+// the changed keys only, since the values may be secrets.
+func (s *Service) UpdateGateway(ctx context.Context, actorUserID int64, id string, values map[string]string) (*GatewayConfig, error) {
+	i := slices.IndexFunc(s.d.Gateways, func(p plugin.GatewayPlugin) bool { return p.ID == id })
+	if i < 0 {
+		return nil, apperr.NotFound("payment gateway")
 	}
-	before, err := s.Gateways(ctx)
+	p := s.d.Gateways[i]
+	saved, err := s.d.Config.Save(ctx, GatewaySettingsPrefix+p.ID, p.Fields, values)
 	if err != nil {
 		return nil, err
 	}
-	if err := s.d.Settings.Set(ctx, SettingDuitkuMerchantCode, in.MerchantCode); err != nil {
-		return nil, apperr.Internal(err)
+	s.d.AuditLog.Log(ctx, actorUserID, "gateways.update", "gateways", 0,
+		nil, map[string]any{"gateway": id, "changed": saved})
+	return s.gatewayConfig(ctx, p)
+}
+
+// Plugins
+
+// Plugins lists every plugin in this build, gateways first.
+func (s *Service) Plugins(ctx context.Context) ([]PluginInfo, error) {
+	out := make([]PluginInfo, 0, len(s.d.Gateways)+len(s.d.Panels))
+	for _, p := range s.d.Gateways {
+		out = append(out, pluginInfo(pluginconfig.KindGateway, p.ID, p.Name, p.About))
 	}
-	if err := s.d.Settings.Set(ctx, SettingDuitkuMode, in.Mode); err != nil {
-		return nil, apperr.Internal(err)
+	for _, p := range s.d.Panels {
+		out = append(out, pluginInfo(pluginconfig.KindServer, p.ID, p.Name, p.About))
 	}
-	if err := s.d.Settings.Set(ctx, SettingDuitkuBaseURL, strings.TrimSpace(in.BaseURL)); err != nil {
-		return nil, apperr.Internal(err)
-	}
-	if in.APIKey != nil {
-		enc := ""
-		if *in.APIKey != "" {
-			enc, err = s.d.Encryptor.Encrypt(*in.APIKey)
-			if err != nil {
-				return nil, apperr.Internal(err)
-			}
+	for i := range out {
+		var err error
+		if out[i].Installed, err = s.d.Config.Installed(ctx, out[i].Kind, out[i].ID); err != nil {
+			return nil, err
 		}
-		if err := s.d.Settings.Set(ctx, SettingDuitkuAPIKeyEnc, enc); err != nil {
+	}
+	return out, nil
+}
+
+func pluginInfo(kind, id, name string, about plugin.About) PluginInfo {
+	return PluginInfo{Kind: kind, ID: id, Name: name, Description: about.Description, Author: about.Author, URL: about.URL}
+}
+
+// SetPluginInstalled installs or uninstalls a plugin. A control panel stays while
+// a server or product uses it, because their forms could no longer name it.
+func (s *Service) SetPluginInstalled(ctx context.Context, actorUserID int64, kind, id string, in SetPluginInput) (*PluginInfo, error) {
+	if err := s.val.Struct(in); err != nil {
+		return nil, err
+	}
+	installed := *in.Installed
+	list, err := s.Plugins(ctx)
+	if err != nil {
+		return nil, err
+	}
+	i := slices.IndexFunc(list, func(p PluginInfo) bool { return p.Kind == kind && p.ID == id })
+	if i < 0 {
+		return nil, apperr.NotFound("plugin")
+	}
+	p := &list[i]
+	if p.Installed == installed {
+		return p, nil
+	}
+	if kind == pluginconfig.KindServer && !installed {
+		servers, products, err := s.d.Usage.PanelUsage(ctx, id)
+		if err != nil {
 			return nil, apperr.Internal(err)
 		}
+		if servers+products > 0 {
+			return nil, apperr.Conflict(fmt.Sprintf(
+				"%s is still in use (servers: %d, products: %d). Move or delete them first.", p.Name, servers, products))
+		}
 	}
-
-	s.d.AuditLog.Log(ctx, actorUserID, "gateways.update", "gateways", 0,
-		map[string]any{"merchant_code": before.Duitku.MerchantCode, "mode": before.Duitku.Mode, "base_url": before.Duitku.BaseURL, "api_key_set": before.Duitku.APIKeySet},
-		map[string]any{"merchant_code": in.MerchantCode, "mode": in.Mode, "base_url": in.BaseURL, "api_key_changed": in.APIKey != nil})
-	return s.Gateways(ctx)
+	if err := s.d.Config.SetInstalled(ctx, kind, id, installed); err != nil {
+		return nil, err
+	}
+	s.d.AuditLog.Log(ctx, actorUserID, "plugins.update", "plugins", 0,
+		map[string]any{"plugin": kind + "." + id, "installed": p.Installed},
+		map[string]any{"plugin": kind + "." + id, "installed": installed})
+	p.Installed = installed
+	return p, nil
 }
 
 // UpdateManualGateway stores the manual bank-transfer gateway config
 // (enabled flag, bank accounts, instructions) and audits the change. Nothing
-// here is secret, so - unlike UpdateGateways' API key - the full new value
+// here is secret, so - unlike UpdateGateway - the full new value
 // is safe to include in the audit log.
 func (s *Service) UpdateManualGateway(ctx context.Context, actorUserID int64, in UpdateManualGatewayInput) (*ManualGatewayConfig, error) {
 	if err := s.val.Struct(in); err != nil {

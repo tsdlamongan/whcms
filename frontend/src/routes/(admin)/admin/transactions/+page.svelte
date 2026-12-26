@@ -34,7 +34,7 @@
 	const to = $derived(Math.min(data.page * data.perPage, data.total));
 
 	function statusClass(s: string): string {
-		if (s === 'success') return 'green';
+		if (s === 'success' || s === 'credited') return 'green';
 		if (s === 'failed' || s === 'expired') return 'red';
 		if (s === 'pending') return 'orange';
 		return 'gray';
@@ -91,7 +91,7 @@
 </script>
 
 <svelte:head>
-	<title>Transactions — {appName} Admin</title>
+	<title>Transactions — {appName()} Admin</title>
 </svelte:head>
 
 <h1 class="hp-h1">Transactions</h1>
@@ -199,18 +199,22 @@
 			</select>
 		</div>
 		<div style="flex:0 0 140px">
-			<div class="hp-field-label">Gateway</div>
-			<select
-				class="hp-select"
+			<label class="hp-field-label" for="tx-gateway">Gateway</label>
+			<input
+				id="tx-gateway"
+				class="hp-input"
 				name="gateway"
 				value={data.gateway}
+				list="tx-gateways"
+				placeholder="Any"
 				data-testid="transaction-filter-gateway"
-			>
-				<option value="">Any</option>
-				{#each data.gatewayOptions as g (g)}
-					<option value={g}>{cap(g)}</option>
-				{/each}
-			</select>
+			/>
+			<datalist id="tx-gateways">
+				<option value="duitku"></option>
+				<option value="winpay"></option>
+				<option value="manual"></option>
+				<option value="credit"></option>
+			</datalist>
 		</div>
 		<div style="flex:0 0 150px">
 			<div class="hp-field-label">Date From</div>
@@ -267,9 +271,9 @@
 						<div style="font-size:11px;color:#999">
 							{cap(tx.gateway)}{#if tx.merchant_order_id || tx.gateway_reference}
 								·
-								<span style="font-family:monospace"
-									>{tx.merchant_order_id || tx.gateway_reference}</span
-								>
+								<span style="font-family:monospace">
+									{tx.merchant_order_id || tx.gateway_reference}
+								</span>
 							{/if}
 						</div>
 					</td>
@@ -313,11 +317,11 @@
 					</td>
 				</tr>
 			{:else}
-				<tr
-					><td colspan="9" style="text-align:center;padding:28px;color:#999"
-						>No transactions found</td
-					></tr
-				>
+				<tr>
+					<td colspan="9" style="text-align:center;padding:28px;color:#999">
+						No transactions found
+					</td>
+				</tr>
 			{/each}
 		</tbody>
 	</table>
@@ -337,7 +341,7 @@
 				confirmId = null;
 				toast.success('Payment confirmed.');
 			}
-			await update();
+			await update({ navigate: false });
 		};
 	}}
 	class="hidden"

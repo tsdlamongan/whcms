@@ -60,11 +60,15 @@ func TestTLDPricingAdmin(t *testing.T) {
 		}
 		p, err := d.svc().CreateTLDPricing(context.Background(), 9, tldRequest(func(r *domains.TLDPricingRequest) {
 			r.TLD = " .CO.ID "
+			exempt := 0.0
+			r.TaxRate = &exempt
 		}))
 		require.NoError(t, err)
 		assert.Equal(t, "co.id", p.TLD)
 		require.NotNil(t, stored)
 		assert.Equal(t, "co.id", stored.TLD)
+		require.NotNil(t, stored.TaxRate, "0 means exempt and must survive validation")
+		assert.Zero(t, *stored.TaxRate)
 		require.Len(t, d.audit.Entries, 1)
 		assert.Equal(t, "tld_pricing.create", d.audit.Entries[0].Action)
 		assert.EqualValues(t, 9, d.audit.Entries[0].ActorUserID)

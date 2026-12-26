@@ -95,7 +95,7 @@ func (r *Repo) GetByIDForUpdate(ctx context.Context, id int64) (*domain.Invoice,
 // GetItems lists the invoice's line items.
 func (r *Repo) GetItems(ctx context.Context, invoiceID int64) ([]domain.InvoiceItem, error) {
 	rows, err := r.db.Querier(ctx).Query(ctx, `
-		SELECT id, invoice_id, description, amount, taxed, related_type, related_id,
+		SELECT id, invoice_id, description, amount, taxed, tax_rate, total, related_type, related_id,
 			created_at, updated_at
 		FROM invoice_items WHERE invoice_id = $1 ORDER BY id`, invoiceID)
 	if err != nil {
@@ -107,7 +107,7 @@ func (r *Repo) GetItems(ctx context.Context, invoiceID int64) ([]domain.InvoiceI
 	for rows.Next() {
 		var it domain.InvoiceItem
 		if err := rows.Scan(&it.ID, &it.InvoiceID, &it.Description, &it.Amount, &it.Taxed,
-			&it.RelatedType, &it.RelatedID, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			&it.TaxRate, &it.Total, &it.RelatedType, &it.RelatedID, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("billing: scan item: %w", err)
 		}
 		out = append(out, it)
@@ -123,7 +123,7 @@ func (r *Repo) GetItemsByInvoiceIDs(ctx context.Context, invoiceIDs []int64) (ma
 		return out, nil
 	}
 	rows, err := r.db.Querier(ctx).Query(ctx, `
-		SELECT id, invoice_id, description, amount, taxed, related_type, related_id,
+		SELECT id, invoice_id, description, amount, taxed, tax_rate, total, related_type, related_id,
 			created_at, updated_at
 		FROM invoice_items WHERE invoice_id = ANY($1) ORDER BY invoice_id, id`, invoiceIDs)
 	if err != nil {
@@ -134,7 +134,7 @@ func (r *Repo) GetItemsByInvoiceIDs(ctx context.Context, invoiceIDs []int64) (ma
 	for rows.Next() {
 		var it domain.InvoiceItem
 		if err := rows.Scan(&it.ID, &it.InvoiceID, &it.Description, &it.Amount, &it.Taxed,
-			&it.RelatedType, &it.RelatedID, &it.CreatedAt, &it.UpdatedAt); err != nil {
+			&it.TaxRate, &it.Total, &it.RelatedType, &it.RelatedID, &it.CreatedAt, &it.UpdatedAt); err != nil {
 			return nil, fmt.Errorf("billing: scan item: %w", err)
 		}
 		out[it.InvoiceID] = append(out[it.InvoiceID], it)
@@ -145,10 +145,11 @@ func (r *Repo) GetItemsByInvoiceIDs(ctx context.Context, invoiceIDs []int64) (ma
 // AddItem inserts one invoice item.
 func (r *Repo) AddItem(ctx context.Context, item *domain.InvoiceItem) error {
 	err := r.db.Querier(ctx).QueryRow(ctx, `
-		INSERT INTO invoice_items (invoice_id, description, amount, taxed, related_type, related_id)
-		VALUES ($1,$2,$3,$4,$5,$6)
+		INSERT INTO invoice_items (invoice_id, description, amount, taxed, tax_rate, total, related_type, related_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8)
 		RETURNING id, created_at, updated_at`,
-		item.InvoiceID, item.Description, item.Amount, item.Taxed, item.RelatedType, item.RelatedID,
+		item.InvoiceID, item.Description, item.Amount, item.Taxed, item.TaxRate, item.Total,
+		item.RelatedType, item.RelatedID,
 	).Scan(&item.ID, &item.CreatedAt, &item.UpdatedAt)
 	if err != nil {
 		return fmt.Errorf("billing: add item: %w", err)
@@ -174,17 +175,31 @@ func (r *Repo) Update(ctx context.Context, inv *domain.Invoice) error {
 }
 
 // UpdateStatus sets the status; paid_at is updated only when paidAt != nil.
+// The write applies only from a state the state machine allows, so a stale
+// caller can never overwrite a payment that landed meanwhile (CONFLICT).
 func (r *Repo) UpdateStatus(ctx context.Context, id int64, status domain.InvoiceStatus, paidAt *time.Time) error {
+	var from []string
+	for _, s := range []domain.InvoiceStatus{domain.InvoiceDraft, domain.InvoiceUnpaid, domain.InvoicePaid,
+		domain.InvoiceOverdue, domain.InvoiceCancelled, domain.InvoiceRefunded} {
+		if domain.InvoiceCanTransition(s, status) {
+			from = append(from, string(s))
+		}
+	}
 	tag, err := r.db.Querier(ctx).Exec(ctx, `
-		UPDATE invoices SET status = $2, paid_at = COALESCE($3, paid_at) WHERE id = $1`,
-		id, status, paidAt)
+		UPDATE invoices SET status = $2, paid_at = COALESCE($3, paid_at)
+		WHERE id = $1 AND status = ANY($4)`,
+		id, status, paidAt, from)
 	if err != nil {
 		return fmt.Errorf("billing: update status: %w", err)
 	}
-	if tag.RowsAffected() == 0 {
-		return apperr.NotFound("invoice")
+	if tag.RowsAffected() > 0 {
+		return nil
 	}
-	return nil
+	current, err := r.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	return apperr.Newf(apperr.CodeConflict, "invoice is %s, cannot become %s", current.Status, status)
 }
 
 // SetPDFObjectKey stores the rendered PDF's object key.

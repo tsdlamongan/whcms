@@ -5,7 +5,7 @@
 	import { t } from '$lib/i18n';
 	import { formatIDR } from '$lib/money';
 	import { toast } from '$lib/stores/toast.svelte';
-	import type { SubmitFunction } from '@sveltejs/kit';
+	import type { SubmitFunction } from '$app/forms';
 	import { needsDocuments, needsEmailVerification, type DomainRow } from '../shared';
 
 	/** The `documents` action result (the registrar-hosted upload link lives only here). */
@@ -57,7 +57,7 @@
 		linkPending = true;
 		return async ({ update }) => {
 			linkPending = false;
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 
@@ -66,7 +66,7 @@
 		return async ({ result, update }) => {
 			refreshPending = false;
 			if (result.type === 'success') toast.success(t('clientDomains.docs.refreshed'));
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 
@@ -75,7 +75,7 @@
 		return async ({ result, update }) => {
 			resendPending = false;
 			if (result.type === 'success') toast.success(t('clientDomains.docs.resent'));
-			await update({ reset: false });
+			await update({ reset: false, navigate: false });
 		};
 	};
 </script>

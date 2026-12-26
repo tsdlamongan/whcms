@@ -325,6 +325,11 @@ func (m *MockPDFGenerator) InvoicePDF(ctx context.Context, inv ports.InvoicePDFD
 // MockInvoiceCreator mocks ports.InvoiceCreator.
 type MockInvoiceCreator struct {
 	CreateInvoiceFn func(ctx context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error)
+	Notified        []*domain.Invoice // invoices passed to NotifyInvoiceCreated
+}
+
+func (m *MockInvoiceCreator) NotifyInvoiceCreated(_ context.Context, inv *domain.Invoice) {
+	m.Notified = append(m.Notified, inv)
 }
 
 func (m *MockInvoiceCreator) CreateInvoice(ctx context.Context, in ports.CreateInvoiceInput) (*domain.Invoice, error) {

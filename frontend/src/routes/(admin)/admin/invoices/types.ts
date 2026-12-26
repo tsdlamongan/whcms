@@ -6,8 +6,8 @@
  */
 
 export type InvoiceStatus = 'draft' | 'unpaid' | 'paid' | 'overdue' | 'cancelled' | 'refunded';
-export type TransactionStatus = 'pending' | 'success' | 'failed' | 'expired' | 'refunded';
-export type Gateway = 'duitku' | 'credit' | 'manual';
+export type TransactionStatus =
+	'pending' | 'success' | 'failed' | 'expired' | 'refunded' | 'credited';
 
 export const INVOICE_STATUSES: InvoiceStatus[] = [
 	'draft',
@@ -23,10 +23,9 @@ export const TRANSACTION_STATUSES: TransactionStatus[] = [
 	'success',
 	'failed',
 	'expired',
-	'refunded'
+	'refunded',
+	'credited'
 ];
-
-export const GATEWAYS: Gateway[] = ['duitku', 'credit', 'manual'];
 
 export interface AdminInvoiceItem {
 	id: number;
@@ -34,6 +33,8 @@ export interface AdminInvoiceItem {
 	description: string;
 	amount: number;
 	taxed: boolean;
+	/** Percent charged on this line; 0 on untaxed lines and on old invoices. */
+	tax_rate: number;
 	related_type: string;
 	related_id: number | null;
 	created_at?: string;
@@ -84,7 +85,7 @@ export interface AdminInvoice {
 export interface AdminTransaction {
 	id: number;
 	invoice_id: number;
-	gateway: Gateway;
+	gateway: string;
 	method_code: string;
 	merchant_order_id: string | null;
 	gateway_reference: string;
