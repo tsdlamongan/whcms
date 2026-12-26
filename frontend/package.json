@@ -18,20 +18,20 @@
 		"node": ">=22"
 	},
 	"devDependencies": {
-		"@playwright/test": "^1.66.0",
-		"@sveltejs/adapter-node": "^6.0.7",
-		"@sveltejs/kit": "^3.5.3",
-		"@sveltejs/vite-plugin-svelte": "^7.3.3",
+		"@playwright/test": "^1.66.1",
+		"@sveltejs/adapter-node": "^6.0.8",
+		"@sveltejs/kit": "^3.6.0",
+		"@sveltejs/vite-plugin-svelte": "^7.4.0",
 		"@tailwindcss/vite": "^4.3.5",
 		"@types/node": "^26.6.12",
 		"@types/qrcode": "^1.5.6",
 		"prettier": "^3.10.3",
 		"prettier-plugin-svelte": "^4.2.0",
-		"svelte": "^5.61.0",
-		"svelte-check": "^4.8.0",
+		"svelte": "^5.63.0",
+		"svelte-check": "^4.8.2",
 		"tailwindcss": "^4.3.2",
 		"typescript": "^6.0.3",
-		"vite": "^8.4.3"
+		"vite": "^8.4.5"
 	},
 	"dependencies": {
 		"qrcode": "^1.5.4"
