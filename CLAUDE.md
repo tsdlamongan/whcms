@@ -69,7 +69,7 @@ Manual migrations against your **dev** DB (check first — `make up` already mig
 
 ```
 /backend                  Go module "github.com/tsdlamongan/whcms/backend"
-  /cmd/{api,worker,seed,migrate}   entrypoints (api auto-migrates on startup)
+  /cmd/{api,worker,seed,migrate,cli}   entrypoints (api auto-migrates on startup)
   /internal/domain        entities, enums, state machines, money, business rules
   /internal/ports         ALL interfaces (repos, integrations, infra) — read-only for modules
   /internal/modules/<mod> vertical slice: dto.go, handler.go, service.go, repo.go (+ _test.go)
