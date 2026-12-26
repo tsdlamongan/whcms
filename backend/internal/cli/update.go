@@ -271,6 +271,12 @@ func stageDir(srcDir, binDir string) error {
 // swapBinaries installs the staged binaries and keeps the old ones as
 // <name>.prev for restoreBinaries. It undoes itself when it fails halfway.
 func swapBinaries(binDir string) error {
+	// A .prev of an earlier update must not be restored over a binary this swap never reached.
+	for _, name := range binaries {
+		if err := os.Remove(filepath.Join(binDir, name+".prev")); err != nil && !os.IsNotExist(err) {
+			return err
+		}
+	}
 	for _, name := range binaries {
 		path := filepath.Join(binDir, name)
 		err := os.Rename(path, path+".prev")

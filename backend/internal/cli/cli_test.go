@@ -612,6 +612,9 @@ func TestSwapBinariesUndoesAPartialSwap(t *testing.T) {
 	h := newHost(t)
 	h.installed()
 	binDir := filepath.Join(h.dir, "bin")
+	for _, name := range binaries { // left behind by an earlier update
+		require.NoError(t, os.WriteFile(filepath.Join(binDir, name+".prev"), []byte("older"), 0o755))
+	}
 	require.NoError(t, os.WriteFile(filepath.Join(binDir, "whcms.new"), []byte("new"), 0o755))
 	require.Error(t, swapBinaries(binDir), "whcms-api was not staged")
 	for _, name := range binaries {
