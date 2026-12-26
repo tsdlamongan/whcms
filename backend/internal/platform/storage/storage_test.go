@@ -191,3 +191,28 @@ func TestHealthyContextCanceled(t *testing.T) {
 	cancel()
 	assert.Error(t, s.Healthy(ctx))
 }
+
+func TestWalk(t *testing.T) {
+	ctx := context.Background()
+	s := testStorage(t)
+	key := "test/walk-" + uuid.NewString() + ".txt"
+	require.NoError(t, s.Put(ctx, key, strings.NewReader("hello"), 5, "text/plain"))
+	t.Cleanup(func() { _ = s.Delete(context.Background(), key) })
+
+	found := false
+	require.NoError(t, s.Walk(ctx, func(k, contentType string, size int64, r io.Reader) error {
+		if k != key {
+			return nil
+		}
+		found = true
+		got, err := io.ReadAll(r)
+		assert.Equal(t, "hello", string(got))
+		assert.Equal(t, "text/plain", contentType)
+		assert.EqualValues(t, 5, size)
+		return err
+	}))
+	assert.True(t, found)
+
+	err := s.Walk(ctx, func(string, string, int64, io.Reader) error { return io.ErrUnexpectedEOF })
+	assert.ErrorIs(t, err, io.ErrUnexpectedEOF)
+}
