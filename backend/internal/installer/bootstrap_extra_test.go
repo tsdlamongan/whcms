@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"io"
+	"net"
 	"net/http/httptest"
 	"os"
 	"path/filepath"
@@ -110,6 +111,38 @@ func TestTestMailSendFails(t *testing.T) {
 	assert.Equal(t, 422, status)
 	require.NotNil(t, env.Error)
 	assert.Contains(t, env.Error.Message, "could not send test email")
+}
+
+func TestBootstrapRejectsMalformedBodies(t *testing.T) {
+	app, _ := newBootstrapApp(discardLogger(), filepath.Join(t.TempDir(), "app.env"), nil, testSetupCode)
+	for _, route := range []string{"test-db", "test-redis", "test-s3", "test-mail", "save"} {
+		status, env := doJSON(t, app, "POST", "/api/v1/install/bootstrap/"+route, `{`)
+		assert.Equal(t, 422, status, route)
+		require.NotNil(t, env.Error, route)
+		assert.Contains(t, env.Error.Message, "invalid request body", route)
+	}
+}
+
+func TestSaveWithoutRandomnessWritesNothing(t *testing.T) {
+	orig := randReader
+	randReader = failingReader{}
+	defer func() { randReader = orig }()
+
+	envPath := filepath.Join(t.TempDir(), "app.env")
+	app, _ := newBootstrapApp(discardLogger(), envPath, nil, testSetupCode)
+	status, _ := doJSON(t, app, "POST", "/api/v1/install/bootstrap/save", `{"database_url":"postgres://x"}`)
+	assert.Equal(t, 500, status)
+	assert.NoFileExists(t, envPath)
+}
+
+func TestRunBootstrap_PortInUse(t *testing.T) {
+	ln, err := net.Listen("tcp4", "0.0.0.0:0")
+	require.NoError(t, err)
+	defer ln.Close()
+	_, port, err := net.SplitHostPort(ln.Addr().String())
+	require.NoError(t, err)
+	t.Setenv("APP_PORT", port)
+	assert.Error(t, RunBootstrap(discardLogger(), assert.AnError, testSetupCode))
 }
 
 // --- RunBootstrap: exercise the blocking Listen/select loop via a real
