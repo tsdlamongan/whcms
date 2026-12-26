@@ -2,81 +2,84 @@ package cli
 
 import (
 	"bufio"
+	"errors"
+	"flag"
 	"fmt"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 )
 
 func cmdUninstall(args []string) error {
-	force := false
-	for _, arg := range args {
-		if arg == "--force" || arg == "-y" {
-			force = true
-		}
+	fs := flag.NewFlagSet("uninstall", flag.ContinueOnError)
+	force := fs.Bool("force", false, "do not ask before removing the services and binaries")
+	purge := fs.Bool("purge-data", false, "also delete the database, stored files, configuration and backups; always asks")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	installDir := getInstallDir()
+	if _, err := requireInstall(installDir); err != nil {
+		return err
 	}
 
-	installDir := getInstallDir()
-
-	if !force {
-		fmt.Println("WHCMS Uninstall")
-		fmt.Println("===============")
-		fmt.Printf("This will remove:\n")
-		fmt.Printf("  - WHCMS binaries from %s\n", installDir)
-		fmt.Printf("  - Systemd service files\n")
-		fmt.Printf("  - Configuration files\n\n")
-		fmt.Print("Are you sure? This cannot be undone. [y/N] ")
-
-		reader := bufio.NewReader(os.Stdin)
-		answer, _ := reader.ReadString('\n')
-		answer = strings.TrimSpace(strings.ToLower(answer))
-		if answer != "y" && answer != "yes" {
+	stdin := bufio.NewReader(os.Stdin)
+	if !*force {
+		fmt.Printf("This stops WHCMS and removes its services, containers and binaries in %s.\nContinue? [y/N] ", installDir)
+		if answer := strings.ToLower(readLine(stdin)); answer != "y" && answer != "yes" {
+			fmt.Println("Uninstall cancelled.")
+			return nil
+		}
+	}
+	if *purge {
+		fmt.Printf("--purge-data also deletes the database, all stored files, the encryption key and %s.\n"+
+			"This cannot be undone. Type 'delete all data' to continue: ", filepath.Join(installDir, "backups"))
+		if readLine(stdin) != "delete all data" {
 			fmt.Println("Uninstall cancelled.")
 			return nil
 		}
 	}
 
-	fmt.Println("\n[1/4] Stopping services...")
-	services := []string{"whcms-api", "whcms-worker"}
-	for _, svc := range services {
-		if err := exec.Command("systemctl", "stop", svc).Run(); err != nil {
-			fmt.Printf("Warning: failed to stop %s: %v\n", svc, err)
-		}
-		if err := exec.Command("systemctl", "disable", svc).Run(); err != nil {
-			fmt.Printf("Warning: failed to disable %s: %v\n", svc, err)
-		}
+	// Containers first: when this fails, the installation is still complete
+	// enough to run the command again.
+	if err := run("systemctl", "disable", "--now", "whcms-worker", "whcms-api"); err != nil {
+		fmt.Printf("Warning: %v\n", err)
+	}
+	down := composeArgs(installDir, "down")
+	if *purge {
+		down = append(down, "--volumes")
+	}
+	if err := run("docker", down...); err != nil {
+		return err
 	}
 
-	fmt.Println("[2/4] Removing systemd services...")
-	unitFiles := []string{"/etc/systemd/system/whcms-api.service", "/etc/systemd/system/whcms-worker.service"}
-	for _, unit := range unitFiles {
-		if err := os.Remove(unit); err != nil && !os.IsNotExist(err) {
-			fmt.Printf("Warning: failed to remove %s: %v\n", unit, err)
-		}
+	paths := []string{
+		filepath.Join(systemdUnitDir, "whcms-api.service"),
+		filepath.Join(systemdUnitDir, "whcms-worker.service"),
+		cliLink,
+		filepath.Join(installDir, "bin"),
 	}
-	if err := exec.Command("systemctl", "daemon-reload").Run(); err != nil {
-		fmt.Printf("Warning: failed to reload systemd: %v\n", err)
+	if *purge {
+		paths = append(paths, filepath.Join(installDir, "backups"), filepath.Join(installDir, "config"))
 	}
-
-	fmt.Println("[3/4] Stopping infrastructure containers...")
-	composePath := filepath.Join(installDir, "config", "docker-compose.yml")
-	if _, err := os.Stat(composePath); err == nil {
-		if err := exec.Command("docker", "compose", "-f", composePath, "down").Run(); err != nil {
-			fmt.Printf("Warning: failed to stop containers: %v\n", err)
-		}
+	var errs []error
+	for _, path := range paths {
+		errs = append(errs, os.RemoveAll(path))
 	}
-
-	fmt.Println("[4/4] Removing installation directory...")
-	if err := os.RemoveAll(installDir); err != nil {
-		return fmt.Errorf("failed to remove %s: %w", installDir, err)
+	errs = append(errs, run("systemctl", "daemon-reload"))
+	if err := errors.Join(errs...); err != nil {
+		return err
 	}
 
-	fmt.Println("\n✓ WHCMS has been uninstalled")
-	fmt.Println("\nNote: Docker images and volumes were not removed.")
-	fmt.Println("To clean up completely, run:")
-	fmt.Println("  docker system prune -a")
-	fmt.Println("  docker volume prune")
-
+	if *purge {
+		_ = os.Remove(installDir) // only succeeds when nothing else is in there
+		fmt.Println("WHCMS and all its data have been removed.")
+		return nil
+	}
+	fmt.Printf("WHCMS has been removed. Kept:\n"+
+		"  - %s, needed to read the database\n"+
+		"  - %s\n"+
+		"  - the Docker volumes whcms-infra_pgdata, whcms-infra_redisdata and whcms-infra_rustfsdata\n"+
+		"'whcms install' picks them up again.\n",
+		filepath.Join(installDir, "config"), filepath.Join(installDir, "backups"))
 	return nil
 }

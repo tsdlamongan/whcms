@@ -2,19 +2,27 @@ package cli
 
 import (
 	"bufio"
+	"bytes"
 	"crypto/rand"
 	"encoding/base64"
+	"encoding/json"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
-	"net"
 	"net/http"
+	"net/mail"
 	"os"
-	"os/exec"
 	"path/filepath"
+	"regexp"
 	"runtime"
 	"strconv"
 	"strings"
 	"time"
+
+	"golang.org/x/term"
+
+	"github.com/tsdlamongan/whcms/backend/internal/platform/config"
 )
 
 type installConfig struct {
@@ -25,43 +33,38 @@ type installConfig struct {
 	SkipDeps       bool
 	Port           int
 	InstallDir     string
-	EnableSSL      bool
 }
 
 func cmdInstall(args []string) error {
-	if runtime.GOOS != "linux" {
-		return fmt.Errorf("installer only supports Linux (got %s). For other platforms, see docs/E2E.md for Docker setup", runtime.GOOS)
+	cfg, err := parseInstallFlags(args)
+	if err != nil {
+		return err
+	}
+	if err := checkHost(); err != nil {
+		return err
 	}
 
-	cfg := parseInstallFlags(args)
-
-	reader := bufio.NewReader(os.Stdin)
-
-	if !cfg.NonInteractive {
-		var err error
-		cfg, err = promptInstallConfig(reader, cfg)
-		if err != nil {
+	stdin := bufio.NewReader(os.Stdin)
+	_, err = os.Stat(envPath(cfg.InstallDir))
+	switch {
+	case err == nil:
+		fmt.Printf("Found an installation in %s: keeping its configuration and secrets, --domain and --port are ignored.\n", cfg.InstallDir)
+	case !os.IsNotExist(err):
+		return err
+	default:
+		if !cfg.NonInteractive {
+			if err := promptInstallConfig(stdin, &cfg); err != nil {
+				return err
+			}
+		}
+		if err := validateInstallConfig(cfg); err != nil {
 			return err
 		}
 	}
 
-	if err := validateInstallConfig(cfg); err != nil {
-		return err
-	}
-
-	fmt.Println("🚀 WHCMS Installation")
-	fmt.Println("=====================")
-	fmt.Printf("Domain: %s\n", cfg.Domain)
-	fmt.Printf("Admin Email: %s\n", cfg.Email)
-	fmt.Printf("Install Directory: %s\n", cfg.InstallDir)
-	fmt.Printf("API Port: %d\n", cfg.Port)
-	fmt.Println()
-
 	if !cfg.NonInteractive {
-		fmt.Print("Continue? [Y/n] ")
-		answer, _ := reader.ReadString('\n')
-		answer = strings.TrimSpace(strings.ToLower(answer))
-		if answer != "" && answer != "y" && answer != "yes" {
+		fmt.Printf("Install WHCMS in %s? [Y/n] ", cfg.InstallDir)
+		if answer := strings.ToLower(readLine(stdin)); answer != "" && answer != "y" && answer != "yes" {
 			fmt.Println("Installation cancelled.")
 			return nil
 		}
@@ -69,285 +72,199 @@ func cmdInstall(args []string) error {
 
 	steps := []struct {
 		name string
-		fn   func(*installConfig) error
+		fn   func(installConfig) error
 	}{
-		{"Create directories", createInstallDirs},
-		{"Install dependencies", installDependencies},
-		{"Download WHCMS", downloadWHCMS},
-		{"Generate configuration", generateConfig},
-		{"Setup database", setupDatabase},
-		{"Create admin user", createAdminUser},
+		{"Install Docker", installDocker},
+		{"Install binaries", installBinaries},
+		{"Write configuration", writeConfig},
+		{"Start Postgres, Redis and RustFS", startInfrastructure},
 		{"Install systemd services", installSystemdServices},
-		{"Start services", startServices},
+		{"Start WHCMS", func(cfg installConfig) error { return startServices(cfg.InstallDir) }},
+		{"Create the admin account", createAdmin},
 	}
-
 	for i, step := range steps {
-		fmt.Printf("[%d/%d] %s...\n", i+1, len(steps), step.name)
-		if err := step.fn(&cfg); err != nil {
-			return fmt.Errorf("%s failed: %w", step.name, err)
+		fmt.Printf("[%d/%d] %s\n", i+1, len(steps), step.name)
+		if err := step.fn(cfg); err != nil {
+			return fmt.Errorf("%s: %w", step.name, err)
 		}
-		fmt.Printf("  ✓ Done\n")
 	}
 
-	fmt.Println()
-	fmt.Println("✅ Installation complete!")
-	fmt.Println()
-	fmt.Printf("Access WHCMS at: http://%s:%d\n", cfg.Domain, cfg.Port)
-	fmt.Printf("Admin login: %s\n", cfg.Email)
-	fmt.Println()
-	fmt.Println("Useful commands:")
-	fmt.Println("  whcms status     - Check service status")
-	fmt.Println("  whcms logs       - View logs")
-	fmt.Println("  whcms update     - Update to latest version")
-	fmt.Println()
+	env, err := config.ReadEnvFile(envPath(cfg.InstallDir))
+	if err != nil {
+		return err
+	}
+	fmt.Printf(`
+WHCMS API and worker are running.
+  API:           %s
+  Configuration: %s
+  Status:        whcms status
 
+The web interface is not part of this installer. Run the frontend with
+API_URL set to this API and ORIGIN=%s.
+`, env["APP_BASE_URL"], envPath(cfg.InstallDir), env["FRONTEND_URL"])
 	return nil
 }
 
-func parseInstallFlags(args []string) installConfig {
-	cfg := installConfig{
-		Port:       8080,
-		InstallDir: getInstallDir(),
-		// Prefer the env var: argv is visible in ps and shell history.
-		Password: os.Getenv("WHCMS_ADMIN_PASSWORD"),
-	}
-
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--non-interactive":
-			cfg.NonInteractive = true
-		case "--domain":
-			if i+1 < len(args) {
-				cfg.Domain = args[i+1]
-				i++
-			}
-		case "--email":
-			if i+1 < len(args) {
-				cfg.Email = args[i+1]
-				i++
-			}
-		case "--password":
-			if i+1 < len(args) {
-				cfg.Password = args[i+1]
-				i++
-			}
-		case "--skip-deps":
-			cfg.SkipDeps = true
-		case "--port":
-			if i+1 < len(args) {
-				if p, err := strconv.Atoi(args[i+1]); err == nil {
-					cfg.Port = p
-				}
-				i++
-			}
-		}
-	}
-
-	return cfg
+func parseInstallFlags(args []string) (installConfig, error) {
+	cfg := installConfig{InstallDir: getInstallDir(), Password: os.Getenv("WHCMS_ADMIN_PASSWORD")}
+	fs := flag.NewFlagSet("install", flag.ContinueOnError)
+	fs.BoolVar(&cfg.NonInteractive, "non-interactive", false, "do not ask questions; needs --domain and --email")
+	fs.StringVar(&cfg.Domain, "domain", "", "domain or IP address of this server")
+	fs.StringVar(&cfg.Email, "email", "", "email of the first admin")
+	fs.BoolVar(&cfg.SkipDeps, "skip-deps", false, "fail instead of installing Docker when it is missing")
+	fs.IntVar(&cfg.Port, "port", 8080, "API port")
+	return cfg, fs.Parse(args)
 }
 
-func promptInstallConfig(reader *bufio.Reader, cfg installConfig) (installConfig, error) {
+func checkHost() error {
+	if runtime.GOOS != "linux" {
+		return fmt.Errorf("installer only supports Linux (got %s); see README.md for the Docker setup", runtime.GOOS)
+	}
+	if !isRoot() {
+		return errors.New("the installer must run as root")
+	}
+	if !commandExists("systemctl") {
+		return errors.New("systemd is required to run the WHCMS services")
+	}
+	return nil
+}
+
+func readLine(r *bufio.Reader) string {
+	line, _ := r.ReadString('\n')
+	return strings.TrimSpace(line)
+}
+
+// readPassword hides the input on a terminal and reads a plain line otherwise.
+func readPassword(r *bufio.Reader, prompt string) (string, error) {
+	fmt.Print(prompt)
+	fd := int(os.Stdin.Fd())
+	if !term.IsTerminal(fd) {
+		return readLine(r), nil
+	}
+	b, err := term.ReadPassword(fd)
+	fmt.Println()
+	return string(b), err
+}
+
+func promptInstallConfig(r *bufio.Reader, cfg *installConfig) error {
 	if cfg.Domain == "" {
 		hostname, _ := os.Hostname()
 		fmt.Printf("Domain [%s]: ", hostname)
-		domain, _ := reader.ReadString('\n')
-		domain = strings.TrimSpace(domain)
-		if domain == "" {
+		if cfg.Domain = readLine(r); cfg.Domain == "" {
 			cfg.Domain = hostname
-		} else {
-			cfg.Domain = domain
 		}
 	}
-
 	if cfg.Email == "" {
-		fmt.Print("Admin email [admin@example.com]: ")
-		email, _ := reader.ReadString('\n')
-		email = strings.TrimSpace(email)
-		if email == "" {
-			cfg.Email = "admin@example.com"
-		} else {
-			cfg.Email = email
-		}
+		fmt.Print("Admin email: ")
+		cfg.Email = readLine(r)
 	}
-
 	if cfg.Password == "" {
-		fmt.Print("Admin password (min 8 chars): ")
-		password, _ := reader.ReadString('\n')
-		password = strings.TrimSpace(password)
-		if len(password) < 8 {
-			return cfg, fmt.Errorf("password must be at least 8 characters")
+		var err error
+		if cfg.Password, err = readPassword(r, "Admin password (min 8 characters): "); err != nil {
+			return err
 		}
-		cfg.Password = password
+		return validatePassword(cfg.Password)
 	}
-
-	return cfg, nil
+	return nil
 }
+
+// validatePassword mirrors the rule of the install and auth modules.
+func validatePassword(password string) error {
+	if len(password) < 8 || len(password) > 72 {
+		return errors.New("password must be 8 to 72 characters")
+	}
+	return nil
+}
+
+var domainPattern = regexp.MustCompile(`^[A-Za-z0-9]([A-Za-z0-9.-]*[A-Za-z0-9])?$`)
 
 func validateInstallConfig(cfg installConfig) error {
-	if cfg.Domain == "" {
-		return fmt.Errorf("domain is required")
+	if !domainPattern.MatchString(cfg.Domain) {
+		return fmt.Errorf("--domain must be a host name or IP address, got %q", cfg.Domain)
 	}
-	if cfg.Email == "" {
-		return fmt.Errorf("admin email is required")
-	}
-	if cfg.Password == "" && !cfg.NonInteractive {
-		return fmt.Errorf("admin password is required")
+	if addr, err := mail.ParseAddress(cfg.Email); err != nil || addr.Address != cfg.Email {
+		return fmt.Errorf("--email must be an email address, got %q", cfg.Email)
 	}
 	if cfg.Port < 1 || cfg.Port > 65535 {
-		return fmt.Errorf("port must be 1-65535")
+		return fmt.Errorf("--port must be 1-65535, got %d", cfg.Port)
+	}
+	if cfg.Password != "" {
+		return validatePassword(cfg.Password)
 	}
 	return nil
 }
 
-func createInstallDirs(cfg *installConfig) error {
-	dirs := []string{
-		cfg.InstallDir,
-		filepath.Join(cfg.InstallDir, "bin"),
-		filepath.Join(cfg.InstallDir, "config"),
-		filepath.Join(cfg.InstallDir, "data"),
-		filepath.Join(cfg.InstallDir, "logs"),
-	}
-	for _, dir := range dirs {
-		if err := os.MkdirAll(dir, 0755); err != nil {
-			return err
-		}
-	}
-	return nil
-}
-
-func installDependencies(cfg *installConfig) error {
-	if cfg.SkipDeps {
-		fmt.Println("  (skipped)")
-		return nil
-	}
-
+func installDocker(cfg installConfig) error {
 	if !commandExists("docker") {
-		fmt.Println("  Installing Docker...")
-		if err := runCommand("sh", "-c", "curl -fsSL https://get.docker.com | sh"); err != nil {
-			return fmt.Errorf("docker installation failed: %w", err)
+		if cfg.SkipDeps {
+			return errors.New("docker is not installed")
 		}
-		if err := runCommand("systemctl", "enable", "--now", "docker"); err != nil {
-			return fmt.Errorf("failed to enable docker: %w", err)
+		if err := run("sh", "-c", "curl -fsSL https://get.docker.com | sh"); err != nil {
+			return err
 		}
-	}
-
-	if !commandExists("docker-compose") && !dockerComposeExists() {
-		// get.docker.com already installs the compose plugin; if it is still
-		// missing the host needs the distro's docker-compose-plugin package.
-		return fmt.Errorf("docker compose plugin not found; install the docker-compose-plugin package")
-	}
-
-	return nil
-}
-
-func downloadWHCMS(cfg *installConfig) error {
-	fmt.Println("  Downloading latest release...")
-
-	releaseURL := "https://github.com/tsdlamongan/whcms/releases/latest/download/whcms-linux-amd64.tar.gz"
-	if runtime.GOARCH == "arm64" {
-		releaseURL = "https://github.com/tsdlamongan/whcms/releases/latest/download/whcms-linux-arm64.tar.gz"
-	}
-
-	tarball := filepath.Join(cfg.InstallDir, "whcms.tar.gz")
-
-	if err := downloadFile(releaseURL, tarball); err != nil {
-		return fmt.Errorf("download failed: %w", err)
-	}
-
-	sumsPath := filepath.Join(cfg.InstallDir, "checksums.txt")
-	if err := downloadFile(strings.TrimSuffix(releaseURL, filepath.Base(releaseURL))+"checksums.txt", sumsPath); err != nil {
-		return fmt.Errorf("checksums download failed: %w", err)
-	}
-	defer os.Remove(sumsPath)
-	sums, err := os.ReadFile(sumsPath)
-	if err != nil {
-		return err
-	}
-	if err := verifyHash(string(sums), filepath.Base(releaseURL), tarball); err != nil {
-		os.Remove(tarball)
-		return fmt.Errorf("checksum verification failed: %w", err)
-	}
-
-	fmt.Println("  Extracting...")
-	if err := runCommand("tar", "-xzf", tarball, "-C", filepath.Join(cfg.InstallDir, "bin")); err != nil {
-		return fmt.Errorf("extraction failed: %w", err)
-	}
-
-	os.Remove(tarball)
-
-	for _, bin := range []string{"whcms", "whcms-api", "whcms-worker"} {
-		binPath := filepath.Join(cfg.InstallDir, "bin", bin)
-		if err := os.Chmod(binPath, 0755); err != nil {
+		if err := run("systemctl", "enable", "--now", "docker"); err != nil {
 			return err
 		}
 	}
-
+	if _, err := output("docker", "compose", "version"); err != nil {
+		return fmt.Errorf("docker compose plugin not found, install the docker-compose-plugin package: %w", err)
+	}
 	return nil
 }
 
-func generateConfig(cfg *installConfig) error {
-	fmt.Println("  Generating secrets...")
+var executable = os.Executable
 
-	jwtSecret, err := randomToken(32)
+// installBinaries uses the binaries next to the running one (an unpacked
+// release, which is how install.sh starts it) and downloads the latest release
+// when there are none.
+func installBinaries(cfg installConfig) error {
+	binDir := filepath.Join(cfg.InstallDir, "bin")
+	if err := os.MkdirAll(binDir, 0o755); err != nil {
+		return err
+	}
+	exe, err := executable()
 	if err != nil {
 		return err
 	}
-
-	encKey, err := randomToken(32)
-	if err != nil {
+	if exe, err = filepath.EvalSymlinks(exe); err != nil {
 		return err
 	}
-
-	dbPassword, err := randomToken(16)
-	if err != nil {
+	srcDir := filepath.Dir(exe)
+	if srcDir == binDir {
+		return linkCLI(binDir)
+	}
+	if _, err := os.Stat(filepath.Join(srcDir, "whcms-api")); err == nil {
+		err = stageDir(srcDir, binDir)
+		if err != nil {
+			return err
+		}
+	} else {
+		release, err := fetchRelease("")
+		if err != nil {
+			return err
+		}
+		if err := downloadRelease(release, binDir); err != nil {
+			return err
+		}
+	}
+	if err := swapBinaries(binDir); err != nil {
 		return err
 	}
+	return linkCLI(binDir)
+}
 
-	redisPassword, err := randomToken(16)
-	if err != nil {
+// linkCLI puts whcms on the PATH. A link, so that an update replaces it too.
+func linkCLI(binDir string) error {
+	if err := os.Remove(cliLink); err != nil && !os.IsNotExist(err) {
 		return err
 	}
+	return os.Symlink(filepath.Join(binDir, "whcms"), cliLink)
+}
 
-	rustfsKey, err := randomToken(16)
-	if err != nil {
-		return err
-	}
-
-	envContent := fmt.Sprintf(`# WHCMS Configuration
-# Generated by whcms install on %s
-
-APP_ENV=production
-APP_PORT=%d
-APP_BASE_URL=http://%s:%d
-FRONTEND_URL=http://%s:%d
-
-JWT_SECRET=%s
-APP_ENCRYPTION_KEY=%s
-
-DATABASE_URL=postgres://whcms:%s@localhost:5432/whcms?sslmode=disable
-REDIS_ADDR=localhost:6379
-REDIS_PASSWORD=%s
-REDIS_DB=0
-
-RUSTFS_ENDPOINT=http://localhost:9000
-RUSTFS_ACCESS_KEY=whcms
-RUSTFS_SECRET_KEY=%s
-RUSTFS_BUCKET=whmcs
-RUSTFS_USE_SSL=false
-
-MAIL_DRIVER=log
-
-WORKER_CONCURRENCY=10
-ADMIN_ALERT_EMAIL=%s
-`, time.Now().Format(time.RFC3339), cfg.Port, cfg.Domain, cfg.Port, cfg.Domain, cfg.Port,
-		jwtSecret, encKey, dbPassword, redisPassword, rustfsKey, cfg.Email)
-
-	envPath := filepath.Join(cfg.InstallDir, "config", "whcms.env")
-	if err := os.WriteFile(envPath, []byte(envContent), 0600); err != nil {
-		return err
-	}
-
-	dockerComposeContent := fmt.Sprintf(`version: '3.8'
+// infraCompose holds no secrets: Compose reads them from whcms.env. The project
+// name differs from deploy/docker-compose.yml, so that both can exist on one
+// host without sharing volumes.
+const infraCompose = `name: whcms-infra
 
 services:
   postgres:
@@ -355,279 +272,236 @@ services:
     restart: unless-stopped
     environment:
       POSTGRES_USER: whcms
-      POSTGRES_PASSWORD: %s
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?}
       POSTGRES_DB: whcms
     volumes:
-      - %s/data/postgres:/var/lib/postgresql
+      - pgdata:/var/lib/postgresql
     ports:
       - "127.0.0.1:5432:5432"
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U whcms -d whcms"]
-      interval: 10s
+      # Over TCP: the first start runs a temporary server on the socket only.
+      test: ["CMD-SHELL", "pg_isready -h 127.0.0.1 -U whcms -d whcms"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   redis:
     image: redis:7-alpine
     restart: unless-stopped
-    command: redis-server --appendonly yes --requirepass %s
+    command: ["sh", "-c", "exec redis-server --appendonly yes --requirepass \"$$REDISCLI_AUTH\""]
+    environment:
+      REDISCLI_AUTH: ${REDIS_PASSWORD:?}
     volumes:
-      - %s/data/redis:/data
+      - redisdata:/data
     ports:
       - "127.0.0.1:6379:6379"
     healthcheck:
-      test: ["CMD-SHELL", "redis-cli -a %s ping | grep -q PONG"]
-      interval: 10s
+      test: ["CMD-SHELL", "redis-cli ping | grep -q PONG"]
+      interval: 5s
       timeout: 5s
-      retries: 10
+      retries: 20
 
   rustfs:
-    image: rustfs/rustfs:latest
+    image: rustfs/rustfs:1.0.0-beta.11
     restart: unless-stopped
     environment:
-      RUSTFS_ACCESS_KEY: whcms
-      RUSTFS_SECRET_KEY: %s
+      RUSTFS_ACCESS_KEY: ${RUSTFS_ACCESS_KEY:?}
+      RUSTFS_SECRET_KEY: ${RUSTFS_SECRET_KEY:?}
     volumes:
-      - %s/data/rustfs:/data
+      - rustfsdata:/data
     ports:
       - "127.0.0.1:9000:9000"
     healthcheck:
       test: ["CMD-SHELL", "curl -sf http://127.0.0.1:9000/health || exit 1"]
-      interval: 15s
+      interval: 5s
       timeout: 5s
-      retries: 12
-`, dbPassword, cfg.InstallDir, redisPassword, cfg.InstallDir, redisPassword, rustfsKey, cfg.InstallDir)
+      retries: 20
 
-	composePath := filepath.Join(cfg.InstallDir, "config", "docker-compose.yml")
-	if err := os.WriteFile(composePath, []byte(dockerComposeContent), 0644); err != nil {
+volumes:
+  pgdata:
+  redisdata:
+  rustfsdata:
+`
+
+// writeConfig generates whcms.env once. A second run keeps it: a new
+// APP_ENCRYPTION_KEY would make every encrypted value in the database unreadable.
+func writeConfig(cfg installConfig) error {
+	configDir := filepath.Join(cfg.InstallDir, "config")
+	if err := os.MkdirAll(configDir, 0o700); err != nil {
+		return err
+	}
+	if err := os.WriteFile(filepath.Join(configDir, "docker-compose.yml"), []byte(infraCompose), 0o600); err != nil {
 		return err
 	}
 
-	return nil
+	path := envPath(cfg.InstallDir)
+	if _, err := os.Stat(path); err == nil || !os.IsNotExist(err) {
+		return err
+	}
+	volume, err := output("docker", "volume", "ls", "-q", "--filter", "name=^whcms-infra_pgdata$")
+	if err != nil {
+		return err
+	}
+	if volume != "" {
+		return fmt.Errorf("the database volume %s exists but %s does not: put the original file back, because new secrets cannot decrypt that database", volume, path)
+	}
+
+	key := make([]byte, 32)
+	_, _ = rand.Read(key) // never fails: crypto/rand aborts the process instead
+	dbPassword := rand.Text()
+	return config.WriteEnvFile(path, map[string]string{
+		"APP_ENV":            "production",
+		"APP_PORT":           strconv.Itoa(cfg.Port),
+		"APP_BASE_URL":       fmt.Sprintf("http://%s:%d", cfg.Domain, cfg.Port),
+		"FRONTEND_URL":       fmt.Sprintf("http://%s:3000", cfg.Domain),
+		"INSTALL_CODE":       rand.Text(),
+		"JWT_SECRET":         rand.Text() + rand.Text(),
+		"APP_ENCRYPTION_KEY": base64.StdEncoding.EncodeToString(key),
+		"DATABASE_URL":       "postgres://whcms:" + dbPassword + "@127.0.0.1:5432/whcms?sslmode=disable",
+		"POSTGRES_PASSWORD":  dbPassword,
+		"REDIS_ADDR":         "127.0.0.1:6379",
+		"REDIS_PASSWORD":     rand.Text(),
+		"REDIS_DB":           "0",
+		"RUSTFS_ENDPOINT":    "http://127.0.0.1:9000",
+		"RUSTFS_ACCESS_KEY":  "whcms",
+		"RUSTFS_SECRET_KEY":  rand.Text(),
+		"RUSTFS_BUCKET":      "whmcs",
+		"RUSTFS_USE_SSL":     "false",
+		"MAIL_DRIVER":        "log",
+		"WORKER_CONCURRENCY": "10",
+		"ADMIN_ALERT_EMAIL":  cfg.Email,
+	})
 }
 
-func setupDatabase(cfg *installConfig) error {
-	fmt.Println("  Starting infrastructure containers...")
-	composePath := filepath.Join(cfg.InstallDir, "config", "docker-compose.yml")
-
-	if err := runCommand("docker", "compose", "-f", composePath, "up", "-d"); err != nil {
-		return fmt.Errorf("failed to start containers: %w", err)
-	}
-
-	fmt.Println("  Waiting for database to be ready...")
-	time.Sleep(5 * time.Second)
-
-	for i := 0; i < 30; i++ {
-		if err := runCommandSilent("docker", "compose", "-f", composePath, "exec", "-T", "postgres", "pg_isready", "-U", "whcms"); err == nil {
-			break
-		}
-		time.Sleep(1 * time.Second)
-	}
-
-	fmt.Println("  Creating storage bucket...")
-	time.Sleep(2 * time.Second)
-
-	return nil
+func startInfrastructure(cfg installConfig) error {
+	return run("docker", composeArgs(cfg.InstallDir, "up", "-d", "--wait", "--wait-timeout", "180")...)
 }
 
-func createAdminUser(cfg *installConfig) error {
-	fmt.Println("  Running migrations...")
-
-	apiBin := filepath.Join(cfg.InstallDir, "bin", "whcms-api")
-	envFile := filepath.Join(cfg.InstallDir, "config", "whcms.env")
-
-	cmd := exec.Command(apiBin, "migrate")
-	cmd.Env = append(os.Environ(), fmt.Sprintf("ENV_FILE=%s", envFile))
-	if output, err := cmd.CombinedOutput(); err != nil {
-		return fmt.Errorf("migration failed: %w\n%s", err, output)
-	}
-
-	fmt.Println("  Creating admin account...")
-
-	return nil
-}
-
-// systemdUnitDir is a package var (not a hardcoded literal) so tests can
-// point it at a temp directory and exercise installSystemdServices' write/
-// daemon-reload logic without touching the real system or needing root.
-var systemdUnitDir = "/etc/systemd/system"
-
-func installSystemdServices(cfg *installConfig) error {
-	if !commandExists("systemctl") {
-		fmt.Println("  (systemd not available, skipping)")
-		return nil
-	}
-
-	services := map[string]string{
-		"whcms-api.service":    apiServiceUnit(cfg),
-		"whcms-worker.service": workerServiceUnit(cfg),
-	}
-
-	for name, content := range services {
-		unitPath := filepath.Join(systemdUnitDir, name)
-		if err := os.WriteFile(unitPath, []byte(content), 0644); err != nil {
-			if os.IsPermission(err) {
-				fmt.Printf("  Warning: Cannot write %s (need sudo)\n", name)
-				continue
-			}
+func installSystemdServices(cfg installConfig) error {
+	for name, unit := range map[string]string{
+		"whcms-api.service":    serviceUnit(cfg.InstallDir, "API", "whcms-api", ""),
+		"whcms-worker.service": serviceUnit(cfg.InstallDir, "worker", "whcms-worker", " whcms-api.service"),
+	} {
+		if err := os.WriteFile(filepath.Join(systemdUnitDir, name), []byte(unit), 0o644); err != nil {
 			return err
 		}
 	}
-
-	if err := runCommand("systemctl", "daemon-reload"); err != nil {
+	if err := run("systemctl", "daemon-reload"); err != nil {
 		return err
 	}
-
-	return nil
+	return run("systemctl", "enable", "whcms-api", "whcms-worker")
 }
 
-func startServices(cfg *installConfig) error {
-	if !commandExists("systemctl") {
-		fmt.Println("  Starting services manually...")
+func serviceUnit(installDir, title, binary, after string) string {
+	return fmt.Sprintf(`[Unit]
+Description=WHCMS %s
+After=network-online.target docker.service%s
+Wants=network-online.target docker.service
+
+[Service]
+WorkingDirectory=%s
+EnvironmentFile=%s
+ExecStart=%s
+Restart=always
+RestartSec=5
+
+[Install]
+WantedBy=multi-user.target
+`, title, after, installDir, envPath(installDir), filepath.Join(installDir, "bin", binary))
+}
+
+func stopServices() error {
+	return run("systemctl", "stop", "whcms-worker", "whcms-api")
+}
+
+// startServices (re)starts the API, which applies the migrations, and starts
+// the worker once the API is ready.
+func startServices(installDir string) error {
+	env, err := config.ReadEnvFile(envPath(installDir))
+	if err != nil {
+		return err
+	}
+	// restart keeps NRestarts, which waitReady reads: without this, a rollback
+	// would be blamed for the crashes of the version it replaces.
+	if err := run("systemctl", "reset-failed", "whcms-api"); err != nil {
+		return err
+	}
+	if err := run("systemctl", "restart", "whcms-api"); err != nil {
+		return err
+	}
+	if err := waitReady(apiURL(env) + "/readyz"); err != nil {
+		return err
+	}
+	return run("systemctl", "restart", "whcms-worker")
+}
+
+func apiURL(env map[string]string) string {
+	return "http://127.0.0.1:" + env["APP_PORT"]
+}
+
+var (
+	readyTimeout = 5 * time.Minute
+	readyPoll    = time.Second
+)
+
+// waitReady polls /readyz, not /healthz: the setup wizard that runs when the
+// configuration is broken answers /healthz too.
+func waitReady(url string) error {
+	client := http.Client{Timeout: 5 * time.Second}
+	for deadline := time.Now().Add(readyTimeout); time.Now().Before(deadline); time.Sleep(readyPoll) {
+		if resp, err := client.Get(url); err == nil {
+			resp.Body.Close()
+			if resp.StatusCode == http.StatusOK {
+				return nil
+			}
+		}
+		restarts, _ := output("systemctl", "show", "-p", "NRestarts", "--value", "whcms-api")
+		if n, _ := strconv.Atoi(restarts); n >= 3 {
+			return errors.New("the API keeps crashing, see 'whcms logs --api'")
+		}
+	}
+	return fmt.Errorf("the API was not ready after %s, see 'whcms logs --api'", readyTimeout)
+}
+
+// createAdmin creates the first admin through the API's own setup endpoint.
+func createAdmin(cfg installConfig) error {
+	env, err := config.ReadEnvFile(envPath(cfg.InstallDir))
+	if err != nil {
+		return err
+	}
+	if cfg.Email == "" {
+		cfg.Email = env["ADMIN_ALERT_EMAIL"]
+	}
+	if cfg.Password == "" {
+		fmt.Printf("  Skipped, no password given. If there is no admin yet, run the installer again with\n"+
+			"  WHCMS_ADMIN_PASSWORD set, or open /install on the frontend with the INSTALL_CODE from %s.\n", envPath(cfg.InstallDir))
 		return nil
 	}
 
-	services := []string{"whcms-api", "whcms-worker"}
-	for _, svc := range services {
-		if err := runCommand("systemctl", "enable", "--now", svc); err != nil {
-			fmt.Printf("  Warning: Could not start %s\n", svc)
-		}
+	body, err := json.Marshal(map[string]string{"email": cfg.Email, "password": cfg.Password})
+	if err != nil {
+		return err
 	}
-
-	return nil
-}
-
-func apiServiceUnit(cfg *installConfig) string {
-	return fmt.Sprintf(`[Unit]
-Description=WHCMS API Server
-After=network.target docker.service
-Requires=docker.service
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=%s
-EnvironmentFile=%s/config/whcms.env
-ExecStart=%s/bin/whcms-api
-Restart=always
-RestartSec=10
-StandardOutput=append:%s/logs/api.log
-StandardError=append:%s/logs/api.log
-
-[Install]
-WantedBy=multi-user.target
-`, cfg.InstallDir, cfg.InstallDir, cfg.InstallDir, cfg.InstallDir, cfg.InstallDir)
-}
-
-func workerServiceUnit(cfg *installConfig) string {
-	return fmt.Sprintf(`[Unit]
-Description=WHCMS Worker
-After=network.target docker.service whcms-api.service
-Requires=docker.service
-
-[Service]
-Type=simple
-User=root
-WorkingDirectory=%s
-EnvironmentFile=%s/config/whcms.env
-ExecStart=%s/bin/whcms-worker
-Restart=always
-RestartSec=10
-StandardOutput=append:%s/logs/worker.log
-StandardError=append:%s/logs/worker.log
-
-[Install]
-WantedBy=multi-user.target
-`, cfg.InstallDir, cfg.InstallDir, cfg.InstallDir, cfg.InstallDir, cfg.InstallDir)
-}
-
-// commandExists is a package var (not a plain func) so tests can force
-// either branch of the many `if commandExists("...")` checks throughout this
-// package deterministically, regardless of what's actually on the host PATH.
-var commandExists = func(cmd string) bool {
-	_, err := exec.LookPath(cmd)
-	return err == nil
-}
-
-func dockerComposeExists() bool {
-	err := exec.Command("docker", "compose", "version").Run()
-	return err == nil
-}
-
-// runCommand is a package var so tests can stub out real process execution
-// (e.g. to force installDependencies' "docker installation failed" branch)
-// without actually shelling out.
-var runCommand = func(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
-}
-
-func runCommandSilent(name string, args ...string) error {
-	cmd := exec.Command(name, args...)
-	return cmd.Run()
-}
-
-// downloadFile is a package var so tests can substitute a fake implementation
-// and exercise downloadWHCMS's tar extraction/chmod logic without a network
-// call to GitHub.
-var downloadFile = downloadFileImpl
-
-func downloadFileImpl(url, filepath string) error {
-	client := http.Client{Timeout: 5 * time.Minute}
-	resp, err := client.Get(url)
+	req, err := http.NewRequest(http.MethodPost, apiURL(env)+"/api/v1/install/admin", bytes.NewReader(body))
+	if err != nil {
+		return err
+	}
+	req.Header.Set("Content-Type", "application/json")
+	req.Header.Set("X-Install-Code", env["INSTALL_CODE"])
+	client := http.Client{Timeout: 30 * time.Second}
+	resp, err := client.Do(req)
 	if err != nil {
 		return err
 	}
 	defer resp.Body.Close()
-
-	if resp.StatusCode != http.StatusOK {
-		return fmt.Errorf("HTTP %d", resp.StatusCode)
+	switch resp.StatusCode {
+	case http.StatusCreated:
+		fmt.Printf("  Created %s\n", cfg.Email)
+		return nil
+	case http.StatusConflict:
+		fmt.Println("  Skipped, an admin already exists.")
+		return nil
 	}
-
-	out, err := os.Create(filepath)
-	if err != nil {
-		return err
-	}
-	defer out.Close()
-
-	buf := make([]byte, 32*1024)
-	for {
-		n, readErr := resp.Body.Read(buf)
-		if n > 0 {
-			if _, err := out.Write(buf[:n]); err != nil {
-				return err
-			}
-		}
-		if readErr != nil {
-			if readErr.Error() == "EOF" {
-				break
-			}
-			return readErr
-		}
-	}
-
-	return nil
-}
-
-// randReader is a package var (defaults to crypto/rand's Reader) so tests can
-// force randomToken's error branch deterministically.
-var randReader io.Reader = rand.Reader
-
-func randomToken(numBytes int) (string, error) {
-	b := make([]byte, numBytes)
-	if _, err := io.ReadFull(randReader, b); err != nil {
-		return "", err
-	}
-	return base64.StdEncoding.EncodeToString(b), nil
-}
-
-func isPortAvailable(port int) bool {
-	ln, err := net.Listen("tcp", fmt.Sprintf(":%d", port))
-	if err != nil {
-		return false
-	}
-	_ = ln.Close()
-	return true
+	msg, _ := io.ReadAll(io.LimitReader(resp.Body, 4096))
+	return fmt.Errorf("the API answered HTTP %d: %s", resp.StatusCode, msg)
 }

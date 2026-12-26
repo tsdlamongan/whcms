@@ -2,451 +2,298 @@ package cli
 
 import (
 	"archive/tar"
+	"bufio"
 	"compress/gzip"
+	"context"
+	"errors"
+	"flag"
 	"fmt"
 	"io"
 	"os"
-	"os/exec"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/tsdlamongan/whcms/backend/internal/platform/config"
+	"github.com/tsdlamongan/whcms/backend/internal/platform/storage"
 )
 
+// A backup is a .tar.gz with, in this order, database.sql, whcms.env and one
+// storage/<key> entry per stored file.
+const (
+	dumpEntry       = "database.sql"
+	envEntry        = "whcms.env"
+	storagePrefix   = "storage/"
+	contentTypeAttr = "WHCMS.content-type"
+)
+
+// hostKeys belong to the containers of one installation. A restore keeps the
+// current values, so that a backup also works on a new server.
+var hostKeys = []string{
+	"DATABASE_URL", "POSTGRES_PASSWORD",
+	"REDIS_ADDR", "REDIS_PASSWORD", "REDIS_DB",
+	"RUSTFS_ENDPOINT", "RUSTFS_ACCESS_KEY", "RUSTFS_SECRET_KEY", "RUSTFS_BUCKET", "RUSTFS_USE_SSL",
+}
+
+type fileStore interface {
+	Walk(ctx context.Context, fn func(key, contentType string, size int64, r io.Reader) error) error
+	Put(ctx context.Context, key string, r io.Reader, size int64, contentType string) error
+}
+
+var openStore = func(ctx context.Context, env map[string]string) (fileStore, error) {
+	return storage.New(ctx, storage.Options{
+		Endpoint:  env["RUSTFS_ENDPOINT"],
+		AccessKey: env["RUSTFS_ACCESS_KEY"],
+		SecretKey: env["RUSTFS_SECRET_KEY"],
+		Bucket:    env["RUSTFS_BUCKET"],
+		UseSSL:    env["RUSTFS_USE_SSL"] == "true",
+	})
+}
+
 func cmdBackup(args []string) error {
+	fs := flag.NewFlagSet("backup", flag.ContinueOnError)
+	outputPath := fs.String("output", "", "backup file (default: backups/ in the install directory)")
+	noStorage := fs.Bool("no-storage", false, "leave out the stored files")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
 	installDir := getInstallDir()
-	outputPath := ""
-	noStorage := false
-
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--output":
-			if i+1 < len(args) {
-				outputPath = args[i+1]
-				i++
-			}
-		case "--no-storage":
-			noStorage = true
+	if _, err := requireInstall(installDir); err != nil {
+		return err
+	}
+	if *outputPath == "" {
+		path, err := defaultBackupPath(installDir)
+		if err != nil {
+			return err
 		}
+		*outputPath = path
 	}
-
-	if outputPath == "" {
-		timestamp := time.Now().Format("20060102-150405")
-		outputPath = fmt.Sprintf("whcms-backup-%s.tar.gz", timestamp)
+	if err := writeBackup(installDir, *outputPath, !*noStorage); err != nil {
+		return err
 	}
+	fmt.Printf("Backup written to %s\nIt contains the encryption key and all customer data: store it safely.\n", *outputPath)
+	return nil
+}
 
-	fmt.Println("WHCMS Backup")
-	fmt.Println("============")
-	fmt.Printf("Output: %s\n\n", outputPath)
+func defaultBackupPath(installDir string) (string, error) {
+	dir := filepath.Join(installDir, "backups")
+	return filepath.Join(dir, "whcms-"+time.Now().Format("20060102-150405")+".tar.gz"), os.MkdirAll(dir, 0o700)
+}
 
-	// 0600: the archive holds whcms.env (secrets) and the full database.
-	out, err := os.OpenFile(outputPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, 0600)
+// writeBackup writes to a temporary name first, so that a file at path is
+// always a complete backup.
+func writeBackup(installDir, path string, withStorage bool) error {
+	partial, err := os.CreateTemp(filepath.Dir(path), ".whcms-backup-*") // 0600
 	if err != nil {
-		return fmt.Errorf("cannot create output file: %w", err)
+		return err
 	}
-	defer out.Close()
+	defer os.Remove(partial.Name())
 
-	gw := gzip.NewWriter(out)
-	defer func() {
-		if err := gw.Close(); err != nil {
-			fmt.Printf("Warning: failed to close gzip writer: %v\n", err)
-		}
-	}()
-
+	gw := gzip.NewWriter(partial)
 	tw := tar.NewWriter(gw)
-	defer func() {
-		if err := tw.Close(); err != nil {
-			fmt.Printf("Warning: failed to close tar writer: %v\n", err)
-		}
-	}()
-
-	fmt.Println("[1/3] Backing up database...")
-	dumpFile, err := os.CreateTemp("", "whcms-backup-db-*.sql")
-	if err != nil {
-		return fmt.Errorf("cannot create temp dump file: %w", err)
+	err = addBackupEntries(tw, installDir, filepath.Dir(path), withStorage)
+	if err := errors.Join(err, tw.Close(), gw.Close(), partial.Sync(), partial.Close()); err != nil {
+		return fmt.Errorf("write backup: %w", err)
 	}
-	dbDumpPath := dumpFile.Name()
-	dumpFile.Close()
-	defer os.Remove(dbDumpPath)
-	if err := dumpDatabase(installDir, dbDumpPath); err != nil {
-		return fmt.Errorf("database backup failed: %w", err)
-	}
-
-	if err := addFileToTar(tw, dbDumpPath, "database.sql"); err != nil {
-		return fmt.Errorf("failed to add database dump to archive: %w", err)
-	}
-	fmt.Println("  ✓ Database backed up")
-
-	fmt.Println("[2/3] Backing up configuration...")
-	configDir := filepath.Join(installDir, "config")
-	if err := addDirToTar(tw, configDir, "config"); err != nil {
-		return fmt.Errorf("config backup failed: %w", err)
-	} else {
-		fmt.Println("  ✓ Configuration backed up")
-	}
-
-	if !noStorage {
-		fmt.Println("[3/3] Backing up file storage...")
-		storageDir := filepath.Join(installDir, "data", "storage")
-		if _, err := os.Stat(storageDir); err == nil {
-			if err := addDirToTar(tw, storageDir, "storage"); err != nil {
-				return fmt.Errorf("storage backup failed: %w", err)
-			} else {
-				fmt.Println("  ✓ File storage backed up")
-			}
-		} else {
-			fmt.Println("  (no local storage directory found)")
-		}
-	} else {
-		fmt.Println("[3/3] Skipping file storage (--no-storage)")
-	}
-
-	info, err := os.Stat(outputPath)
-	if err == nil {
-		fmt.Printf("\n✓ Backup complete: %s (%s)\n", outputPath, formatBytes(info.Size()))
-	}
-
-	return nil
+	return os.Rename(partial.Name(), path)
 }
 
-func cmdRestore(args []string) error {
-	inputPath := ""
-
-	for i := 0; i < len(args); i++ {
-		switch args[i] {
-		case "--input":
-			if i+1 < len(args) {
-				inputPath = args[i+1]
-				i++
-			}
-		}
+func addBackupEntries(tw *tar.Writer, installDir, tmpDir string, withStorage bool) error {
+	dump, err := os.CreateTemp(tmpDir, ".whcms-dump-*") // 0600
+	if err != nil {
+		return err
 	}
-
-	if inputPath == "" {
-		return fmt.Errorf("--input <path> is required")
+	defer os.Remove(dump.Name())
+	err = runCmd(nil, dump, "docker", composeArgs(installDir, "exec", "-T", "postgres", "pg_dump", "-U", "whcms", "-d", "whcms")...)
+	if err := errors.Join(err, dump.Close()); err != nil {
+		return err
 	}
-
-	if _, err := os.Stat(inputPath); os.IsNotExist(err) {
-		return fmt.Errorf("backup file not found: %s", inputPath)
+	if err := addFile(tw, dumpEntry, dump.Name()); err != nil {
+		return err
 	}
-
-	installDir := getInstallDir()
-
-	fmt.Println("WHCMS Restore")
-	fmt.Println("=============")
-	fmt.Printf("Backup: %s\n", inputPath)
-	fmt.Printf("Target: %s\n\n", installDir)
-
-	fmt.Print("This will overwrite current data. Continue? [y/N] ")
-	var answer string
-	if _, err := fmt.Scanln(&answer); err != nil {
-		fmt.Println("Restore cancelled.")
-		return nil
+	if err := addFile(tw, envEntry, envPath(installDir)); err != nil {
+		return err
 	}
-	if strings.ToLower(answer) != "y" && strings.ToLower(answer) != "yes" {
-		fmt.Println("Restore cancelled.")
+	if !withStorage {
 		return nil
 	}
 
-	fmt.Println("\n[1/3] Stopping services...")
-	stopServices()
-
-	fmt.Println("[2/3] Extracting backup...")
-	tmpDir, err := os.MkdirTemp("", "whcms-restore-*")
+	ctx := context.Background()
+	env, err := config.ReadEnvFile(envPath(installDir))
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := os.RemoveAll(tmpDir); err != nil {
-			fmt.Printf("Warning: failed to remove temp directory: %v\n", err)
-		}
-	}()
-
-	if err := extractTarGz(inputPath, tmpDir); err != nil {
-		return fmt.Errorf("failed to extract backup: %w", err)
+	store, err := openStore(ctx, env)
+	if err != nil {
+		return err
 	}
-
-	fmt.Println("[3/3] Restoring data...")
-
-	dbDump := filepath.Join(tmpDir, "database.sql")
-	if _, err := os.Stat(dbDump); err == nil {
-		fmt.Println("  Restoring database...")
-		if err := restoreDatabase(installDir, dbDump); err != nil {
-			return fmt.Errorf("database restore failed: %w", err)
+	return store.Walk(ctx, func(key, contentType string, size int64, r io.Reader) error {
+		header := &tar.Header{Name: storagePrefix + key, Mode: 0o600, Size: size, ModTime: time.Now()}
+		if contentType != "" {
+			header.PAXRecords = map[string]string{contentTypeAttr: contentType}
 		}
-		fmt.Println("  ✓ Database restored")
-	}
-
-	configDir := filepath.Join(tmpDir, "config")
-	if _, err := os.Stat(configDir); err == nil {
-		targetConfig := filepath.Join(installDir, "config")
-		if err := os.MkdirAll(targetConfig, 0755); err != nil {
-			return fmt.Errorf("failed to create config directory: %w", err)
-		}
-		if err := copyDir(configDir, targetConfig); err != nil {
-			return fmt.Errorf("failed to copy config: %w", err)
-		}
-		fmt.Println("  ✓ Configuration restored")
-	}
-
-	storageDir := filepath.Join(tmpDir, "storage")
-	if _, err := os.Stat(storageDir); err == nil {
-		targetStorage := filepath.Join(installDir, "data", "storage")
-		if err := os.MkdirAll(targetStorage, 0755); err != nil {
-			return fmt.Errorf("failed to create storage directory: %w", err)
-		}
-		if err := copyDir(storageDir, targetStorage); err != nil {
-			return fmt.Errorf("failed to copy storage: %w", err)
-		}
-		fmt.Println("  ✓ File storage restored")
-	}
-
-	fmt.Println("\nStarting services...")
-	if err := startServices(nil); err != nil {
-		fmt.Printf("Warning: failed to start services: %v\n", err)
-	}
-
-	fmt.Println("\n✓ Restore complete")
-	return nil
-}
-
-// dumpDatabase/restoreDatabase are package vars (not plain funcs) so tests
-// can substitute a fake implementation and exercise cmdBackup/cmdRestore's
-// surrounding orchestration (archive layout, prompts, service stop/start)
-// without needing a real pg_dump/psql/docker toolchain.
-var dumpDatabase = dumpDatabaseImpl
-
-func dumpDatabaseImpl(installDir, outputPath string) error {
-	envFile := filepath.Join(installDir, "config", "whcms.env")
-	dbURL := getEnvValue(envFile, "DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://whcms:whcms@localhost:5432/whcms?sslmode=disable"
-	}
-
-	if commandExists("docker") {
-		cmd := exec.Command("docker", "compose", "-f", filepath.Join(installDir, "config", "docker-compose.yml"),
-			"exec", "-T", "postgres", "pg_dump", "--clean", "--if-exists", "-U", "whcms", "-d", "whcms")
-		out, err := cmd.Output()
-		if err != nil {
+		if err := tw.WriteHeader(header); err != nil {
 			return err
 		}
-		return os.WriteFile(outputPath, out, 0600)
-	}
-
-	cmd := exec.Command("pg_dump", "--clean", "--if-exists", dbURL)
-	output, err := cmd.Output()
-	if err != nil {
+		_, err := io.Copy(tw, r)
 		return err
-	}
-	return os.WriteFile(outputPath, output, 0600)
+	})
 }
 
-var restoreDatabase = restoreDatabaseImpl
-
-func restoreDatabaseImpl(installDir, dumpPath string) error {
-	if commandExists("docker") {
-		composePath := filepath.Join(installDir, "config", "docker-compose.yml")
-		cmd := exec.Command("docker", "compose", "-f", composePath,
-			"exec", "-T", "postgres", "psql", "-v", "ON_ERROR_STOP=1", "-U", "whcms", "-d", "whcms")
-		dump, err := os.Open(dumpPath)
-		if err != nil {
-			return err
-		}
-		defer dump.Close()
-		cmd.Stdin = dump
-		cmd.Stdout = os.Stdout
-		cmd.Stderr = os.Stderr
-		return cmd.Run()
-	}
-
-	envFile := filepath.Join(installDir, "config", "whcms.env")
-	dbURL := getEnvValue(envFile, "DATABASE_URL")
-	if dbURL == "" {
-		dbURL = "postgres://whcms:whcms@localhost:5432/whcms?sslmode=disable"
-	}
-
-	dump, err := os.Open(dumpPath)
-	if err != nil {
-		return err
-	}
-	defer dump.Close()
-	cmd := exec.Command("psql", "-v", "ON_ERROR_STOP=1", dbURL)
-	cmd.Stdin = dump
-	cmd.Stdout = os.Stdout
-	cmd.Stderr = os.Stderr
-	return cmd.Run()
-}
-
-func extractTarGz(tarball, targetDir string) error {
-	f, err := os.Open(tarball)
+func addFile(tw *tar.Writer, name, path string) error {
+	f, err := os.Open(path)
 	if err != nil {
 		return err
 	}
 	defer f.Close()
-
-	gr, err := gzip.NewReader(f)
+	info, err := f.Stat()
 	if err != nil {
 		return err
 	}
-	defer func() {
-		if err := gr.Close(); err != nil {
-			fmt.Printf("Warning: failed to close gzip reader: %v\n", err)
-		}
-	}()
+	if err := tw.WriteHeader(&tar.Header{Name: name, Mode: 0o600, Size: info.Size(), ModTime: info.ModTime()}); err != nil {
+		return err
+	}
+	_, err = io.Copy(tw, f)
+	return err
+}
 
-	tr := tar.NewReader(gr)
-
-	for {
+// readBackup calls fn for every entry and reads the archive to its end, which
+// verifies the gzip checksum.
+func readBackup(path string, fn func(*tar.Header, io.Reader) error) error {
+	f, err := os.Open(path)
+	if err != nil {
+		return err
+	}
+	defer f.Close()
+	gr, err := gzip.NewReader(f)
+	if err != nil {
+		return fmt.Errorf("read backup: %w", err)
+	}
+	for tr := tar.NewReader(gr); ; {
 		header, err := tr.Next()
 		if err == io.EOF {
 			break
 		}
 		if err != nil {
+			return fmt.Errorf("read backup: %w", err)
+		}
+		if err := fn(header, tr); err != nil {
 			return err
 		}
-
-		targetPath := filepath.Join(targetDir, header.Name)
-		if targetPath != filepath.Clean(targetDir) &&
-			!strings.HasPrefix(targetPath, filepath.Clean(targetDir)+string(os.PathSeparator)) {
-			return fmt.Errorf("unsafe path in archive: %q", header.Name)
-		}
-
-		switch header.Typeflag {
-		case tar.TypeDir:
-			if err := os.MkdirAll(targetPath, 0755); err != nil {
-				return err
-			}
-		case tar.TypeReg:
-			if err := os.MkdirAll(filepath.Dir(targetPath), 0755); err != nil {
-				return err
-			}
-			out, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, header.FileInfo().Mode().Perm())
-			if err != nil {
-				return err
-			}
-			if _, err := io.Copy(out, tr); err != nil {
-				out.Close()
-				return err
-			}
-			out.Close()
-		}
 	}
-
+	if _, err := io.Copy(io.Discard, gr); err != nil {
+		return fmt.Errorf("read backup: %w", err)
+	}
 	return nil
 }
 
-func addFileToTar(tw *tar.Writer, filePath, name string) error {
-	f, err := os.Open(filePath)
+func cmdRestore(args []string) error {
+	fs := flag.NewFlagSet("restore", flag.ContinueOnError)
+	input := fs.String("input", "", "backup file")
+	if err := fs.Parse(args); err != nil {
+		return err
+	}
+	if *input == "" {
+		return errors.New("--input <path> is required")
+	}
+	installDir := getInstallDir()
+	current, err := requireInstall(installDir)
 	if err != nil {
 		return err
 	}
-	defer f.Close()
 
-	info, err := f.Stat()
+	// Read the whole archive before touching anything: a damaged backup must
+	// not replace good data.
+	tmpDir, err := os.MkdirTemp("", "whcms-restore-*")
 	if err != nil {
 		return err
 	}
-
-	header, err := tar.FileInfoHeader(info, "")
+	defer func() { _ = os.RemoveAll(tmpDir) }()
+	dump, oldEnv := filepath.Join(tmpDir, dumpEntry), filepath.Join(tmpDir, envEntry)
+	files := 0
+	err = readBackup(*input, func(h *tar.Header, r io.Reader) error {
+		switch {
+		case h.Name == dumpEntry:
+			return writeFile(dump, r, 0o600)
+		case h.Name == envEntry:
+			return writeFile(oldEnv, r, 0o600)
+		case strings.HasPrefix(h.Name, storagePrefix):
+			files++
+		}
+		return nil
+	})
 	if err != nil {
 		return err
 	}
-	header.Name = name
-
-	if err := tw.WriteHeader(header); err != nil {
-		return err
+	restored, err := config.ReadEnvFile(oldEnv)
+	if err != nil {
+		return fmt.Errorf("not a WHCMS backup: %w", err)
+	}
+	if _, err := os.Stat(dump); err != nil {
+		return fmt.Errorf("not a WHCMS backup: %w", err)
+	}
+	for _, key := range hostKeys {
+		delete(restored, key)
+		if value, ok := current[key]; ok {
+			restored[key] = value
+		}
 	}
 
-	_, err = io.Copy(tw, f)
-	return err
+	fmt.Printf("This replaces the database and configuration in %s, overwrites %d stored files and signs everyone out.\nContinue? [y/N] ", installDir, files)
+	if answer := strings.ToLower(readLine(bufio.NewReader(os.Stdin))); answer != "y" && answer != "yes" {
+		fmt.Println("Restore cancelled.")
+		return nil
+	}
+	if err := stopServices(); err != nil {
+		return err
+	}
+	if err := restoreDatabase(installDir, dump); err != nil {
+		return errors.Join(fmt.Errorf("the database was not changed: %w", err), startServices(installDir))
+	}
+	// The database is encrypted with the key of the backup from here on.
+	if err := config.WriteEnvFile(envPath(installDir), restored); err != nil {
+		return err
+	}
+	// Queued jobs and sessions refer to rows of the replaced database.
+	if _, err := output("docker", composeArgs(installDir, "exec", "-T", "redis", "redis-cli", "FLUSHALL")...); err != nil {
+		return err
+	}
+	if files > 0 {
+		if err := restoreFiles(*input, current); err != nil {
+			return err
+		}
+	}
+	if err := startServices(installDir); err != nil {
+		return err
+	}
+	fmt.Println("Restore complete.")
+	return nil
 }
 
-func addDirToTar(tw *tar.Writer, srcDir, prefix string) error {
-	return filepath.Walk(srcDir, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
+// restoreDatabase replaces the schema in one transaction: when the dump does
+// not load, the old data stays.
+func restoreDatabase(installDir, dumpPath string) error {
+	dump, err := os.Open(dumpPath)
+	if err != nil {
+		return err
+	}
+	defer dump.Close()
+	sql := io.MultiReader(strings.NewReader("SET client_min_messages = warning;\nDROP SCHEMA public CASCADE;\nCREATE SCHEMA public;\n"), dump)
+	return runCmd(sql, io.Discard, "docker", composeArgs(installDir, "exec", "-T", "postgres",
+		"psql", "-q", "--single-transaction", "-v", "ON_ERROR_STOP=1", "-U", "whcms", "-d", "whcms")...)
+}
 
-		relPath, err := filepath.Rel(srcDir, path)
-		if err != nil {
-			return err
-		}
-
-		header, err := tar.FileInfoHeader(info, "")
-		if err != nil {
-			return err
-		}
-
-		header.Name = filepath.Join(prefix, relPath)
-
-		if err := tw.WriteHeader(header); err != nil {
-			return err
-		}
-
-		if info.IsDir() {
+func restoreFiles(path string, env map[string]string) error {
+	ctx := context.Background()
+	store, err := openStore(ctx, env)
+	if err != nil {
+		return err
+	}
+	return readBackup(path, func(h *tar.Header, r io.Reader) error {
+		key, ok := strings.CutPrefix(h.Name, storagePrefix)
+		if !ok {
 			return nil
 		}
-
-		f, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer f.Close()
-
-		_, err = io.Copy(tw, f)
-		return err
+		return store.Put(ctx, key, r, h.Size, h.PAXRecords[contentTypeAttr])
 	})
-}
-
-func copyDir(src, dst string) error {
-	return filepath.Walk(src, func(path string, info os.FileInfo, err error) error {
-		if err != nil {
-			return err
-		}
-
-		relPath, err := filepath.Rel(src, path)
-		if err != nil {
-			return err
-		}
-
-		targetPath := filepath.Join(dst, relPath)
-
-		if info.IsDir() {
-			return os.MkdirAll(targetPath, 0755)
-		}
-
-		srcFile, err := os.Open(path)
-		if err != nil {
-			return err
-		}
-		defer srcFile.Close()
-
-		dstFile, err := os.OpenFile(targetPath, os.O_CREATE|os.O_WRONLY|os.O_TRUNC, info.Mode())
-		if err != nil {
-			return err
-		}
-		defer dstFile.Close()
-
-		_, err = io.Copy(dstFile, srcFile)
-		return err
-	})
-}
-
-func getEnvValue(envFile, key string) string {
-	data, err := os.ReadFile(envFile)
-	if err != nil {
-		return ""
-	}
-
-	for _, line := range strings.Split(string(data), "\n") {
-		line = strings.TrimSpace(line)
-		if strings.HasPrefix(line, "#") || line == "" {
-			continue
-		}
-		parts := strings.SplitN(line, "=", 2)
-		if len(parts) == 2 && strings.TrimSpace(parts[0]) == key {
-			return strings.TrimSpace(parts[1])
-		}
-	}
-
-	return ""
 }

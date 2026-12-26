@@ -5,10 +5,18 @@
 package cli
 
 import (
+	"bytes"
+	"errors"
+	"flag"
 	"fmt"
+	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"runtime"
+	"strings"
+
+	"github.com/tsdlamongan/whcms/backend/internal/platform/config"
 )
 
 // Overridden at release time via -ldflags -X (only works on vars).
@@ -18,7 +26,15 @@ var (
 	GitCommit = "dev"
 )
 
+// Run executes the subcommand in args[1].
 func Run(args []string) error {
+	if err := dispatch(args); err != nil && !errors.Is(err, flag.ErrHelp) {
+		return err
+	}
+	return nil
+}
+
+func dispatch(args []string) error {
 	if len(args) < 2 {
 		return printUsage()
 	}
@@ -56,46 +72,27 @@ func printUsage() error {
 Usage:
   whcms <command> [options]
 
-Commands:
-  install       Install WHCMS (Postgres, Redis, RustFS, build binaries, setup services)
+Commands (run as root):
+  install       Install the API, the worker, and Postgres/Redis/RustFS
   update        Update WHCMS to the latest version
-  status        Show status of all WHCMS services
-  logs          Tail logs from WHCMS services
-  backup        Backup database and storage
-  restore       Restore from backup
-  reset-admin   Reset admin password
-  uninstall     Remove WHCMS installation
+  status        Show the status of all WHCMS services
+  logs          Show the API and worker logs
+  backup        Back up the database, configuration and stored files
+  restore       Restore from a backup
+  reset-admin   Reset an admin or staff password
+  uninstall     Remove WHCMS, keeping its data, configuration and backups
   version       Show version information
   help          Show this help message
 
-Install Options:
-  --non-interactive       Skip prompts, use defaults
-  --domain <domain>       Set domain (e.g., billing.example.com)
-  --email <email>         Admin email
-  --password <password>   Admin password
-  --skip-deps             Skip installing Postgres/Redis/RustFS (assume already installed)
-  --port <port>           API port (default: 8080)
-
-Update Options:
-  --version <version>     Update to specific version (default: latest)
-  --check                 Check for updates without installing
-
-Status Options:
-  --json                  Output in JSON format
-
-Backup Options:
-  --output <path>         Output file path (default: ./whcms-backup-<timestamp>.tar.gz)
-  --no-storage            Skip file storage backup
-
-Restore Options:
-  --input <path>          Backup file to restore from
+Run 'whcms <command> --help' for the options of a command. The admin password
+is read from WHCMS_ADMIN_PASSWORD or asked for; it is never a flag, because
+command lines are visible to every user of the host.
 
 Examples:
   whcms install --domain billing.example.com --email admin@example.com
-  whcms update
-  whcms status
-  whcms backup --output /backups/whcms-backup.tar.gz
-  whcms reset-admin --email admin@example.com --password newpassword
+  whcms update --check
+  whcms backup --output /backups/whcms.tar.gz
+  whcms reset-admin --email admin@example.com
 
 Documentation: https://github.com/tsdlamongan/whcms
 `, Version, shortCommit())
@@ -125,4 +122,58 @@ func shortCommit() string {
 		n = 7
 	}
 	return GitCommit[:n]
+}
+
+// Every contact with the host goes through these variables. TestMain replaces
+// them, so a test cannot run a command or write outside its temp directory.
+var (
+	runCmd = func(stdin io.Reader, stdout io.Writer, name string, args ...string) error {
+		cmd := exec.Command(name, args...)
+		cmd.Stdin, cmd.Stdout, cmd.Stderr = stdin, stdout, os.Stderr
+		if err := cmd.Run(); err != nil {
+			return fmt.Errorf("%s %s: %w", name, strings.Join(args, " "), err)
+		}
+		return nil
+	}
+	commandExists = func(name string) bool {
+		_, err := exec.LookPath(name)
+		return err == nil
+	}
+	isRoot         = func() bool { return os.Geteuid() == 0 }
+	systemdUnitDir = "/etc/systemd/system"
+	cliLink        = "/usr/local/bin/whcms"
+)
+
+func run(name string, args ...string) error {
+	return runCmd(nil, os.Stdout, name, args...)
+}
+
+func output(name string, args ...string) (string, error) {
+	var out bytes.Buffer
+	err := runCmd(nil, &out, name, args...)
+	return strings.TrimSpace(out.String()), err
+}
+
+// composeArgs targets the Postgres/Redis/RustFS containers of installDir.
+func composeArgs(installDir string, args ...string) []string {
+	return append([]string{
+		"compose", "--env-file", envPath(installDir),
+		"-f", filepath.Join(installDir, "config", "docker-compose.yml"),
+	}, args...)
+}
+
+func envPath(installDir string) string {
+	return filepath.Join(installDir, "config", "whcms.env")
+}
+
+// requireInstall returns the configuration of the installation in installDir.
+func requireInstall(installDir string) (map[string]string, error) {
+	if !isRoot() {
+		return nil, errors.New("this command must run as root")
+	}
+	env, err := config.ReadEnvFile(envPath(installDir))
+	if err != nil {
+		return nil, fmt.Errorf("no WHCMS installation in %s, run 'whcms install' first: %w", installDir, err)
+	}
+	return env, nil
 }
