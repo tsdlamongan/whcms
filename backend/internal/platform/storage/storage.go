@@ -126,3 +126,31 @@ func (s *S3) Healthy(ctx context.Context) error {
 	}
 	return nil
 }
+
+// Walk calls fn for every object in the bucket (used by `whcms backup`).
+func (s *S3) Walk(ctx context.Context, fn func(key, contentType string, size int64, r io.Reader) error) error {
+	ctx, cancel := context.WithCancel(ctx) // stops the listing when fn fails
+	defer cancel()
+	for item := range s.client.ListObjects(ctx, s.bucket, minio.ListObjectsOptions{Recursive: true}) {
+		if item.Err != nil {
+			return fmt.Errorf("storage: list: %w", item.Err)
+		}
+		if err := s.walkOne(ctx, item.Key, fn); err != nil {
+			return fmt.Errorf("storage: walk %s: %w", item.Key, err)
+		}
+	}
+	return nil
+}
+
+func (s *S3) walkOne(ctx context.Context, key string, fn func(key, contentType string, size int64, r io.Reader) error) error {
+	obj, err := s.client.GetObject(ctx, s.bucket, key, minio.GetObjectOptions{})
+	if err != nil {
+		return err
+	}
+	defer func() { _ = obj.Close() }()
+	info, err := obj.Stat()
+	if err != nil {
+		return err
+	}
+	return fn(key, info.ContentType, info.Size, obj)
+}
