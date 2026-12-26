@@ -112,7 +112,10 @@ func getInstallDir() string {
 	if dir := os.Getenv("WHCMS_HOME"); dir != "" {
 		return dir
 	}
-	home, _ := os.UserHomeDir()
+	home, err := os.UserHomeDir()
+	if err != nil { // cloud-init runs without HOME, and systemd needs an absolute path
+		home = "/root"
+	}
 	return filepath.Join(home, ".whcms")
 }
 

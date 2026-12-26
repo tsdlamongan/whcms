@@ -292,6 +292,8 @@ func TestCommandsNeedRootAndAnInstallation(t *testing.T) {
 func TestGetInstallDir(t *testing.T) {
 	t.Setenv("WHCMS_HOME", "")
 	assert.True(t, strings.HasSuffix(getInstallDir(), ".whcms"))
+	t.Setenv("HOME", "")
+	assert.Equal(t, "/root/.whcms", getInstallDir())
 	t.Setenv("WHCMS_HOME", "/opt/whcms")
 	assert.Equal(t, "/opt/whcms", getInstallDir())
 }
