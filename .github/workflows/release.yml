@@ -37,7 +37,31 @@ jobs:
             esac
           done
 
+      - uses: actions/setup-go@v7
+        with:
+          go-version-file: backend/go.mod
+          cache-dependency-path: backend/go.sum
+
+      # Archives for scripts/install.sh and `whcms update`, which expect these names.
+      - name: Build the bare-metal archives
+        run: |
+          pkg=github.com/tsdlamongan/whcms/backend/internal/cli
+          mkdir dist
+          for arch in amd64 arm64; do
+            stage="$(mktemp -d)"
+            (
+              cd backend
+              export CGO_ENABLED=0 GOOS=linux GOARCH="$arch"
+              go build -trimpath -o "$stage/whcms" -ldflags "-s -w -X $pkg.Version=${GITHUB_REF_NAME#v} \
+                -X $pkg.GitCommit=$GITHUB_SHA -X $pkg.BuildDate=$(date -u +%Y-%m-%dT%H:%M:%SZ)" ./cmd/cli
+              go build -trimpath -ldflags "-s -w" -o "$stage/whcms-api" ./cmd/api
+              go build -trimpath -ldflags "-s -w" -o "$stage/whcms-worker" ./cmd/worker
+            )
+            tar -czf "dist/whcms-linux-$arch.tar.gz" -C "$stage" whcms whcms-api whcms-worker
+          done
+          cd dist && sha256sum whcms-linux-*.tar.gz > checksums.txt
+
       - name: Create the GitHub release
         run: |
           case "$GITHUB_REF_NAME" in *-*) pre=--prerelease ;; *) pre= ;; esac
-          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $pre
+          gh release create "$GITHUB_REF_NAME" --verify-tag --generate-notes $pre dist/*

@@ -19,6 +19,7 @@ mock-first external integrations; **IDR-only** money as `int64` whole rupiah (cu
   /cmd/worker               asynq worker + scheduler entrypoint
   /cmd/seed                 dev/E2E seeder
   /cmd/migrate              standalone migration runner (the API also migrates on startup)
+  /cmd/cli                  `whcms` command: bare-metal install, update, backup, restore (internal/cli)
   /internal/domain          entities, enums, state machines, money, business rules (foundation-owned)
   /internal/ports           ALL interfaces: repos, integrations, infra (foundation-owned; modules read-only)
   /internal/jobs            asynq task type constants + payload structs (foundation-owned)

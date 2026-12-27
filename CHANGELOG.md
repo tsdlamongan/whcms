@@ -54,8 +54,13 @@ All notable changes to WHCMS are documented here. The format follows
   GitHub release.
 - Go 1.26.12 is the new minimum. It fixes six vulnerabilities in the Go standard
   library, and CI now runs `govulncheck`.
+- The GitHub release also contains Linux archives (amd64, arm64) with the `whcms`
+  command, the API and the worker.
 
 ### Added
+- `whcms`, a command that installs, updates, backs up, restores and removes the API
+  and worker on a Linux server without Compose files to write, and
+  `scripts/install.sh` to get it. The frontend is not part of it.
 - Domain sniper (admin side): background hunts that keep trying to register a
   dropping domain until the registrar accepts it. A supervisor in the worker
   claims hunts under a Postgres lease (restart/second-worker safe), probes
