@@ -361,7 +361,7 @@ close, list/detail (no internal notes). Ticket number TKT counter. Status transi
 staff reply → answered; close → closed (either side). Staff/admin: list (filters status/dept/assigned), assign,
 reply (is_internal flag), status set, detail incl. internal notes. Notifications: ticket_opened (to dept email +
 client ack), ticket_replied (to client on staff reply; to assigned staff/dept on client reply). Attachment download:
-GET /tickets/:id/attachments/:idx → presigned URL redirect (ownership checked).
+GET /tickets/:id/attachments/:idx → file stream (ownership checked).
 
 ### M-NOTIFICATIONS `internal/modules/notifications`
 FR-NOTIF-001..005. Implements NotificationSender: SendTemplate(userID, key, data): load user+client (locale

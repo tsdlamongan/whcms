@@ -108,7 +108,7 @@ calls its own +server.ts proxy hitting GET /api/v1/payments/return mapping → t
 ### FE-CLIENT-SUPPORT — `(client)/support/**`
 List (status filter tabs), `/support/new` (department select GET /ticket-departments, subject, priority, message,
 file input multi w/ ext/size hints; multipart POST /tickets), detail `[id]`: thread (replies chronological,
-attachments as links via presign redirect endpoint), reply box w/ attachments, close button. Status badge mapping
+attachments as links via the download proxy), reply box w/ attachments, close button. Status badge mapping
 open/answered/customer_reply/closed.
 
 ### FE-ADMIN-CORE — `/admin` dashboard, `/admin/clients/**`, `/admin/orders/**`, owns `(admin)/admin/+layout.svelte` + admin nav

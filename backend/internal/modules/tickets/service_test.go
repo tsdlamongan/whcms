@@ -832,7 +832,7 @@ func repliesWithAttachments() []domain.TicketReply {
 	}
 }
 
-func TestAttachmentURLClient(t *testing.T) {
+func TestDownloadAttachmentClient(t *testing.T) {
 	e := newFixture()
 	e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) { return openTicket(), nil }
 	var gotInternal bool
@@ -840,29 +840,22 @@ func TestAttachmentURLClient(t *testing.T) {
 		gotInternal = includeInternal
 		return repliesWithAttachments(), nil
 	}
-	var presigned string
-	var gotOpts ports.PresignOptions
-	e.storage.PresignGetFn = func(ctx context.Context, key string, ttl time.Duration, opts ...ports.PresignOption) (string, error) {
-		presigned = key
-		assert.Equal(t, 15*time.Minute, ttl)
-		for _, o := range opts {
-			o(&gotOpts)
-		}
-		return "https://s3/" + key, nil
+	var gotKey string
+	e.storage.GetFn = func(ctx context.Context, key string) (io.ReadCloser, error) {
+		gotKey = key
+		return io.NopCloser(strings.NewReader("pdf bytes")), nil
 	}
-	url, err := e.service().AttachmentURL(context.Background(), 7, 11, 1)
+	rc, filename, err := e.service().DownloadAttachment(context.Background(), 7, 11, 1)
 	require.NoError(t, err)
 	assert.False(t, gotInternal, "client path must not see internal attachments")
-	assert.Equal(t, "tickets/TKT-000042/u2-b.pdf", presigned)
-	assert.Equal(t, "https://s3/tickets/TKT-000042/u2-b.pdf", url)
-	// Download must always force a safe content type and an "attachment"
-	// disposition, regardless of what content-type the object was stored
-	// with (defense-in-depth against stored XSS).
-	assert.Equal(t, "application/pdf", gotOpts.ResponseContentType)
-	assert.Equal(t, `attachment; filename="b.pdf"`, gotOpts.ResponseContentDisposition)
+	assert.Equal(t, "tickets/TKT-000042/u2-b.pdf", gotKey)
+	assert.Equal(t, "b.pdf", filename)
+	body, err := io.ReadAll(rc)
+	require.NoError(t, err)
+	assert.Equal(t, "pdf bytes", string(body))
 }
 
-func TestAttachmentURLStaffSeesInternal(t *testing.T) {
+func TestDownloadAttachmentStaffSeesInternal(t *testing.T) {
 	e := newFixture()
 	e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) { return openTicket(), nil }
 	var gotInternal bool
@@ -870,29 +863,29 @@ func TestAttachmentURLStaffSeesInternal(t *testing.T) {
 		gotInternal = includeInternal
 		return repliesWithAttachments(), nil
 	}
-	_, err := e.service().AttachmentURL(context.Background(), 0, 11, 0)
+	_, _, err := e.service().DownloadAttachment(context.Background(), 0, 11, 0)
 	require.NoError(t, err)
 	assert.True(t, gotInternal)
 }
 
-func TestAttachmentURLOutOfRange(t *testing.T) {
+func TestDownloadAttachmentOutOfRange(t *testing.T) {
 	e := newFixture()
 	e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) { return openTicket(), nil }
 	e.tickets.ListRepliesFn = func(ctx context.Context, ticketID int64, includeInternal bool) ([]domain.TicketReply, error) {
 		return repliesWithAttachments(), nil
 	}
-	_, err := e.service().AttachmentURL(context.Background(), 7, 11, 2)
+	_, _, err := e.service().DownloadAttachment(context.Background(), 7, 11, 2)
 	requireCode(t, err, apperr.CodeNotFound)
 }
 
-func TestAttachmentURLOwnership(t *testing.T) {
+func TestDownloadAttachmentOwnership(t *testing.T) {
 	e := newFixture()
 	e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) {
 		tk := openTicket()
 		tk.ClientID = ptr(int64(99))
 		return tk, nil
 	}
-	_, err := e.service().AttachmentURL(context.Background(), 7, 11, 0)
+	_, _, err := e.service().DownloadAttachment(context.Background(), 7, 11, 0)
 	requireCode(t, err, apperr.CodeNotFound)
 }
 

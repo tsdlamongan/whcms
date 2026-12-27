@@ -2,6 +2,7 @@ package tickets
 
 import (
 	"context"
+	"io"
 	"mime/multipart"
 	"strconv"
 	"strings"
@@ -40,7 +41,7 @@ type TicketService interface {
 	AdminReply(ctx context.Context, actorUserID, ticketID int64, in ReplyInput, files []AttachmentUpload) (*TicketDetail, error)
 	SetStatus(ctx context.Context, actorUserID, ticketID int64, in SetStatusInput) (*domain.Ticket, error)
 	SetPriority(ctx context.Context, actorUserID, ticketID int64, in SetPriorityInput) (*domain.Ticket, error)
-	AttachmentURL(ctx context.Context, clientID, ticketID int64, idx int) (string, error)
+	DownloadAttachment(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error)
 	ListDepartments(ctx context.Context, activeOnly bool) ([]domain.TicketDepartment, error)
 	CreateDepartment(ctx context.Context, actorUserID int64, in DepartmentInput) (*domain.TicketDepartment, error)
 	UpdateDepartment(ctx context.Context, actorUserID, id int64, in DepartmentInput) (*domain.TicketDepartment, error)
@@ -282,8 +283,8 @@ func (h *Handler) MyClose(c fiber.Ctx) error {
 	return httpx.OK(c, ticket)
 }
 
-// MyAttachment redirects to a presigned download URL (ownership checked,
-// internal-note attachments unreachable).
+// MyAttachment streams an attachment (ownership checked, internal-note
+// attachments unreachable).
 func (h *Handler) MyAttachment(c fiber.Ctx) error {
 	id := httpx.MustIdentity(c)
 	return h.attachment(c, id.ClientID)
@@ -410,8 +411,8 @@ func (h *Handler) AdminSetPriority(c fiber.Ctx) error {
 	return httpx.OK(c, ticket)
 }
 
-// AdminAttachment redirects staff to a presigned download URL (all
-// attachments, including internal notes).
+// AdminAttachment streams an attachment to staff (all attachments, including
+// internal notes).
 func (h *Handler) AdminAttachment(c fiber.Ctx) error {
 	return h.attachment(c, 0)
 }
@@ -425,11 +426,15 @@ func (h *Handler) attachment(c fiber.Ctx, clientID int64) error {
 	if err != nil || idx < 0 {
 		return apperr.Validation("invalid idx")
 	}
-	url, err := h.svc.AttachmentURL(c.Context(), clientID, ticketID, idx)
+	rc, filename, err := h.svc.DownloadAttachment(c.Context(), clientID, ticketID, idx)
 	if err != nil {
 		return err
 	}
-	return c.Redirect().Status(fiber.StatusFound).To(url)
+	// Never trust the stored content type: a spoofed upload must download, not
+	// render inline (stored XSS).
+	c.Set(fiber.HeaderContentType, safeContentType(filename))
+	c.Set(fiber.HeaderContentDisposition, contentDispositionAttachment(filename))
+	return c.SendStream(rc)
 }
 
 // Departments (admin)

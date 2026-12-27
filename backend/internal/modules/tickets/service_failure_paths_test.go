@@ -7,11 +7,9 @@ import (
 	"io"
 	"strings"
 	"testing"
-	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/modules/tickets"
-	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 
 	"github.com/stretchr/testify/assert"
@@ -268,32 +266,32 @@ func TestSetStatusUpdateError(t *testing.T) {
 	require.ErrorIs(t, err, errBoom)
 }
 
-func TestAttachmentURLErrors(t *testing.T) {
+func TestDownloadAttachmentErrors(t *testing.T) {
 	t.Run("replies fail", func(t *testing.T) {
 		e := newFixture()
 		e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) { return openTicket(), nil }
 		e.tickets.ListRepliesFn = func(ctx context.Context, ticketID int64, includeInternal bool) ([]domain.TicketReply, error) {
 			return nil, errBoom
 		}
-		_, err := e.service().AttachmentURL(context.Background(), 7, 11, 0)
+		_, _, err := e.service().DownloadAttachment(context.Background(), 7, 11, 0)
 		require.ErrorIs(t, err, errBoom)
 	})
-	t.Run("presign fails", func(t *testing.T) {
+	t.Run("storage fails", func(t *testing.T) {
 		e := newFixture()
 		e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) { return openTicket(), nil }
 		e.tickets.ListRepliesFn = func(ctx context.Context, ticketID int64, includeInternal bool) ([]domain.TicketReply, error) {
 			return repliesWithAttachments(), nil
 		}
-		e.storage.PresignGetFn = func(ctx context.Context, key string, ttl time.Duration, opts ...ports.PresignOption) (string, error) {
-			return "", errBoom
+		e.storage.GetFn = func(ctx context.Context, key string) (io.ReadCloser, error) {
+			return nil, errBoom
 		}
-		_, err := e.service().AttachmentURL(context.Background(), 7, 11, 0)
+		_, _, err := e.service().DownloadAttachment(context.Background(), 7, 11, 0)
 		requireCode(t, err, apperr.CodeInternal)
 	})
 	t.Run("negative idx", func(t *testing.T) {
 		e := newFixture()
 		e.tickets.GetByIDFn = func(ctx context.Context, id int64) (*domain.Ticket, error) { return openTicket(), nil }
-		_, err := e.service().AttachmentURL(context.Background(), 7, 11, -1)
+		_, _, err := e.service().DownloadAttachment(context.Background(), 7, 11, -1)
 		requireCode(t, err, apperr.CodeNotFound)
 	})
 }

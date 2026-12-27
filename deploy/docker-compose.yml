@@ -136,7 +136,7 @@ services:
     volumes:
       - rustfsdata:/data
     ports:
-      # Published so presigned URLs / manual S3 inspection work from the host.
+      # Published so manual S3 inspection works from the host.
       # Override RUSTFS_HOST_PORT if a local RustFS already occupies 9000.
       - "${RUSTFS_HOST_PORT:-9000}:9000"
     healthcheck:

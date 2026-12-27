@@ -145,6 +145,8 @@ All notable changes to WHCMS are documented here. The format follows
   `make format` formats both sides.
 
 ### Fixed
+- Ticket attachments download again when the storage endpoint is not reachable from
+  the browser: the API streams the file instead of redirecting to storage.
 - Staff permissions: every module after the catalog also asked for the
   `products` permission, so staff without it got 403 on orders, invoices,
   servers, domains and tickets. Each permission now covers its own module only.
