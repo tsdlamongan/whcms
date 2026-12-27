@@ -37,13 +37,14 @@
 	const saveHandler: SubmitFunction = () => {
 		saving = true;
 		return async ({ result, update }) => {
+			// Reload first: it rewrites the fields, and would undo an edit made after the toast.
+			await update({ reset: false, navigate: false });
 			saving = false;
 			if (result.type === 'success') toast.success('Hunt settings saved');
 			else if (result.type === 'failure') {
 				const d = result.data as { errorMessage?: string } | undefined;
 				toast.error(d?.errorMessage ?? 'Could not save the settings');
 			}
-			await update({ reset: false, navigate: false });
 		};
 	};
 </script>
