@@ -192,9 +192,29 @@ password; set `WHCMS_ADMIN_PASSWORD` and pass `--non-interactive` for scripts.
 **The frontend is not included.** Run it separately, for example from the
 published image, with `API_URL` set to this API and `ORIGIN` to its own URL.
 
-Running the installer again replaces the binaries and keeps
-`config/whcms.env`. Back that file up: it holds `APP_ENCRYPTION_KEY`, without
-which the encrypted values in the database are lost.
+**Put TLS in front.** The API listens on all interfaces over plain HTTP. In
+production, run a reverse proxy with a certificate in front of it (nginx, Caddy,
+Traefik) and block the API port (default 8080) from outside in the firewall. The
+installer writes `http://` addresses, so change these two in `config/whcms.env`
+(in the install directory) to the public ones:
+
+```bash
+# Payment gateways send their callbacks here
+APP_BASE_URL=https://api.example.com
+# Links in emails and the return page after payment
+FRONTEND_URL=https://billing.example.com
+```
+
+Then run `sudo systemctl restart whcms-api whcms-worker`, and set `ORIGIN` of the
+frontend to the same address as `FRONTEND_URL`.
+
+**Upgrade with `whcms update`.** It backs up the database first and goes back to
+the previous binaries when the new version does not start. Running `install.sh`
+again also replaces the binaries and keeps `config/whcms.env`, but makes no
+backup.
+
+Back up `config/whcms.env`: it holds `APP_ENCRYPTION_KEY`, without which the
+encrypted values in the database are lost.
 
 | Command (as root) | What it does |
 |---|---|
