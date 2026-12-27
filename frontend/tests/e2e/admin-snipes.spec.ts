@@ -427,6 +427,13 @@ test.describe('admin domain snipes', () => {
 		const field = page.getByTestId('snipe-setting-max_active_per_client');
 		await expect(field).toHaveValue('5');
 		await field.fill('6');
+		// Slow down the reload after the save, to check below that it does not
+		// overwrite what is typed once the page says "saved".
+		await page.route('**/admin/snipes/__data.json*', async (route) => {
+			await new Promise((resolve) => setTimeout(resolve, 500));
+			await route.continue();
+		});
+		const reloaded = page.waitForResponse('**/admin/snipes/__data.json*');
 		await page.getByTestId('snipe-settings-save').click();
 		await expect(page.getByText('Hunt settings saved')).toBeVisible({ timeout: 10_000 });
 
@@ -435,7 +442,8 @@ test.describe('admin domain snipes', () => {
 		expect(group.max_active_per_client).toBe(6);
 
 		// A blank box is rejected, not silently saved as 0.
-		await page.getByTestId('snipe-setting-max_active_per_client').fill('');
+		await field.fill('');
+		await (await reloaded).finished();
 		await page.getByTestId('snipe-settings-save').click();
 		await expect(page.getByText(/must be a number/i)).toBeVisible({ timeout: 10_000 });
 		const kept = await api.get(adminApi('/settings'), { headers: authHeaders(token) });
