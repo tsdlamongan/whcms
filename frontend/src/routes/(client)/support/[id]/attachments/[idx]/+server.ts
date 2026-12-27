@@ -4,20 +4,19 @@ import type { RequestHandler } from './$types';
 
 /**
  * Attachment download proxy. The browser cannot attach the Bearer token, so this
- * handler asks the Go API for the attachment and forwards the browser to it.
+ * handler asks the Go API for the attachment and streams it back.
  *
  * Real upstream contract (backend/internal/modules/tickets/handler.go):
  *   GET /api/v1/tickets/:id/attachments/:idx  (idx = position over the visible
  *   thread's attachments, as returned in each reply's AttachmentView.index -
  *   NOT a query-string object key, despite docs/RECONCILE.md's earlier guess).
- * Response is always a 302/303 redirect to a presigned S3 URL.
+ * Response is the file itself: the storage endpoint is usually not reachable
+ * from the browser, so never redirect there.
  */
 export const GET: RequestHandler = async (event) => {
 	if (!event.locals.user) {
 		redirect(303, `/login?redirect=${encodeURIComponent(event.url.pathname + event.url.search)}`);
 	}
-
-	const filename = event.url.searchParams.get('filename') ?? '';
 
 	const upstreamUrl = new URL(
 		`${apiUrl()}/api/v1/tickets/${event.params.id}/attachments/${event.params.idx}`
@@ -36,31 +35,14 @@ export const GET: RequestHandler = async (event) => {
 		error(502, 'attachment service unreachable');
 	}
 
-	const location = upstream.headers.get('location');
-	if (location) redirect(303, location, { external: true });
-
 	if (!upstream.ok) {
 		error(upstream.status === 404 ? 404 : 502, 'attachment unavailable');
 	}
 
-	const contentType = upstream.headers.get('content-type') ?? '';
-	if (contentType.includes('application/json')) {
-		const body = (await upstream.json().catch(() => null)) as {
-			data?: { url?: string; download_url?: string } | null;
-		} | null;
-		const url = body?.data?.url ?? body?.data?.download_url;
-		if (typeof url === 'string' && url) redirect(303, url, { external: true });
-		error(502, 'attachment unavailable');
-	}
-
-	// Backend streamed the file directly - pipe it through with its headers.
-	const headers = new Headers();
-	if (contentType) headers.set('content-type', contentType);
-	const disposition = upstream.headers.get('content-disposition');
-	if (disposition) {
-		headers.set('content-disposition', disposition);
-	} else if (filename) {
-		headers.set('content-disposition', `inline; filename="${filename.replaceAll('"', '')}"`);
+	const headers = new Headers({ 'cache-control': 'private, no-store' });
+	for (const name of ['content-type', 'content-disposition']) {
+		const value = upstream.headers.get(name);
+		if (value) headers.set(name, value);
 	}
 	return new Response(upstream.body, { status: 200, headers });
 };

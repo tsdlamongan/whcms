@@ -3,8 +3,8 @@
 // creation/reply/close with multipart attachments stored in S3
 // (tickets/<ticket_number>/<uuid>-<filename>, extension/size validated from
 // settings), staff/admin ticket management (filters, assignment, replies with
-// internal notes, status changes) and attachment downloads via presigned URL
-// redirects with ownership checks.
+// internal notes, status changes) and attachment downloads streamed from
+// storage with ownership checks.
 //
 // Route table (mounted on the /api/v1 group by the composition root):
 //
@@ -14,13 +14,13 @@
 //	GET    /tickets/:id                            detail, no internal notes   [client]
 //	POST   /tickets/:id/replies                    reply (multipart)           [client]
 //	POST   /tickets/:id/close                      close ticket                [client]
-//	GET    /tickets/:id/attachments/:idx           presigned redirect          [client]
+//	GET    /tickets/:id/attachments/:idx           file download               [client]
 //	GET    /admin/tickets                          list w/ filters             [perm: support]
 //	GET    /admin/tickets/:id                      detail incl internal notes  [perm: support]
 //	POST   /admin/tickets/:id/assign               assign staff                [perm: support]
 //	POST   /admin/tickets/:id/replies              reply / internal note       [perm: support]
 //	POST   /admin/tickets/:id/status               set status                  [perm: support]
-//	GET    /admin/tickets/:id/attachments/:idx     presigned redirect          [perm: support]
+//	GET    /admin/tickets/:id/attachments/:idx     file download               [perm: support]
 //	GET    /admin/ticket-departments               all departments             [admin]
 //	POST   /admin/ticket-departments               create department           [admin]
 //	PATCH  /admin/ticket-departments/:id           update department           [admin]
@@ -36,10 +36,10 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"io"
 	"path/filepath"
 	"strconv"
 	"strings"
-	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/platform/validate"
@@ -48,9 +48,6 @@ import (
 
 	"github.com/google/uuid"
 )
-
-// presignTTL is how long attachment download URLs stay valid.
-const presignTTL = 15 * time.Minute
 
 // maxAttachments is the maximum number of files per message.
 const maxAttachments = 5
@@ -66,7 +63,7 @@ const defaultMaxAttachmentMB = 8
 // client-supplied multipart Content-Type header is never trusted (it is
 // attacker-controlled and can be spoofed independently of the file's real
 // bytes/extension, e.g. a ".txt" upload sent with "Content-Type: text/html"),
-// so both upload (storeAttachments) and download (AttachmentURL) derive the
+// so both upload (storeAttachments) and download (the handler) derive the
 // content type from this allowlist instead. Anything not listed here falls
 // back to application/octet-stream, which browsers never render inline.
 var safeExtensionContentTypes = map[string]string{
@@ -574,10 +571,11 @@ func (s *Service) SetPriority(ctx context.Context, actorUserID, ticketID int64, 
 
 // Attachments
 
-// AttachmentURL resolves attachment idx of a ticket to a presigned download
-// URL. clientID != 0 enforces ownership and hides internal-note attachments;
-// clientID == 0 is the staff path (all attachments).
-func (s *Service) AttachmentURL(ctx context.Context, clientID, ticketID int64, idx int) (string, error) {
+// DownloadAttachment opens attachment idx of a ticket and returns it with its
+// filename; the caller must Close the reader. clientID != 0 enforces ownership
+// and hides internal-note attachments; clientID == 0 is the staff path (all
+// attachments).
+func (s *Service) DownloadAttachment(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error) {
 	var (
 		ticket *domain.Ticket
 		err    error
@@ -589,33 +587,25 @@ func (s *Service) AttachmentURL(ctx context.Context, clientID, ticketID int64, i
 		ticket, err = s.getOwned(ctx, clientID, ticketID)
 	}
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	replies, err := s.d.Tickets.ListReplies(ctx, ticket.ID, includeInternal)
 	if err != nil {
-		return "", err
+		return nil, "", err
 	}
 	var atts []domain.TicketAttachment
 	for _, r := range replies {
 		atts = append(atts, decodeAttachments(r.Attachments)...)
 	}
 	if idx < 0 || idx >= len(atts) {
-		return "", apperr.NotFound("attachment")
+		return nil, "", apperr.NotFound("attachment")
 	}
 	att := atts[idx]
-	// Force a safe response Content-Type and an "attachment" disposition
-	// regardless of what content-type the object happens to be stored with,
-	// so the browser always downloads the file instead of rendering it
-	// inline (defense-in-depth against stored XSS via a spoofed upload
-	// content-type or legacy objects stored before this fix).
-	url, err := s.d.Storage.PresignGet(ctx, att.ObjectKey, presignTTL,
-		ports.WithResponseContentType(safeContentType(att.Filename)),
-		ports.WithResponseContentDisposition(contentDispositionAttachment(att.Filename)),
-	)
+	rc, err := s.d.Storage.Get(ctx, att.ObjectKey)
 	if err != nil {
-		return "", apperr.Internal(err)
+		return nil, "", apperr.Internal(err)
 	}
-	return url, nil
+	return rc, att.Filename, nil
 }
 
 // Departments

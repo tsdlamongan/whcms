@@ -229,12 +229,21 @@ test('client opens a ticket with an attachment, is notified, replies, transition
 	expect(firstHref, 'attachment href should be present').toBeTruthy();
 	expect(firstHref).toMatch(new RegExp(`^/admin/tickets/${ticketId}/attachments/\\d+\\?filename=`));
 
-	// Actually resolve the download proxy - it must redirect to a presigned
-	// URL, never 404 (exactly what silently broke under the old
-	// ?key=<object_key> shape, since the backend only ever registered
-	// /:id/attachments/:idx).
+	// The file must come from the app itself, never a redirect to the storage
+	// endpoint: that one is usually unreachable from the user's browser.
 	const download = await adminPage.request.get(firstHref!, { maxRedirects: 0 });
-	expect([301, 302, 303, 307, 308]).toContain(download.status());
+	expect(download.status()).toBe(200);
+	expect(download.headers()['content-disposition']).toContain('attachment;');
+	expect(await download.text()).toContain(subject);
+
+	const clientHref = await page
+		.locator('[data-testid^="ticket-attachment-"]')
+		.filter({ hasText: 'reply-attachment' })
+		.getAttribute('href');
+	const clientDownload = await page.request.get(clientHref!, { maxRedirects: 0 });
+	expect(clientDownload.status()).toBe(200);
+	expect(clientDownload.headers()['content-disposition']).toContain('attachment;');
+	expect(await clientDownload.text()).toBe(`reply attachment for ${subject}`);
 
 	await adminContext.close();
 

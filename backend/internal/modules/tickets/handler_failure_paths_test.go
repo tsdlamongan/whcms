@@ -7,6 +7,7 @@ package tickets_test
 
 import (
 	"context"
+	"io"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -161,8 +162,8 @@ func TestHandlerMyAttachmentInvalidID(t *testing.T) {
 
 func TestHandlerMyAttachmentServiceError(t *testing.T) {
 	svc := &fakeSvc{
-		AttachmentURLFn: func(ctx context.Context, clientID, ticketID int64, idx int) (string, error) {
-			return "", apperr.NotFound("attachment")
+		DownloadAttachmentFn: func(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error) {
+			return nil, "", apperr.NotFound("attachment")
 		},
 	}
 	resp, err := clientApp(svc).Test(httptest.NewRequest("GET", "/api/v1/tickets/11/attachments/9", nil))
@@ -273,8 +274,8 @@ func TestHandlerAdminAttachmentInvalidID(t *testing.T) {
 
 func TestHandlerAdminAttachmentServiceError(t *testing.T) {
 	svc := &fakeSvc{
-		AttachmentURLFn: func(ctx context.Context, clientID, ticketID int64, idx int) (string, error) {
-			return "", apperr.NotFound("attachment")
+		DownloadAttachmentFn: func(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error) {
+			return nil, "", apperr.NotFound("attachment")
 		},
 	}
 	resp, err := adminApp(svc).Test(httptest.NewRequest("GET", "/api/v1/admin/tickets/11/attachments/9", nil))

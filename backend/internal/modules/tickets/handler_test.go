@@ -81,22 +81,22 @@ func (m *fakeMW) RequireClient() fiber.Handler {
 
 // fakeSvc implements tickets.TicketService with function fields.
 type fakeSvc struct {
-	CreateTicketFn     func(ctx context.Context, clientID int64, in tickets.CreateTicketInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error)
-	ListMineFn         func(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Ticket, int64, error)
-	GetMineFn          func(ctx context.Context, clientID, ticketID int64) (*tickets.TicketDetail, error)
-	ReplyMineFn        func(ctx context.Context, clientID, ticketID int64, in tickets.ReplyInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error)
-	CloseMineFn        func(ctx context.Context, clientID, ticketID int64) (*domain.Ticket, error)
-	AdminListFn        func(ctx context.Context, f tickets.AdminListFilter) ([]domain.Ticket, int64, error)
-	AdminGetFn         func(ctx context.Context, ticketID int64) (*tickets.TicketDetail, error)
-	AssignFn           func(ctx context.Context, actorUserID, ticketID int64, in tickets.AssignInput) (*domain.Ticket, error)
-	AdminReplyFn       func(ctx context.Context, actorUserID, ticketID int64, in tickets.ReplyInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error)
-	SetStatusFn        func(ctx context.Context, actorUserID, ticketID int64, in tickets.SetStatusInput) (*domain.Ticket, error)
-	SetPriorityFn      func(ctx context.Context, actorUserID, ticketID int64, in tickets.SetPriorityInput) (*domain.Ticket, error)
-	AttachmentURLFn    func(ctx context.Context, clientID, ticketID int64, idx int) (string, error)
-	ListDepartmentsFn  func(ctx context.Context, activeOnly bool) ([]domain.TicketDepartment, error)
-	CreateDepartmentFn func(ctx context.Context, actorUserID int64, in tickets.DepartmentInput) (*domain.TicketDepartment, error)
-	UpdateDepartmentFn func(ctx context.Context, actorUserID, id int64, in tickets.DepartmentInput) (*domain.TicketDepartment, error)
-	DeleteDepartmentFn func(ctx context.Context, actorUserID, id int64) error
+	CreateTicketFn       func(ctx context.Context, clientID int64, in tickets.CreateTicketInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error)
+	ListMineFn           func(ctx context.Context, clientID int64, p ports.ListParams) ([]domain.Ticket, int64, error)
+	GetMineFn            func(ctx context.Context, clientID, ticketID int64) (*tickets.TicketDetail, error)
+	ReplyMineFn          func(ctx context.Context, clientID, ticketID int64, in tickets.ReplyInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error)
+	CloseMineFn          func(ctx context.Context, clientID, ticketID int64) (*domain.Ticket, error)
+	AdminListFn          func(ctx context.Context, f tickets.AdminListFilter) ([]domain.Ticket, int64, error)
+	AdminGetFn           func(ctx context.Context, ticketID int64) (*tickets.TicketDetail, error)
+	AssignFn             func(ctx context.Context, actorUserID, ticketID int64, in tickets.AssignInput) (*domain.Ticket, error)
+	AdminReplyFn         func(ctx context.Context, actorUserID, ticketID int64, in tickets.ReplyInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error)
+	SetStatusFn          func(ctx context.Context, actorUserID, ticketID int64, in tickets.SetStatusInput) (*domain.Ticket, error)
+	SetPriorityFn        func(ctx context.Context, actorUserID, ticketID int64, in tickets.SetPriorityInput) (*domain.Ticket, error)
+	DownloadAttachmentFn func(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error)
+	ListDepartmentsFn    func(ctx context.Context, activeOnly bool) ([]domain.TicketDepartment, error)
+	CreateDepartmentFn   func(ctx context.Context, actorUserID int64, in tickets.DepartmentInput) (*domain.TicketDepartment, error)
+	UpdateDepartmentFn   func(ctx context.Context, actorUserID, id int64, in tickets.DepartmentInput) (*domain.TicketDepartment, error)
+	DeleteDepartmentFn   func(ctx context.Context, actorUserID, id int64) error
 }
 
 func (f *fakeSvc) CreateTicket(ctx context.Context, clientID int64, in tickets.CreateTicketInput, files []tickets.AttachmentUpload) (*tickets.TicketDetail, error) {
@@ -176,11 +176,11 @@ func (f *fakeSvc) SetPriority(ctx context.Context, actorUserID, ticketID int64, 
 	return &domain.Ticket{}, nil
 }
 
-func (f *fakeSvc) AttachmentURL(ctx context.Context, clientID, ticketID int64, idx int) (string, error) {
-	if f.AttachmentURLFn != nil {
-		return f.AttachmentURLFn(ctx, clientID, ticketID, idx)
+func (f *fakeSvc) DownloadAttachment(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error) {
+	if f.DownloadAttachmentFn != nil {
+		return f.DownloadAttachmentFn(ctx, clientID, ticketID, idx)
 	}
-	return "", nil
+	return nil, "", nil
 }
 
 func (f *fakeSvc) ListDepartments(ctx context.Context, activeOnly bool) ([]domain.TicketDepartment, error) {
@@ -399,19 +399,25 @@ func TestHandlerMyClose(t *testing.T) {
 	assert.Equal(t, 200, resp.StatusCode)
 }
 
-func TestHandlerMyAttachmentRedirect(t *testing.T) {
+func TestHandlerMyAttachmentStreams(t *testing.T) {
 	svc := &fakeSvc{
-		AttachmentURLFn: func(ctx context.Context, clientID, ticketID int64, idx int) (string, error) {
+		DownloadAttachmentFn: func(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error) {
 			assert.Equal(t, int64(7), clientID)
 			assert.Equal(t, int64(11), ticketID)
 			assert.Equal(t, 1, idx)
-			return "https://s3.example/presigned", nil
+			return io.NopCloser(strings.NewReader("<script>")), "evil.html", nil
 		},
 	}
 	resp, err := clientApp(svc).Test(httptest.NewRequest("GET", "/api/v1/tickets/11/attachments/1", nil))
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusFound, resp.StatusCode)
-	assert.Equal(t, "https://s3.example/presigned", resp.Header.Get("Location"))
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Empty(t, resp.Header.Get("Location"), "the storage endpoint may be unreachable for the browser")
+	// Unsafe types must download, never render inline (stored XSS).
+	assert.Equal(t, "application/octet-stream", resp.Header.Get("Content-Type"))
+	assert.Equal(t, `attachment; filename="evil.html"`, resp.Header.Get("Content-Disposition"))
+	body, err := io.ReadAll(resp.Body)
+	require.NoError(t, err)
+	assert.Equal(t, "<script>", string(body))
 }
 
 func TestHandlerMyAttachmentInvalidIdx(t *testing.T) {
@@ -600,14 +606,15 @@ func TestHandlerAdminSetPriorityServiceError(t *testing.T) {
 func TestHandlerAdminAttachmentStaffPath(t *testing.T) {
 	var gotClient int64 = -1
 	svc := &fakeSvc{
-		AttachmentURLFn: func(ctx context.Context, clientID, ticketID int64, idx int) (string, error) {
+		DownloadAttachmentFn: func(ctx context.Context, clientID, ticketID int64, idx int) (io.ReadCloser, string, error) {
 			gotClient = clientID
-			return "https://s3.example/x", nil
+			return io.NopCloser(strings.NewReader("pdf")), "a.pdf", nil
 		},
 	}
 	resp, err := adminApp(svc).Test(httptest.NewRequest("GET", "/api/v1/admin/tickets/11/attachments/0", nil))
 	require.NoError(t, err)
-	assert.Equal(t, http.StatusFound, resp.StatusCode)
+	assert.Equal(t, http.StatusOK, resp.StatusCode)
+	assert.Equal(t, "application/pdf", resp.Header.Get("Content-Type"))
 	assert.Equal(t, int64(0), gotClient, "staff path passes clientID 0 (no ownership filter)")
 }
 

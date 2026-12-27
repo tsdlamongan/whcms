@@ -38,7 +38,7 @@ export interface Ticket {
  * GET /admin/tickets/:id embedded in each reply as {index, filename, size,
  * content_type} - index is the position used by
  * GET /admin/tickets/:id/attachments/:idx (no object_key is ever exposed to
- * clients/admins, only the resolved presigned-URL index).
+ * clients/admins, only the index).
  */
 export interface TicketAttachment {
 	index: number;
