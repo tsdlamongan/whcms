@@ -85,9 +85,23 @@ func TestRegisterForCustomerErrorWireDetail(t *testing.T) {
 		{
 			name: "422 validation is definitive",
 			handler: func(w http.ResponseWriter, r *http.Request) {
-				writeValidation(w, "Insufficient balance", nil)
+				writeValidation(w, "The name is reserved.", nil)
 			},
-			code: apperr.CodeValidation, status: 422, messageHas: "Insufficient balance",
+			code: apperr.CodeValidation, status: 422, messageHas: "reserved",
+		},
+		{
+			name: "422 without reseller balance waits for a top-up",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				writeValidation(w, "Insufficient reseller balance.", nil)
+			},
+			code: apperr.CodePaymentRequired, status: 422, messageHas: "Insufficient reseller balance",
+		},
+		{
+			name: "500 billing failure waits for a top-up and stays ambiguous",
+			handler: func(w http.ResponseWriter, r *http.Request) {
+				writeEnv(w, http.StatusInternalServerError, "Domain registration failed: x.id - Billing failure", nil)
+			},
+			code: apperr.CodePaymentRequired, status: 500, ambiguous: true, messageHas: "Billing failure",
 		},
 		{
 			name: "401 is definitive",

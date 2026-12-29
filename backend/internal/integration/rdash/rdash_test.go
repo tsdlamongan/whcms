@@ -413,7 +413,7 @@ func TestRegisterCustomerCreationFailurePropagates(t *testing.T) {
 	ae := requireAppErr(t, err, apperr.CodeValidation)
 	require.Len(t, ae.Details, 1)
 	assert.Equal(t, "email", ae.Details[0].Field)
-	assert.Equal(t, int32(2), f.hits.Load()) // GET /customers (lookup) + POST /customers
+	assert.Equal(t, int32(3), f.hits.Load()) // GET /customers (lookup) + POST /customers + a second lookup for the refused email
 }
 
 func TestRegisterBadExpiryDate(t *testing.T) {
@@ -1556,4 +1556,80 @@ func TestRedactFormMultiValue(t *testing.T) {
 	form := url.Values{"tag": {"a", "b"}}
 	got := redactForm(form).(map[string]any)
 	assert.Equal(t, []any{"a", "b"}, got["tag"])
+}
+
+// RDash answers "The voice is not valid phone number." to any separator.
+func TestRegisterSendsPhoneWithoutSeparators(t *testing.T) {
+	var sent string
+	f := newFixture(t, routes(t, map[string]http.HandlerFunc{
+		"POST /customers": func(w http.ResponseWriter, r *http.Request) {
+			sent = requireForm(t, r).Get("voice")
+			writeEnv(w, http.StatusOK, "ok", map[string]any{"id": 501})
+		},
+		"POST /domains": func(w http.ResponseWriter, r *http.Request) {
+			writeEnv(w, http.StatusOK, "ok", map[string]any{"id": 1, "name": "x.id", "status_label": "Active"})
+		},
+	}))
+	contact := sampleContact()
+	contact.Phone = "+62 (812) 3456-7890"
+	_, err := f.client.Register(context.Background(), ports.RegisterDomainRequest{Name: "x.id", Contact: contact})
+	require.NoError(t, err)
+	assert.Equal(t, "+6281234567890", sent)
+}
+
+// An order with two domains runs two register jobs at once. Both used to look
+// the customer up before either had created it.
+func TestConcurrentRegistrationsShareOneCustomer(t *testing.T) {
+	var created atomic.Int32
+	f := newFixture(t, routes(t, map[string]http.HandlerFunc{
+		"POST /customers": func(w http.ResponseWriter, r *http.Request) {
+			created.Add(1)
+			time.Sleep(50 * time.Millisecond) // keep the first call open until the second arrives
+			writeEnv(w, http.StatusOK, "ok", map[string]any{"id": 501})
+		},
+	}))
+	var wg sync.WaitGroup
+	for range 2 {
+		wg.Go(func() {
+			id, err := f.client.EnsureCustomer(context.Background(), sampleContact())
+			assert.NoError(t, err)
+			assert.EqualValues(t, 501, id)
+		})
+	}
+	wg.Wait()
+	assert.EqualValues(t, 1, created.Load())
+}
+
+func TestEnsureCustomerCreatedMeanwhile(t *testing.T) {
+	lookups := 0
+	refuse := func(field, message string) http.HandlerFunc {
+		return func(w http.ResponseWriter, r *http.Request) {
+			writeValidation(w, message, map[string][]string{field: {message}})
+		}
+	}
+	lookup := func(w http.ResponseWriter, r *http.Request) {
+		lookups++
+		data := []map[string]any{}
+		if lookups > 1 {
+			data = append(data, map[string]any{"id": 501, "email": "jane@example.test"})
+		}
+		_ = json.NewEncoder(w).Encode(map[string]any{"data": data})
+	}
+
+	f := newFixture(t, routes(t, map[string]http.HandlerFunc{
+		"GET /customers":  lookup,
+		"POST /customers": refuse("email", "Email has already on this reseller"),
+	}))
+	id, err := f.client.EnsureCustomer(context.Background(), sampleContact())
+	require.NoError(t, err)
+	assert.EqualValues(t, 501, id)
+
+	lookups = 0
+	f = newFixture(t, routes(t, map[string]http.HandlerFunc{
+		"GET /customers":  lookup,
+		"POST /customers": refuse("city", "The city field is required."),
+	}))
+	_, err = f.client.EnsureCustomer(context.Background(), sampleContact())
+	requireAppErr(t, err, apperr.CodeValidation)
+	assert.Equal(t, 1, lookups, "only a refused email is looked up again")
 }

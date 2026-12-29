@@ -225,6 +225,13 @@ func TestRDashCustomerCreate(t *testing.T) {
 		wantField(t, m, "success", false)
 	})
 
+	t.Run("phone number with separators rejected", func(t *testing.T) {
+		form := sampleCustomerForm()
+		form.Set("voice", "+62 812 3456 7890")
+		resp, _ := rdashForm(t, ts, http.MethodPost, "/v1/customers", form)
+		wantStatus(t, resp, http.StatusUnprocessableEntity)
+	})
+
 	t.Run("password mismatch rejected", func(t *testing.T) {
 		form := sampleCustomerForm()
 		form.Set("password_confirmation", "different")
