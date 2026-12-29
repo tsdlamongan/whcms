@@ -67,6 +67,10 @@
 		return data.sellableTlds.includes(ext) ? null : ext;
 	}
 	const hasUnsoldDomain = $derived(cart.items.some((item) => unsoldExtension(item) !== null));
+	// Carts saved before the EPP code became required can still hold one.
+	const hasTransferWithoutEpp = $derived(
+		cart.items.some((item) => item.item_type === 'domain_transfer' && !item.epp_code)
+	);
 	// Login, register and checkout each render their own Turnstile, but never
 	// more than one at a time, so a single flag gates whichever is on screen.
 	const captchaPending = $derived(
@@ -176,9 +180,17 @@
 											{t('orderfe.cart.docsNote')}
 										</div>
 									{/if}
-									{#if item.item_type === 'domain_transfer'}
+									{#if item.item_type === 'domain_transfer' && item.epp_code}
 										<div class="ca-muted" style="font-size:0.8rem;font-style:italic;">
-											{item.epp_code ? t('orderfe.cart.eppFilled') : t('orderfe.cart.eppMissing')}
+											{t('orderfe.cart.eppFilled')}
+										</div>
+									{:else if item.item_type === 'domain_transfer'}
+										<div
+											style="font-size:0.8rem;color:var(--ca-danger);"
+											role="alert"
+											data-testid={`cart-epp-missing-${index}`}
+										>
+											{t('orderfe.cart.eppMissing')}
 										</div>
 									{/if}
 									{#if item.domain_years && item.domain_years > 1}
@@ -698,7 +710,11 @@
 							<button
 								type="submit"
 								class="ca-btn ca-btn-success ca-btn-block ca-btn-lg"
-								disabled={checkingOut || cart.count === 0 || captchaPending || hasUnsoldDomain}
+								disabled={checkingOut ||
+									cart.count === 0 ||
+									captchaPending ||
+									hasUnsoldDomain ||
+									hasTransferWithoutEpp}
 								aria-busy={checkingOut}
 								data-testid="checkout-submit"
 							>

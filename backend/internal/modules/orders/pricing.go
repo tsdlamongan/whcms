@@ -426,24 +426,31 @@ func (s *Service) planDomain(ctx context.Context, it OrderItemRequest) (itemPlan
 		product = p
 	}
 
-	// Availability is mandatory for registrations (a transfer moves a name
-	// that is, by definition, already registered).
-	if !isTransfer {
-		res, err := s.d.Registrar.CheckAvailability(ctx, []string{name})
-		if err != nil {
-			return itemPlan{}, nil, err
+	eppCode := strings.TrimSpace(it.EPPCode)
+	if isTransfer && eppCode == "" {
+		fieldErr("epp_code", "the EPP code is required to transfer "+name)
+		return itemPlan{}, errs, nil
+	}
+
+	// A registration needs a free name, a transfer one that is registered.
+	res, err := s.d.Registrar.CheckAvailability(ctx, []string{name})
+	if err != nil {
+		return itemPlan{}, nil, err
+	}
+	available := false
+	for _, r := range res {
+		if strings.EqualFold(r.Name, name) {
+			available = r.Available
+			break
 		}
-		available := false
-		for _, r := range res {
-			if strings.EqualFold(r.Name, name) {
-				available = r.Available
-				break
-			}
-		}
-		if !available {
-			fieldErr("domain", "domain is not available for registration")
-			return itemPlan{}, errs, nil
-		}
+	}
+	switch {
+	case isTransfer && available:
+		fieldErr("domain", name+" is not registered yet, so it cannot be transferred. Order a registration instead")
+		return itemPlan{}, errs, nil
+	case !isTransfer && !available:
+		fieldErr("domain", "domain is not available for registration")
+		return itemPlan{}, errs, nil
 	}
 
 	// Requested, currently-active addons add their annual price on top -
@@ -459,8 +466,8 @@ func (s *Service) planDomain(ctx context.Context, it OrderItemRequest) (itemPlan
 	renewPerYear += addonTotal
 
 	opts := itemOptions{DomainYears: years, DomainAddons: it.DomainAddons, DomainRenewPerYear: renewPerYear}
-	if isTransfer && it.EPPCode != "" {
-		enc, err := s.d.Encryptor.Encrypt(it.EPPCode)
+	if isTransfer {
+		enc, err := s.d.Encryptor.Encrypt(eppCode)
 		if err != nil {
 			return itemPlan{}, nil, apperr.Internal(err)
 		}

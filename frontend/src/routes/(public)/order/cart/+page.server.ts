@@ -353,13 +353,15 @@ export const actions: Actions = {
 		});
 
 		if (res.error || !res.data) {
-			const details = res.error?.details ?? [];
-			const profileIncomplete = details.some(
-				(d) => (d as { field?: string })?.field === 'profile_address'
-			);
+			const details = (res.error?.details ?? []) as { field?: string; message?: string }[];
+			const profileIncomplete = details.some((d) => d?.field === 'profile_address');
+			// "invalid order items" alone does not say which item or why.
+			const reasons = details.flatMap((d) => (d?.message ? [d.message] : [])).join('. ');
 			return fail(res.status >= 400 ? res.status : 400, {
 				checkoutErrorKey: profileIncomplete ? 'orderfe.cart.profileIncomplete' : undefined,
-				checkoutErrorMessage: profileIncomplete ? undefined : (res.error?.message ?? 'error'),
+				checkoutErrorMessage: profileIncomplete
+					? undefined
+					: reasons || (res.error?.message ?? 'error'),
 				checkoutErrorCode: res.error?.code
 			});
 		}

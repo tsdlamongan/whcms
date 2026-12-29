@@ -69,6 +69,7 @@
 	let transferDomain = $state('');
 	let transferEpp = $state('');
 	let transferError = $state<string | null>(null);
+	let transferEppInput = $state<HTMLInputElement>();
 
 	/** Everything after the first label: "toko.co.id" -> "co.id". */
 	function extensionOf(name: string): string {
@@ -89,7 +90,7 @@
 		toast.success(t('orderfe.domain.addedRegister', { domain: result.name }));
 	}
 
-	function addTransfer(name: string, price: number, epp?: string, yrs = 1, addons: string[] = []) {
+	function addTransfer(name: string, price: number, epp: string, yrs: number, addons: string[]) {
 		const addonSum = data.addons
 			.filter((a) => addons.includes(a.key))
 			.reduce((sum, a) => sum + a.price, 0);
@@ -99,12 +100,19 @@
 			cycle: 'annually',
 			unit_price: (price + addonSum) * yrs,
 			setup_fee: 0,
-			epp_code: epp || undefined,
+			epp_code: epp,
 			domain_years: yrs,
 			domain_addons: addons,
 			domain_addon_labels: addonLabels(name)
 		});
 		toast.success(t('orderfe.domain.addedTransfer', { domain: name }));
+	}
+
+	/** A transfer needs the EPP code, so a search result only fills in the form. */
+	function startTransfer(name: string) {
+		transferDomain = name;
+		transferError = null;
+		transferEppInput?.focus();
 	}
 
 	function addTransferOwn() {
@@ -119,7 +127,18 @@
 			transferError = t('orderfe.domain.notOfferedHint', { ext });
 			return;
 		}
-		addTransfer(name, 0, transferEpp.trim());
+		const result = data.results?.find((r) => r.name === name);
+		if (result?.available) {
+			transferError = t('orderfe.domain.transferNotRegistered', { domain: name });
+			return;
+		}
+		const epp = transferEpp.trim();
+		if (!epp) {
+			transferError = t('orderfe.domain.transferEppRequired');
+			transferEppInput?.focus();
+			return;
+		}
+		addTransfer(name, result?.price ?? 0, epp, result ? yearsFor(result) : 1, addonsFor(name));
 		transferDomain = '';
 		transferEpp = '';
 	}
@@ -264,14 +283,7 @@
 						<button
 							type="button"
 							class="ca-btn ca-btn-default"
-							onclick={() =>
-								addTransfer(
-									result.name,
-									result.price,
-									undefined,
-									yearsFor(result),
-									addonsFor(result.name)
-								)}
+							onclick={() => startTransfer(result.name)}
 							data-testid={`domain-transfer-${result.name}`}
 						>
 							{t('orderfe.domain.transfer')}
@@ -358,6 +370,7 @@
 					id="transfer-own-epp"
 					type="text"
 					class="ca-input"
+					bind:this={transferEppInput}
 					bind:value={transferEpp}
 					autocomplete="off"
 					data-testid="transfer-own-epp-input"
@@ -366,7 +379,11 @@
 		</div>
 
 		{#if transferError}
-			<p style="margin-top:10px;color:var(--ca-danger);font-size:0.9rem;" role="alert">
+			<p
+				style="margin-top:10px;color:var(--ca-danger);font-size:0.9rem;"
+				role="alert"
+				data-testid="transfer-own-error"
+			>
 				{transferError}
 			</p>
 		{/if}
