@@ -164,18 +164,15 @@ test.describe('domain registration: refused up front, retried by an admin', () =
 	test('an admin cancels a failed transfer and refunds it', async ({ page, context }) => {
 		test.setTimeout(120_000);
 		const id = await failedTransfer(api, client, takenName());
-		const admin = await adminToken(api);
 
-		await setSessionCookies(context, admin);
+		await setSessionCookies(context, await adminToken(api));
 		await page.goto(`/admin/domains/${id}`);
 		await expect(page.getByTestId('admin-domain-refund-form')).toHaveCount(0);
 
-		const res = await api.patch(`${API_BASE}/api/v1/admin/domains/${id}`, {
-			headers: authHeaders(admin),
-			data: { status: 'cancelled' }
-		});
-		expect(res.ok(), `cancel: ${await res.text()}`).toBeTruthy();
-		await page.reload();
+		// The form also sends the dates, which are all empty for this domain.
+		await page.locator('#field-status').selectOption('cancelled');
+		await page.getByTestId('domain-settings-submit').getByRole('button').click();
+		await expect(page.getByTestId('domain-status')).toHaveText('cancelled', { timeout: 15_000 });
 		await expect(page.getByTestId('admin-domain-register-panel')).toHaveCount(0);
 		await page.getByTestId('admin-domain-refund-submit').click();
 		await page.getByTestId('admin-domain-refund-confirm').click();

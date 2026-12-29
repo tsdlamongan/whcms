@@ -176,9 +176,9 @@ type AdminUpdateDomainRequest struct {
 	Status           *string             `json:"status" validate:"omitempty,oneof=pending active pending_transfer expired cancelled suspended rejected"`
 	AutoRenew        *bool               `json:"auto_renew"`
 	Nameservers      []string            `json:"nameservers" validate:"omitempty,min=2,max=4,dive,required"`
-	RegistrationDate *string             `json:"registration_date" validate:"omitempty,datetime=2006-01-02"`
-	ExpiryDate       *string             `json:"expiry_date" validate:"omitempty,datetime=2006-01-02"`
-	NextDueDate      *string             `json:"next_due_date" validate:"omitempty,datetime=2006-01-02"`
+	RegistrationDate *string             `json:"registration_date" validate:"omitempty,len=0|datetime=2006-01-02"`
+	ExpiryDate       *string             `json:"expiry_date" validate:"omitempty,len=0|datetime=2006-01-02"`
+	NextDueDate      *string             `json:"next_due_date" validate:"omitempty,len=0|datetime=2006-01-02"`
 	RecurringAmount  *int64              `json:"recurring_amount" validate:"omitempty,min=0"`
 	BillingCycle     *string             `json:"billing_cycle" validate:"omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
 	TaxRate          domain.TaxRatePatch `json:"tax_rate"`
