@@ -4,6 +4,7 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"testing"
 	"time"
 
@@ -1173,6 +1174,145 @@ func TestAdminForceRenew(t *testing.T) {
 		err := d.svc().AdminForceRenew(context.Background(), 1, 10)
 		assertCode(t, err, apperr.CodeNotFound)
 	})
+}
+
+func TestAdminRegister(t *testing.T) {
+	pending := func(status domain.DomainStatus, epp string) *domain.Domain {
+		return testDomain(func(x *domain.Domain) { x.Status, x.EPPCodeEnc = status, epp })
+	}
+	t.Run("queues the job that fits the status", func(t *testing.T) {
+		for status, want := range map[domain.DomainStatus]string{
+			domain.DomainPending:         jobs.TypeDomainRegister,
+			domain.DomainPendingTransfer: jobs.TypeDomainTransfer,
+		} {
+			d := newFixture()
+			stubGet(d, pending(status, "enc:epp"))
+			require.NoError(t, d.svc().AdminRegister(context.Background(), 1, 10))
+			require.Len(t, d.enqueuer.Tasks, 1)
+			assert.Equal(t, want, d.enqueuer.Tasks[0].TaskType)
+			require.Len(t, d.audit.Entries, 1)
+			assert.Equal(t, "domain.force_register", d.audit.Entries[0].Action)
+		}
+	})
+	t.Run("refused", func(t *testing.T) {
+		placed := pending(domain.DomainPending, "")
+		placed.RegistrarMeta = json.RawMessage(`{"order_id":"RD-1"}`)
+		for name, dom := range map[string]*domain.Domain{
+			"already active":       pending(domain.DomainActive, ""),
+			"already at registrar": placed,
+			"transfer without EPP": pending(domain.DomainPendingTransfer, ""),
+		} {
+			d := newFixture()
+			stubGet(d, dom)
+			assertCode(t, d.svc().AdminRegister(context.Background(), 1, 10), apperr.CodeConflict)
+			assert.Empty(t, d.enqueuer.Tasks, name)
+		}
+	})
+	t.Run("not found and queue failure", func(t *testing.T) {
+		d := newFixture()
+		stubGet(d, nil)
+		assertCode(t, d.svc().AdminRegister(context.Background(), 1, 10), apperr.CodeNotFound)
+
+		stubGet(d, pending(domain.DomainPending, ""))
+		d.enqueuer.EnqueueFn = func(context.Context, string, any, ...ports.JobOption) error { return errBoom }
+		require.Error(t, d.svc().AdminRegister(context.Background(), 1, 10))
+		assert.Empty(t, d.audit.Entries)
+	})
+}
+
+func TestRegistrationFailed(t *testing.T) {
+	type mail struct {
+		user int64
+		key  string
+		data map[string]any
+	}
+	setup := func(dom *domain.Domain) (*deps, *[]mail) {
+		d := newFixture()
+		stubGet(d, dom)
+		stubClientUser(d)
+		sent := &[]mail{}
+		d.notifier.SendTemplateFn = func(_ context.Context, user int64, key string, data map[string]any) error {
+			*sent = append(*sent, mail{user, key, data})
+			return nil
+		}
+		return d, sent
+	}
+
+	t.Run("tells the client once, without the registrar's message", func(t *testing.T) {
+		d, sent := setup(testDomain(func(x *domain.Domain) { x.Status = domain.DomainPendingTransfer }))
+		cause := apperr.Validation("rdash: The auth code is invalid.")
+		d.svc().RegistrationFailed(context.Background(), 10, cause)
+		d.svc().RegistrationFailed(context.Background(), 10, cause)
+
+		require.Len(t, *sent, 1)
+		m := (*sent)[0]
+		assert.EqualValues(t, 77, m.user)
+		assert.Equal(t, "domain_processing_failed", m.key)
+		assert.Equal(t, true, m.data["Transfer"])
+		assert.Equal(t, true, m.data["DataRefused"])
+		assert.NotContains(t, fmt.Sprint(m.data), "auth code")
+	})
+	t.Run("a problem on our side is not blamed on the client's data", func(t *testing.T) {
+		d, sent := setup(testDomain(func(x *domain.Domain) { x.Status = domain.DomainPending }))
+		d.svc().RegistrationFailed(context.Background(), 10, apperr.New(apperr.CodePaymentRequired, "Insufficient reseller balance."))
+		require.Len(t, *sent, 1)
+		assert.Equal(t, false, (*sent)[0].data["Transfer"])
+		assert.Equal(t, false, (*sent)[0].data["DataRefused"])
+	})
+	t.Run("silent when the domain made it after all", func(t *testing.T) {
+		d, sent := setup(testDomain(nil))
+		d.svc().RegistrationFailed(context.Background(), 10, errBoom)
+		assert.Empty(t, *sent)
+	})
+	t.Run("silent when the client was already asked to complete the profile", func(t *testing.T) {
+		d, sent := setup(testDomain(func(x *domain.Domain) { x.Status = domain.DomainPending }))
+		d.clients.GetByIDFn = func(_ context.Context, id int64) (*domain.Client, error) {
+			return &domain.Client{ID: id, UserID: 77}, nil
+		}
+		d.svc().RegistrationFailed(context.Background(), 10, errBoom)
+		assert.Empty(t, *sent)
+	})
+	t.Run("lookup failures are only logged", func(t *testing.T) {
+		d, sent := setup(nil)
+		d.svc().RegistrationFailed(context.Background(), 10, errBoom)
+		stubGet(d, testDomain(func(x *domain.Domain) { x.Status = domain.DomainPending }))
+		d.clients.GetByIDFn = func(context.Context, int64) (*domain.Client, error) { return nil, errBoom }
+		d.svc().RegistrationFailed(context.Background(), 10, errBoom)
+		assert.Empty(t, *sent)
+	})
+}
+
+func TestRegisterAndTransferJobsShareOneLock(t *testing.T) {
+	d := newFixture()
+	stubGet(d, testDomain(nil))
+	var keys []string
+	d.locker.WithLockFn = func(_ context.Context, key string, _ time.Duration, fn func() error) error {
+		keys = append(keys, key)
+		return fn()
+	}
+	require.NoError(t, d.svc().RegisterDomainJob(context.Background(), 10))
+	require.NoError(t, d.svc().TransferDomainJob(context.Background(), 10))
+	assert.Equal(t, []string{"domain:register:10", "domain:register:10"}, keys)
+}
+
+func TestAdminUpdateEPPCode(t *testing.T) {
+	update := func(status domain.DomainStatus, code string) (*domain.Domain, error) {
+		d := newFixture()
+		stubGet(d, testDomain(func(x *domain.Domain) { x.Status = status }))
+		d.encryptor.EncryptFn = func(plain string) (string, error) { return "enc:" + plain, nil }
+		return d.svc().AdminUpdate(context.Background(), 1, 10, domains.AdminUpdateDomainRequest{EPPCode: &code})
+	}
+	dom, err := update(domain.DomainPendingTransfer, " NEW-EPP ")
+	require.NoError(t, err)
+	assert.Equal(t, "enc:NEW-EPP", dom.EPPCodeEnc)
+	raw, err := json.Marshal(dom)
+	require.NoError(t, err)
+	assert.NotContains(t, string(raw), "NEW-EPP", "the code never leaves the API")
+
+	_, err = update(domain.DomainPendingTransfer, "  ")
+	assertCode(t, err, apperr.CodeValidation)
+	_, err = update(domain.DomainActive, "NEW-EPP")
+	assertCode(t, err, apperr.CodeConflict)
 }
 
 func TestAdminUpdate(t *testing.T) {

@@ -34,7 +34,8 @@ type handlers struct {
 // task handler. When the task fails on its final attempt (retry count has
 // reached max retry, per asynq context metadata) or fails permanently with
 // asynq.SkipRetry, Notifier.AlertAdmin is invoked; alert failures are logged
-// and never mask the task error.
+// and never mask the task error. A task that waits for a registrar top-up
+// alerts on its first failure, while its retries can still succeed.
 func (h *handlers) wrap(fn asynq.HandlerFunc) asynq.HandlerFunc {
 	return func(ctx context.Context, t *asynq.Task) error {
 		start := time.Now()
@@ -52,11 +53,19 @@ func (h *handlers) wrap(fn asynq.HandlerFunc) asynq.HandlerFunc {
 			"type", t.Type(), "retried", retried, "max_retry", maxRetry,
 			"final", final, "duration_ms", durationMS, "error", err)
 
-		if final {
+		waiting := !final && retried == 0 && apperr.From(err).Code == apperr.CodePaymentRequired
+		if final || waiting {
 			subject := fmt.Sprintf("WHCMS job failed permanently: %s", t.Type())
 			message := fmt.Sprintf(
 				"Task %q failed on its final attempt (retried %d of %d).\n\nError: %v",
 				t.Type(), retried, maxRetry, err)
+			if waiting {
+				subject = fmt.Sprintf("WHCMS job is waiting for registrar balance: %s", t.Type())
+				message = fmt.Sprintf(
+					"Task %q could not run because of the reseller balance. Top it up at the registrar. "+
+						"The job is retried automatically for about a day, or press Retry on Pending Module Actions.\n\nError: %v",
+					t.Type(), err)
+			}
 			if alertErr := h.d.Notifier.AlertAdmin(ctx, subject, message); alertErr != nil {
 				h.log.ErrorContext(ctx, "worker: admin alert failed", "type", t.Type(), "error", alertErr)
 			}
@@ -217,6 +226,17 @@ func (h *handlers) provisionChangePassword(ctx context.Context, t *asynq.Task) e
 // Domain job payloads carry Years/EPPCode, but per MODULES §2 the domains
 // service reads those from the domains row; only the id is dispatched.
 
+// registration runs a register/transfer job and tells the client when it gives
+// up, because the client has already paid for the domain.
+func (h *handlers) registration(ctx context.Context, t *asynq.Task, domainID int64, run func(context.Context, int64) error) error {
+	cause := run(ctx, domainID)
+	err := skipIfValidation(t, cause)
+	if err != nil && isFinalAttempt(ctx, err) {
+		h.d.Domains.RegistrationFailed(ctx, domainID, cause)
+	}
+	return err
+}
+
 func (h *handlers) domainRegister(ctx context.Context, t *asynq.Task) error {
 	var p jobs.DomainRegisterPayload
 	if err := unmarshalPayload(t, &p); err != nil {
@@ -225,7 +245,7 @@ func (h *handlers) domainRegister(ctx context.Context, t *asynq.Task) error {
 	if p.DomainID <= 0 {
 		return skipInvalidID(t, "domain_id", p.DomainID)
 	}
-	return skipIfValidation(t, h.d.Domains.RegisterDomainJob(ctx, p.DomainID))
+	return h.registration(ctx, t, p.DomainID, h.d.Domains.RegisterDomainJob)
 }
 
 func (h *handlers) domainTransfer(ctx context.Context, t *asynq.Task) error {
@@ -236,7 +256,7 @@ func (h *handlers) domainTransfer(ctx context.Context, t *asynq.Task) error {
 	if p.DomainID <= 0 {
 		return skipInvalidID(t, "domain_id", p.DomainID)
 	}
-	return skipIfValidation(t, h.d.Domains.TransferDomainJob(ctx, p.DomainID))
+	return h.registration(ctx, t, p.DomainID, h.d.Domains.TransferDomainJob)
 }
 
 func (h *handlers) domainRenew(ctx context.Context, t *asynq.Task) error {

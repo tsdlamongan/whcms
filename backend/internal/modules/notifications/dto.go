@@ -40,6 +40,8 @@ package notifications
 //	domain_renewed      .Domain .ExpiryDate
 //	domain_profile_incomplete .Domain (sent when registrantContact fails: the
 //	                    client profile is missing address/city/state/postcode/phone)
+//	domain_processing_failed .Domain .DomainID .Transfer .DataRefused (a paid
+//	                    registration or transfer gave up; both flags are bools)
 //	domain_documents_required .Domain .DomainID [.UploadBy .SuspendOn .DeleteOn]
 //	                    (a document-requiring domain is active but its documents
 //	                    are still due; the dates follow the registrar's

@@ -58,6 +58,13 @@
 		service_renewed: ['{{.ServiceName}}', '{{.Domain}}', '{{.NextDueDate}}'],
 		domain_registered: ['{{.Domain}}', '{{.ExpiryDate}}'],
 		domain_renewed: ['{{.Domain}}', '{{.ExpiryDate}}'],
+		domain_processing_failed: [
+			'{{.Name}}',
+			'{{.Domain}}',
+			'{{.DomainID}}',
+			'{{.Transfer}}',
+			'{{.DataRefused}}'
+		],
 		domain_documents_required: [
 			'{{.Name}}',
 			'{{.Domain}}',

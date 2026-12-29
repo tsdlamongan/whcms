@@ -59,7 +59,7 @@ POST /auth/reset-password → redirect /login. All with proper error surfacing (
 ### FE-ORDER — `(public)/order/**`, `src/lib/stores/cart.svelte.ts`
 `/order`: product groups + product cards (GET /products, /product-groups) w/ pricing per cycle.
 `/order/product/[slug]`: configure (cycle select w/ prices, configurable options, domain input: register-new
-(availability check POST /domains/check debounced) | transfer (epp later) | own-domain), add to cart.
+(availability check POST /domains/check debounced) | transfer (epp required) | own-domain), add to cart.
 `/order/domain`: standalone domain search (multi-TLD result list, prices, add register/transfer to cart).
 `/order/cart`: items list, remove, coupon apply (POST /coupons/validate), totals w/ tax preview (client-side calc,
 per-product and per-TLD tax rates included, display only; server is source of truth), proceed → if !locals.user: inline login/register panel (reuse auth

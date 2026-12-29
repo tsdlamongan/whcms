@@ -49,6 +49,19 @@ All notable changes to WHCMS are documented here. The format follows
 - A payment that stays unpaid for a day after it expired is closed as `expired`.
   A payment notification that arrives later still settles it.
 
+### Domain registrations that fail
+- The registrar gets phone numbers without spaces or dashes, which it refuses.
+- A new client who orders several domains at once gets one registrar customer.
+  Before, one of the domains could fail or a second customer appeared.
+- A transfer needs its EPP code at checkout, and the domain has to be registered
+  already. The cart now shows why an order was refused.
+- When the reseller balance is too low, the admins are alerted at once and the job
+  is retried for about 31 hours instead of being given up.
+- The client gets an email when a registration or transfer could not be completed
+  (template `domain_processing_failed`, migration `000036`).
+- The admin domain page can start a registration or transfer again, with a new
+  EPP code if needed, and offers the refund for cancelled domains too.
+
 ### Build
 - A `v*` tag publishes the backend and frontend images to GHCR and creates the
   GitHub release.

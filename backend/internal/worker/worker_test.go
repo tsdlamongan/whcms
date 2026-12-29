@@ -30,11 +30,17 @@ type alert struct {
 }
 
 // fakeDeps implements every consumer interface of Deps and records each call.
+type failure struct {
+	domainID int64
+	cause    error
+}
+
 type fakeDeps struct {
-	calls  []call
-	errs   map[string]error // method name -> injected error
-	counts map[string]int   // method name -> processed count to return
-	alerts []alert
+	failures []failure
+	calls    []call
+	errs     map[string]error // method name -> injected error
+	counts   map[string]int   // method name -> processed count to return
+	alerts   []alert
 }
 
 func (f *fakeDeps) record(method string, args ...any) error {
@@ -107,6 +113,9 @@ func (f *fakeDeps) SyncAllDomains(_ context.Context) (int, error) {
 }
 func (f *fakeDeps) SyncAwaitingVerification(_ context.Context) (int, error) {
 	return f.recordCount("SyncAwaitingVerification")
+}
+func (f *fakeDeps) RegistrationFailed(_ context.Context, domainID int64, cause error) {
+	f.failures = append(f.failures, failure{domainID: domainID, cause: cause})
 }
 
 // BillingJobs
@@ -341,7 +350,42 @@ func TestDomainJobs_ValidationErrorSkipsRetry(t *testing.T) {
 			require.Error(t, err)
 			assert.ErrorIs(t, err, asynq.SkipRetry)
 			assert.Len(t, e.deps.alerts, 1, "a skipped-retry validation failure still alerts the admin immediately")
+			require.Len(t, e.deps.failures, 1, "and the client hears about the paid domain")
+			assert.Equal(t, apperr.CodeValidation, apperr.From(e.deps.failures[0].cause).Code)
 		})
+	}
+}
+
+func TestDomainJobs_ClientIsToldOnlyWhenTheJobGivesUp(t *testing.T) {
+	for _, tc := range []struct {
+		retried, told int
+	}{{0, 0}, {4, 0}, {5, 1}} {
+		setRetryMeta(t, tc.retried, 5, true)
+		e := newFixture()
+		e.deps.errs["RegisterDomainJob"] = errors.New("registrar down")
+
+		require.Error(t, e.process(t, jobs.TypeDomainRegister, jobs.DomainRegisterPayload{DomainID: 13}))
+
+		assert.Len(t, e.deps.failures, tc.told, "retried %d of 5", tc.retried)
+	}
+}
+
+func TestDomainJobs_MissingBalanceAlertsAdminOnce(t *testing.T) {
+	for retried, alerts := range []int{1, 0} {
+		setRetryMeta(t, retried, 5, true)
+		e := newFixture()
+		e.deps.errs["RegisterDomainJob"] = apperr.New(apperr.CodePaymentRequired, "Insufficient reseller balance.")
+
+		err := e.process(t, jobs.TypeDomainRegister, jobs.DomainRegisterPayload{DomainID: 13})
+
+		require.Error(t, err)
+		assert.NotErrorIs(t, err, asynq.SkipRetry, "a top-up can still save the job")
+		assert.Empty(t, e.deps.failures)
+		require.Len(t, e.deps.alerts, alerts)
+		if alerts == 1 {
+			assert.Contains(t, e.deps.alerts[0].subject, "waiting for registrar balance")
+			assert.Contains(t, e.deps.alerts[0].message, "Insufficient reseller balance.")
+		}
 	}
 }
 

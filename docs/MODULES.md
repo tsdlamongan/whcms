@@ -64,7 +64,7 @@ clients:   DeductCredit(ctx context.Context, clientID int64, amount int64, reaso
 billing:   GenerateRenewalInvoices(ctx) (int, error); MarkOverdue(ctx) (int, error); SendReminders(ctx) (int, error); ApplyLateFees(ctx) (int, error); GenerateInvoicePDF(ctx, invoiceID int64) error
 payments:  ReconcilePending(ctx) (int, error); ReconcileOne(ctx, transactionID int64) error
 provisioning: AutoSuspend(ctx) (int, error); AutoTerminate(ctx) (int, error); ProvisionCreate(ctx, serviceID int64) error; ProvisionSuspend(ctx, serviceID int64, reason string) error; ProvisionUnsuspend(ctx, serviceID int64) error; ProvisionTerminate(ctx, serviceID int64) error; ProvisionChangePackage(ctx, serviceID int64) error
-domains:   RegisterDomainJob(ctx, domainID int64) error; TransferDomainJob(ctx, domainID int64) error; RenewDomainJob(ctx, domainID int64, paid bool) error; SyncDomainJob(ctx, domainID int64) error; SyncAllDomains(ctx) (int, error); SyncAwaitingVerification(ctx) (int, error)   // verification poller (CONTRACTS §16)
+domains:   RegisterDomainJob(ctx, domainID int64) error; TransferDomainJob(ctx, domainID int64) error; RenewDomainJob(ctx, domainID int64, paid bool) error; SyncDomainJob(ctx, domainID int64) error; SyncAllDomains(ctx) (int, error); RegistrationFailed(ctx, domainID int64, cause error); SyncAwaitingVerification(ctx) (int, error)   // verification poller (CONTRACTS §16)
 notifications: DeliverEmail(ctx, emailLogID int64) error
 adminops:  Housekeep(ctx) (int, error)
 ```
@@ -107,8 +107,8 @@ delete products.
 ### M-ORDERS `internal/modules/orders`
 FR-ORD-001..007. POST /orders (auth + verified email required): input {items:[{product_id?, item_type, domain?,
 cycle, options{}, domain_years?}], coupon_code?, notes?}. Validate: product visible+stock, cycle priced, domain
-syntax + availability via ports.RegistrarModule.CheckAvailability for registers (skip check for transfers, require
-epp later at job), configurable options valid, coupon valid → compute pricing (unit prices from product_pricing,
+syntax + availability via ports.RegistrarModule.CheckAvailability (a register needs a free name; a transfer needs a
+registered one and its epp_code), configurable options valid, coupon valid → compute pricing (unit prices from product_pricing,
 option deltas, setup fees; a domain is sold ONLY when its extension has an ACTIVE Domain Pricing (tld_pricing) row — else VALIDATION "the .x extension is not offered for sale", for registers AND transfers — and is priced premium-override > length-tier > the TLD matrix; the registrar quote is never a selling price), fraud checks,
 then tx: create order(pending)+order_items, decrement stock, CreateInvoice (due = now + billing.invoice_due_days,
 items linked related_type=order_item) — respond order+invoice. ActivateOrder(ctx, orderID): idempotent (skip already-activated items via order_items.service_id/domain_id backrefs);
@@ -272,7 +272,8 @@ password (optional) encrypted at rest. Audit "service.admin_create".
 FR-DOM-001..010. Owns domains+registrars repos. POST /domains/check (public, rate-limited 20/min/IP): syntax
 validate (idn ok), RegistrarModule.CheckAvailability. RegisterDomainJob: domains row pending → registrar.Register
 (contact from client profile, ns from input/default) → active + dates + notification domain_registered; failure
-retry/alert as provisioning. Transfer similar (epp from epp_code_enc). RenewDomainAfterPayment → advance
+retry/alert as provisioning, plus RegistrationFailed → one domain_processing_failed mail to the client. Transfer similar
+(epp from epp_code_enc). AdminRegister (POST /admin/domains/:id/register) queues either job again. RenewDomainAfterPayment → advance
 next_due_date one term + enqueue domain:renew, both in the payment tx; RenewDomainJob (single-flight per domain via
 Locker): registrar.Renew(1y default per cycle) ONLY while next_due_date is a term ahead of the registrar's own expiry
 (CONTRACTS §7) → expiry_date/next_due_date advance + notification. Client: list/detail, PATCH nameservers (validate 2-4 hosts) → registrar.UpdateNameservers + store,

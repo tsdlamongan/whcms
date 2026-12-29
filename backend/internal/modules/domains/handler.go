@@ -51,6 +51,7 @@ type DomainService interface {
 	AdminUpdate(ctx context.Context, actorUserID, id int64, in AdminUpdateDomainRequest) (*domain.Domain, error)
 	AdminSync(ctx context.Context, actorUserID, id int64) (*domain.Domain, error)
 	AdminForceRenew(ctx context.Context, actorUserID, id int64) error
+	AdminRegister(ctx context.Context, actorUserID, id int64) error
 	AdminRefund(ctx context.Context, actorUserID, id int64, in AdminRefundRequest) (*domain.Domain, error)
 	ListRegistrars(ctx context.Context) ([]domain.Registrar, error)
 	GetRegistrar(ctx context.Context, id int64) (*domain.Registrar, error)
@@ -129,6 +130,7 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	ad.Patch("/:id", h.AdminUpdate)
 	ad.Post("/:id/sync", h.AdminSync)
 	ad.Post("/:id/renew", h.AdminForceRenew)
+	ad.Post("/:id/register", h.AdminRegister)
 	ad.Post("/:id/refund", h.AdminRefund)
 
 	reg := r.Group("/admin/registrars", h.mw.RequireAuth(), h.mw.RequireRole("admin"))
@@ -540,6 +542,20 @@ func (h *Handler) AdminForceRenew(c fiber.Ctx) error {
 		return err
 	}
 	if err := h.svc.AdminForceRenew(c.Context(), actor.UserID, id); err != nil {
+		return err
+	}
+	return httpx.OK(c, map[string]any{"enqueued": true})
+}
+
+// AdminRegister handles POST /admin/domains/:id/register (enqueues the
+// registration or transfer of a domain that never reached the registrar).
+func (h *Handler) AdminRegister(c fiber.Ctx) error {
+	actor := httpx.MustIdentity(c)
+	id, err := parseID(c)
+	if err != nil {
+		return err
+	}
+	if err := h.svc.AdminRegister(c.Context(), actor.UserID, id); err != nil {
 		return err
 	}
 	return httpx.OK(c, map[string]any{"enqueued": true})
