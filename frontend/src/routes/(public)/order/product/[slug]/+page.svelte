@@ -223,6 +223,10 @@
 				addError = t('orderfe.product.registerNotAvailable');
 				return;
 			}
+			if (domainMode === 'transfer' && !eppCode.trim()) {
+				addError = t('orderfe.domain.transferEppRequired');
+				return;
+			}
 		}
 
 		cart.add({
@@ -257,7 +261,7 @@
 				cycle: 'annually',
 				unit_price: domainPrice,
 				setup_fee: 0,
-				epp_code: eppCode.trim() || undefined,
+				epp_code: eppCode.trim(),
 				domain_years: domainYears,
 				domain_addons: selectedDomainAddons,
 				domain_addon_labels: domainAddonLabels

@@ -111,6 +111,7 @@ type fakeService struct {
 	AdminUpdateFn            func(ctx context.Context, actorUserID, id int64, in domains.AdminUpdateDomainRequest) (*domain.Domain, error)
 	AdminSyncFn              func(ctx context.Context, actorUserID, id int64) (*domain.Domain, error)
 	AdminForceRenewFn        func(ctx context.Context, actorUserID, id int64) error
+	AdminRegisterFn          func(ctx context.Context, actorUserID, id int64) error
 	ListRegistrarsFn         func(ctx context.Context) ([]domain.Registrar, error)
 	GetRegistrarFn           func(ctx context.Context, id int64) (*domain.Registrar, error)
 	UpdateRegistrarFn        func(ctx context.Context, actorUserID, id int64, in domains.UpdateRegistrarRequest) (*domain.Registrar, error)
@@ -257,6 +258,13 @@ func (f *fakeService) AdminSync(ctx context.Context, actorUserID, id int64) (*do
 func (f *fakeService) AdminForceRenew(ctx context.Context, actorUserID, id int64) error {
 	if f.AdminForceRenewFn != nil {
 		return f.AdminForceRenewFn(ctx, actorUserID, id)
+	}
+	return nil
+}
+
+func (f *fakeService) AdminRegister(ctx context.Context, actorUserID, id int64) error {
+	if f.AdminRegisterFn != nil {
+		return f.AdminRegisterFn(ctx, actorUserID, id)
 	}
 	return nil
 }
@@ -782,6 +790,25 @@ func TestHandlerAdminDomains(t *testing.T) {
 	status, env := doJSON(t, app, "POST", "/api/v1/admin/domains/10/renew", "")
 	assert.Equal(t, 200, status)
 	assert.Equal(t, true, env["data"].(map[string]any)["enqueued"])
+}
+
+func TestHandlerAdminRegister(t *testing.T) {
+	svc := &fakeService{AdminRegisterFn: func(_ context.Context, actorUserID, id int64) error {
+		assert.EqualValues(t, 1, actorUserID)
+		if id == 11 {
+			return apperr.Conflict("nothing to register")
+		}
+		return nil
+	}}
+	app := newApp(svc, &fakeMW{identity: adminIdentity()})
+
+	status, env := doJSON(t, app, "POST", "/api/v1/admin/domains/10/register", "")
+	assert.Equal(t, 200, status)
+	assert.Equal(t, true, env["data"].(map[string]any)["enqueued"])
+	status, _ = doJSON(t, app, "POST", "/api/v1/admin/domains/11/register", "")
+	assert.Equal(t, 409, status)
+	status, _ = doJSON(t, app, "POST", "/api/v1/admin/domains/abc/register", "")
+	assert.Equal(t, 422, status)
 }
 
 func TestHandlerAdminCreate(t *testing.T) {

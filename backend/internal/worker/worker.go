@@ -89,6 +89,7 @@ type DomainJobs interface {
 	SyncDomainJob(ctx context.Context, domainID int64) error
 	SyncAllDomains(ctx context.Context) (int, error)
 	SyncAwaitingVerification(ctx context.Context) (int, error)
+	RegistrationFailed(ctx context.Context, domainID int64, cause error)
 }
 
 // MailDeliverer delivers one queued email_log row (implemented by

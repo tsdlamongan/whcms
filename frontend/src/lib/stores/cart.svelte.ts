@@ -113,7 +113,7 @@ export interface CartItem {
 	option_labels?: CartOptionLabel[];
 	/** Customer-chosen dynamic specs (custom/configurable products). */
 	specs?: CartSpec[];
-	/** EPP/auth code for domain transfers (optional - can be provided later). */
+	/** EPP/auth code, required for domain transfers. */
 	epp_code?: string;
 	/** Selected registration/transfer term in years (domain items only). */
 	domain_years?: number;

@@ -24,7 +24,8 @@
 //	GET    /admin/domains                       admin/staff (permission: domains)
 //	POST   /admin/domains                       admin/staff (permission: domains) - add existing domain (no registrar call)
 //	GET    /admin/domains/:id                   admin/staff (permission: domains)
-//	PATCH  /admin/domains/:id                   admin/staff (permission: domains) (status, auto_renew, nameservers, billing fields)
+//	PATCH  /admin/domains/:id                   admin/staff (permission: domains) (status, auto_renew, nameservers, epp_code, billing fields)
+//	POST   /admin/domains/:id/register          admin/staff (permission: domains) - queue the registration or transfer again
 //	POST   /admin/domains/:id/sync              admin/staff (permission: domains)
 //	POST   /admin/domains/:id/renew             admin/staff (permission: domains)
 //	POST   /admin/domains/:id/refund            admin/staff (permission: domains) - credit a rejected domain's price
@@ -67,18 +68,19 @@ import (
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
 )
 
-// Notification template keys (seeded in 000002_seed_core / 000023).
+// Notification template keys (seeded in 000002_seed_core / 000023 / 000036).
 const (
 	tplDomainRegistered        = "domain_registered"
 	tplDomainRenewed           = "domain_renewed"
 	tplDomainProfileIncomplete = "domain_profile_incomplete"
+	tplDomainProcessingFailed  = "domain_processing_failed"
 )
 
 // syncBatchLimit bounds one SyncAllDomains run.
 const syncBatchLimit = 200
 
-// renewLockTTL outlasts a renew job whose registrar calls all time out.
-const renewLockTTL = 5 * time.Minute
+// registrarLockTTL outlasts a job whose registrar calls all time out.
+const registrarLockTTL = 5 * time.Minute
 
 // registrarName is the registrars.name row every domain is attributed to
 // (single-registrar setup, same constant the orders module resolves).
@@ -108,7 +110,7 @@ type Deps struct {
 	// avoid creating a second invoice (owned by billing; see
 	// ports.RenewalInvoiceChecker).
 	RenewalCheck ports.RenewalInvoiceChecker
-	// Locker keeps renew jobs for one domain from running side by side.
+	// Locker keeps registrar jobs for one domain from running side by side.
 	Locker ports.Locker
 	// Payments resolves what a client paid for a domain's registration - the
 	// basis of the refund issued when the registrar rejects the domain.
@@ -658,6 +660,18 @@ func (s *Service) updateLocked(ctx context.Context, id int64, fn func(*domain.Do
 // default) nameservers, then activates the row and notifies the client.
 // Already-active domains return nil (idempotent retry).
 func (s *Service) RegisterDomainJob(ctx context.Context, domainID int64) error {
+	return s.d.Locker.WithLock(ctx, registerLockKey(domainID), registrarLockTTL, func() error {
+		return s.registerDomain(ctx, domainID)
+	})
+}
+
+// registerLockKey is shared by the register and transfer jobs: an admin can
+// queue either one again while an earlier job still waits for its retry.
+func registerLockKey(domainID int64) string {
+	return "domain:register:" + strconv.FormatInt(domainID, 10)
+}
+
+func (s *Service) registerDomain(ctx context.Context, domainID int64) error {
 	dom, err := s.d.Domains.GetByID(ctx, domainID)
 	if err != nil {
 		return err
@@ -701,6 +715,12 @@ func (s *Service) RegisterDomainJob(ctx context.Context, domainID int64) error {
 // TransferDomainJob transfers a domain in using the stored (encrypted) EPP
 // code. Already-active domains return nil.
 func (s *Service) TransferDomainJob(ctx context.Context, domainID int64) error {
+	return s.d.Locker.WithLock(ctx, registerLockKey(domainID), registrarLockTTL, func() error {
+		return s.transferDomain(ctx, domainID)
+	})
+}
+
+func (s *Service) transferDomain(ctx context.Context, domainID int64) error {
 	dom, err := s.d.Domains.GetByID(ctx, domainID)
 	if err != nil {
 		return err
@@ -746,6 +766,54 @@ func (s *Service) TransferDomainJob(ctx context.Context, domainID int64) error {
 	return nil
 }
 
+// RegistrationFailed emails the client, once per domain, that a paid domain
+// could not be registered or transferred yet. The worker calls it when a job
+// has no retries left. The mail leaves out the registrar's own message, which
+// can be about the reseller account; the admins get that in their alert.
+func (s *Service) RegistrationFailed(ctx context.Context, domainID int64, cause error) {
+	err := func() error {
+		dom, err := s.d.Domains.GetByID(ctx, domainID)
+		if err != nil {
+			return err
+		}
+		cl, err := s.d.Clients.GetByID(ctx, dom.ClientID)
+		if err != nil {
+			return err
+		}
+		if !cl.HasRegistrantAddress() {
+			return nil // registrantContact already asked the client to complete the profile
+		}
+		notify := false
+		dom, err = s.updateLocked(ctx, domainID, func(d *domain.Domain) error {
+			meta := registrarMetaOf(d)
+			notify = awaitsRegistration(d) && meta["failure_notified"] == nil
+			if notify {
+				meta["failure_notified"] = true
+				return setRegistrarMeta(d, meta)
+			}
+			return nil
+		})
+		if err != nil || !notify {
+			return err
+		}
+		s.notifyWith(ctx, cl.UserID, tplDomainProcessingFailed, dom, map[string]any{
+			"Transfer":    dom.Status == domain.DomainPendingTransfer,
+			"DataRefused": apperr.From(cause).Code == apperr.CodeValidation,
+		})
+		return nil
+	}()
+	if err != nil {
+		s.d.Log.WarnContext(ctx, "domain registration failure: client not notified", "domain_id", domainID, "error", err)
+	}
+}
+
+// awaitsRegistration reports whether the domain still has to be placed at the
+// registrar.
+func awaitsRegistration(dom *domain.Domain) bool {
+	return (dom.Status == domain.DomainPending || dom.Status == domain.DomainPendingTransfer) &&
+		registrarOrderID(dom) == ""
+}
+
 // RenewDomainJob renews the domain at the registrar and advances
 // expiry_date/next_due_date; expired domains transition back to active. The
 // registrar accepts every renew call it gets, so the job first compares its
@@ -753,7 +821,7 @@ func (s *Service) TransferDomainJob(ctx context.Context, domainID int64) error {
 // paid means next_due_date already includes this renewal.
 func (s *Service) RenewDomainJob(ctx context.Context, domainID int64, paid bool) error {
 	key := "domain:renew:" + strconv.FormatInt(domainID, 10)
-	return s.d.Locker.WithLock(ctx, key, renewLockTTL, func() error {
+	return s.d.Locker.WithLock(ctx, key, registrarLockTTL, func() error {
 		return s.renewOwedTerm(ctx, domainID, paid)
 	})
 }
@@ -923,6 +991,33 @@ func (s *Service) AdminForceRenew(ctx context.Context, actorUserID, id int64) er
 	return nil
 }
 
+// AdminRegister queues the register or transfer job again for a domain that
+// never reached the registrar (audited). Unlike Retry on Pending Module
+// Actions it does not need the failed job, which the queue drops after 90 days.
+func (s *Service) AdminRegister(ctx context.Context, actorUserID, id int64) error {
+	dom, err := s.d.Domains.GetByID(ctx, id)
+	if err != nil {
+		return err
+	}
+	if !awaitsRegistration(dom) {
+		return apperr.Conflict("only a domain that has not reached the registrar yet can be registered again")
+	}
+	years := cycleYears(dom.BillingCycle)
+	if dom.Status == domain.DomainPendingTransfer {
+		if dom.EPPCodeEnc == "" {
+			return apperr.Conflict("domain " + dom.Name + " has no EPP code yet, enter it to start the transfer")
+		}
+		err = s.d.Enqueuer.Enqueue(ctx, jobs.TypeDomainTransfer, jobs.DomainTransferPayload{DomainID: dom.ID, Years: years})
+	} else {
+		err = s.d.Enqueuer.Enqueue(ctx, jobs.TypeDomainRegister, jobs.DomainRegisterPayload{DomainID: dom.ID, Years: years})
+	}
+	if err != nil {
+		return err
+	}
+	s.d.Audit.Log(ctx, actorUserID, "domain.force_register", "domain", id, nil, map[string]any{"name": dom.Name, "status": dom.Status})
+	return nil
+}
+
 // AdminCreate records an already-registered domain directly on a client
 // (WHMCS-style "add existing domain"): no order, no invoice, no payment and
 // no registrar call - the row is attributed to the configured registrar and
@@ -1007,11 +1102,12 @@ func dateOrNil(s string) *time.Time {
 // since the admin settings form always resubmits the current value),
 // auto_renew and/or nameservers (same 2-4 hostname validation as the
 // client-facing nameserver update, persisted directly without pushing to the
-// registrar). Audits the change.
+// registrar). epp_code replaces the code of a transfer that is still pending.
+// Audits the change.
 func (s *Service) AdminUpdate(ctx context.Context, actorUserID, domainID int64, in AdminUpdateDomainRequest) (*domain.Domain, error) {
 	if in.Status == nil && in.AutoRenew == nil && in.Nameservers == nil &&
 		in.RegistrationDate == nil && in.ExpiryDate == nil && in.NextDueDate == nil &&
-		in.RecurringAmount == nil && in.BillingCycle == nil && !in.TaxRate.Set {
+		in.RecurringAmount == nil && in.BillingCycle == nil && !in.TaxRate.Set && in.EPPCode == nil {
 		return nil, apperr.Validation("nothing to update")
 	}
 	var before domain.Domain
@@ -1031,6 +1127,20 @@ func (s *Service) AdminUpdate(ctx context.Context, actorUserID, domainID int64, 
 		}
 		if in.AutoRenew != nil {
 			dom.AutoRenew = *in.AutoRenew
+		}
+		if in.EPPCode != nil {
+			if dom.Status != domain.DomainPendingTransfer {
+				return apperr.Conflict("the EPP code can only be changed while a transfer is pending")
+			}
+			code := strings.TrimSpace(*in.EPPCode)
+			if code == "" {
+				return apperr.Validation("the EPP code is empty", apperr.FieldError{Field: "epp_code", Message: "is required"})
+			}
+			enc, err := s.d.Encryptor.Encrypt(code)
+			if err != nil {
+				return apperr.Internal(err)
+			}
+			dom.EPPCodeEnc = enc
 		}
 		// Billing fields: a nil pointer leaves the field untouched; an explicit
 		// empty date string clears it.
@@ -1560,13 +1670,10 @@ func (s *Service) activateFromResult(ctx context.Context, dom *domain.Domain, re
 		}
 	}
 	if res.OrderID != "" {
-		meta := map[string]any{}
-		if len(dom.RegistrarMeta) > 0 {
-			_ = json.Unmarshal(dom.RegistrarMeta, &meta)
-		}
+		meta := registrarMetaOf(dom)
 		meta["order_id"] = res.OrderID
-		if raw, err := json.Marshal(meta); err == nil {
-			dom.RegistrarMeta = raw
+		if err := setRegistrarMeta(dom, meta); err != nil {
+			return err
 		}
 	}
 	if err := s.d.Domains.Update(ctx, dom); err != nil {
@@ -1588,6 +1695,24 @@ func heldByRegistrar(res *ports.DomainResult) bool {
 	}
 	st, ok := mapRegistrarStatus(res.Status)
 	return ok && (st == domain.DomainPending || st == domain.DomainPendingTransfer)
+}
+
+// registrarMetaOf returns the domain's registrar_meta, never nil.
+func registrarMetaOf(dom *domain.Domain) map[string]any {
+	meta := map[string]any{}
+	if len(dom.RegistrarMeta) > 0 {
+		_ = json.Unmarshal(dom.RegistrarMeta, &meta)
+	}
+	return meta
+}
+
+func setRegistrarMeta(dom *domain.Domain, meta map[string]any) error {
+	raw, err := json.Marshal(meta)
+	if err != nil {
+		return apperr.Internal(err)
+	}
+	dom.RegistrarMeta = raw
+	return nil
 }
 
 // registrarOrderID returns the registrar-side id recorded when the order was

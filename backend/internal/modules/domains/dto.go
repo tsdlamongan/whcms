@@ -182,6 +182,7 @@ type AdminUpdateDomainRequest struct {
 	RecurringAmount  *int64              `json:"recurring_amount" validate:"omitempty,min=0"`
 	BillingCycle     *string             `json:"billing_cycle" validate:"omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
 	TaxRate          domain.TaxRatePatch `json:"tax_rate"`
+	EPPCode          *string             `json:"epp_code" validate:"omitempty,max=255"` // pending_transfer only; never returned
 }
 
 // EPPResponse carries a domain's transfer auth code.

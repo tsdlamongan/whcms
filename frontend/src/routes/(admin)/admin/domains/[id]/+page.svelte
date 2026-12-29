@@ -67,16 +67,22 @@
 	};
 	const verificationLabel = $derived(VERIFICATION_LABELS[domain.verification_status] ?? '—');
 
+	const canRefund = $derived(
+		(domain.status === 'rejected' || domain.status === 'cancelled') && !domain.refunded_at
+	);
 	/** The panel is shown whenever the registrar's verification/refund state matters. */
 	const showVerification = $derived(
 		domain.document_required ||
 			!!domain.verification_status ||
 			domain.status === 'suspended' ||
 			domain.status === 'rejected' ||
+			canRefund ||
 			!!domain.refunded_at
 	);
-	const canRefund = $derived(
-		(domain.status === 'rejected' || domain.status === 'cancelled') && !domain.refunded_at
+	const isTransfer = $derived(domain.status === 'pending_transfer');
+	/** Paid for, but the registrar does not have the order yet. */
+	const awaitsRegistration = $derived(
+		(domain.status === 'pending' || isTransfer) && !domain.registrar_meta?.order_id
 	);
 
 	const ERROR_FALLBACKS: Record<string, string> = {
@@ -95,14 +101,18 @@
 		return 'cancelled';
 	}
 
-	function submitHandler(action: string, onDone?: () => void): SubmitFunction {
+	function submitHandler(
+		action: string,
+		onDone?: () => void,
+		message = 'Action completed successfully'
+	): SubmitFunction {
 		return () => {
 			actionLoading = action;
 			return async ({ result, update }) => {
 				actionLoading = null;
 				if (result.type === 'success') {
 					onDone?.();
-					toast.success('Action completed successfully');
+					toast.success(message);
 				} else if (result.type === 'failure') {
 					const d = result.data as { errorKey?: string; errorMessage?: string } | undefined;
 					toast.error(
@@ -179,6 +189,63 @@
 			View Invoice #{form.invoiceId}
 		</a>
 	</div>
+{/if}
+
+{#if awaitsRegistration}
+	<section class="hp-panel" style="margin-bottom:14px" data-testid="admin-domain-register-panel">
+		<div class="hp-panel-hd">
+			<span class="title">{isTransfer ? 'Transfer Not Started' : 'Not Registered Yet'}</span>
+		</div>
+		<form
+			method="POST"
+			action="?/register"
+			style="padding:14px 16px"
+			use:enhance={submitHandler(
+				'register',
+				undefined,
+				isTransfer ? 'Transfer queued' : 'Registration queued'
+			)}
+		>
+			<p style="color:#555;margin:0 0 12px">
+				The registrar does not have this order yet. {isTransfer
+					? 'Starting the transfer'
+					: 'Registering the domain'}
+				charges the reseller balance. If it fails, the reason is on
+				<a href="/admin/logs/queue" style="text-decoration:underline">Pending Module Actions</a>.
+			</p>
+			{#if isTransfer}
+				<div class="hp-formrow">
+					<label for="field-register-epp">New EPP Code</label>
+					<div class="hp-field">
+						<input
+							id="field-register-epp"
+							name="epp_code"
+							class="hp-input"
+							maxlength="255"
+							autocomplete="off"
+							aria-describedby="field-register-epp-help"
+							data-testid="admin-domain-register-epp"
+						/>
+						<div id="field-register-epp-help" class="hp-help">
+							Leave empty to use the code from the order.
+						</div>
+					</div>
+				</div>
+			{/if}
+			<div class="hp-form-actions" style="justify-content:flex-end">
+				<button
+					type="submit"
+					class="hp-btn hp-btn-primary"
+					data-testid="admin-domain-register-submit"
+					disabled={actionLoading === 'register'}
+					aria-busy={actionLoading === 'register'}
+				>
+					{#if actionLoading === 'register'}<i class="fas fa-spinner fa-spin" aria-hidden="true"
+						></i>{/if}{isTransfer ? 'Start Transfer' : 'Register Domain'}
+				</button>
+			</div>
+		</form>
+	</section>
 {/if}
 
 <div class="hp-grid2">
@@ -440,9 +507,11 @@
 					use:enhance={refundEnhance}
 				>
 					<p style="color:#666;font-size:12px;margin:0 0 10px">
-						The registrar's policy is no refund when required documents were never uploaded or were
-						rejected. You can still credit the client's account balance with what they paid for this
-						domain.
+						{#if domain.document_required}
+							The registrar's policy is no refund when required documents were never uploaded or
+							were rejected.
+						{/if}
+						You can credit the client's account balance with what they paid for this domain.
 					</p>
 					<div class="hp-formrow">
 						<label for="field-refund-amount">Refund Amount (IDR)</label>

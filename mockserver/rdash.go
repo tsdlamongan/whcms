@@ -302,6 +302,10 @@ func (s *Server) handleRDashCustomerCreate(w http.ResponseWriter, r *http.Reques
 		writeRDashValidation(w, "The given data was invalid", errs)
 		return
 	}
+	if strings.ContainsAny(form.Get("voice"), " -().") {
+		writeRDashValidation(w, "The voice is not valid phone number.", map[string][]string{"voice": {"The voice is not valid phone number."}})
+		return
+	}
 	if form.Get("password") != form.Get("password_confirmation") {
 		writeRDashValidation(w, "The password confirmation and password must match.",
 			map[string][]string{"password_confirmation": {"The password confirmation and password must match."}})

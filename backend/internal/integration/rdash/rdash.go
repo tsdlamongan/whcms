@@ -48,6 +48,8 @@ import (
 	"log/slog"
 	"net/http"
 	"net/url"
+	"regexp"
+	"slices"
 	"sort"
 	"strconv"
 	"strings"
@@ -57,6 +59,8 @@ import (
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/ports"
 	"github.com/tsdlamongan/whcms/backend/pkg/apperr"
+
+	"golang.org/x/sync/singleflight"
 )
 
 // Provider is the integration-log provider name.
@@ -107,6 +111,10 @@ type Client struct {
 	mu        sync.Mutex
 	fails     int       // consecutive transport failures
 	openUntil time.Time // breaker fast-fail deadline (zero = closed)
+
+	// customers merges concurrent ensureCustomer calls for one email: an order
+	// with several domains runs its register jobs side by side.
+	customers singleflight.Group
 }
 
 // Compile-time interface assertions.
@@ -1028,6 +1036,17 @@ func contactNameAndOrg(contact ports.RegistrantContact) (name, org string) {
 	return name, org
 }
 
+// voice formats a phone number for the registrar, which refuses separators:
+// "+62 812-3456-7890" becomes "+6281234567890".
+func voice(phone string) string {
+	return strings.Map(func(r rune) rune {
+		if r == '+' || (r >= '0' && r <= '9') {
+			return r
+		}
+		return -1
+	}, phone)
+}
+
 // ensureCustomer returns the registrar customer id for contact's email,
 // reusing an existing one when the reseller already has a customer under
 // that email (Dewabiz rejects POST /customers outright for a duplicate email
@@ -1037,6 +1056,16 @@ func contactNameAndOrg(contact ports.RegistrantContact) (name, org string) {
 // customer login (password) is internal reseller-panel bookkeeping never
 // surfaced to WHCMS end users, so a random one is generated per call.
 func (c *Client) ensureCustomer(ctx context.Context, contact ports.RegistrantContact) (int64, error) {
+	id, err, _ := c.customers.Do(strings.ToLower(contact.Email), func() (any, error) {
+		return c.findOrCreateCustomer(ctx, contact)
+	})
+	if err != nil {
+		return 0, err
+	}
+	return id.(int64), nil
+}
+
+func (c *Client) findOrCreateCustomer(ctx context.Context, contact ports.RegistrantContact) (int64, error) {
 	if id, err := c.findCustomerByEmail(ctx, contact.Email); err != nil {
 		return 0, err
 	} else if id != 0 {
@@ -1059,12 +1088,19 @@ func (c *Client) ensureCustomer(ctx context.Context, contact ports.RegistrantCon
 		"state":                 {contact.State},
 		"country_code":          {strings.ToUpper(contact.Country)},
 		"postal_code":           {contact.Postcode},
-		"voice":                 {contact.Phone},
+		"voice":                 {voice(contact.Phone)},
 	}
 	var created struct {
 		ID int64 `json:"id"`
 	}
 	if err := c.do(ctx, http.MethodPost, "/customers", nil, form, &created); err != nil {
+		// Another process may have created the customer since the lookup.
+		emailRefused := slices.ContainsFunc(apperr.From(err).Details, func(d apperr.FieldError) bool { return d.Field == "email" })
+		if emailRefused {
+			if id, findErr := c.findCustomerByEmail(ctx, contact.Email); findErr == nil && id != 0 {
+				return id, nil
+			}
+		}
 		return 0, err
 	}
 	return created.ID, nil
@@ -1105,7 +1141,7 @@ func (c *Client) createContact(ctx context.Context, customerID int64, contact po
 		"state":        {contact.State},
 		"country_code": {strings.ToUpper(contact.Country)},
 		"postal_code":  {contact.Postcode},
-		"voice":        {contact.Phone},
+		"voice":        {voice(contact.Phone)},
 	}
 	path := fmt.Sprintf("/customers/%d/contacts", customerID)
 	var created struct {
@@ -1294,13 +1330,21 @@ func (c *Client) logCall(ctx context.Context, call ports.IntegrationCall) {
 	c.log.Log(context.WithoutCancel(ctx), call)
 }
 
+// balanceRE spots a refusal caused by the reseller's own money. RDash sends the
+// first as a 422 and the second as a 500; neither is about the domain.
+var balanceRE = regexp.MustCompile(`(?i)insufficient (reseller )?balance|billing failure`)
+
 // mapError converts an RDash HTTP/envelope status into an apperr, attaching
-// per-field validation details when the envelope carried an errors map.
+// per-field validation details when the envelope carried an errors map. A
+// balance problem is PAYMENT_REQUIRED, which the queue retries for hours.
 func mapError(status int, message string, errs map[string][]string) *apperr.Error {
 	if message == "" {
 		message = http.StatusText(status)
 	}
 	msg := "rdash: " + message
+	if balanceRE.MatchString(message) {
+		return apperr.New(apperr.CodePaymentRequired, msg)
+	}
 	switch status {
 	case http.StatusNotFound:
 		return apperr.New(apperr.CodeNotFound, msg)

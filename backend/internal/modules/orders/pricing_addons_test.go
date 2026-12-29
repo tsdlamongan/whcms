@@ -43,6 +43,7 @@ func TestCreateOrderDomainTLDMatrixPricing(t *testing.T) {
 
 func TestCreateOrderDomainTLDTransferFlatPrice(t *testing.T) {
 	e := newFixture()
+	takenDomain(e)
 	e.tldPricing.GetByTLDFn = func(_ context.Context, tld string) (*domain.TLDPricing, error) {
 		return &domain.TLDPricing{TLD: "com", Active: true, MinYears: 1, MaxYears: 10, TransferPrice: 120000}, nil
 	}

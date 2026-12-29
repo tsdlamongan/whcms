@@ -465,12 +465,40 @@ func TestCreateOrderDomainSyntax(t *testing.T) {
 	}
 }
 
-func TestCreateOrderDomainTransferUsesTLDPriceWithoutAvailability(t *testing.T) {
-	e := newFixture()
+// takenDomain makes the registrar report every name as registered.
+func takenDomain(e *testEnv) {
 	e.registrar.CheckAvailabilityFn = func(_ context.Context, names []string) ([]ports.DomainAvailability, error) {
-		t.Fatal("a transfer moves an already-registered name: availability must not be consulted")
-		return nil, nil
+		return []ports.DomainAvailability{{Name: names[0], Available: false}}, nil
 	}
+}
+
+func TestCreateOrderRefusesATransferThatCannotWork(t *testing.T) {
+	for name, tc := range map[string]struct {
+		epp       string
+		available bool
+		field     string
+	}{
+		"no EPP code":         {epp: "  ", field: "items[0].epp_code"},
+		"name not registered": {epp: "epp", available: true, field: "items[0].domain"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			e := newFixture()
+			e.registrar.CheckAvailabilityFn = func(_ context.Context, names []string) ([]ports.DomainAvailability, error) {
+				return []ports.DomainAvailability{{Name: names[0], Available: tc.available}}, nil
+			}
+			err := mustFailCreate(t, e, orders.OrderItemRequest{ItemType: "domain_transfer", Domain: "moving.com", EPPCode: tc.epp})
+			ae := apperr.From(err)
+			assert.Equal(t, apperr.CodeValidation, ae.Code)
+			require.Len(t, ae.Details, 1)
+			assert.Equal(t, tc.field, ae.Details[0].Field)
+			assert.Contains(t, ae.Details[0].Message, "moving.com")
+		})
+	}
+}
+
+func TestCreateOrderDomainTransferUsesTLDPrice(t *testing.T) {
+	e := newFixture()
+	takenDomain(e)
 	e.tldPricing.GetByTLDFn = func(_ context.Context, tld string) (*domain.TLDPricing, error) {
 		return &domain.TLDPricing{TLD: tld, Active: true, MinYears: 1, MaxYears: 10, TransferPrice: 120000}, nil
 	}
@@ -543,6 +571,9 @@ func TestCreateOrderDomainRequiresCompleteProfile(t *testing.T) {
 			e := newFixture()
 			e.clients.GetByIDFn = func(_ context.Context, id int64) (*domain.Client, error) {
 				return &domain.Client{ID: id, UserID: 3, FirstName: "Budi", LastName: "Santoso"}, nil
+			}
+			if tc.itemType == "domain_transfer" {
+				takenDomain(e)
 			}
 			svc := orders.New(e.deps)
 

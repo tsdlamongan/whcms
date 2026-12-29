@@ -25,6 +25,8 @@ interface AdminDomain {
 	updated_at: string;
 	client_name?: string;
 	registrar_name?: string;
+	/** `order_id` is set once the registrar has the order. */
+	registrar_meta: { order_id?: string } | null;
 	/** Registrar document/verification lifecycle (domain.Domain JSON tags). */
 	document_required: boolean;
 	verification_status: '' | 'waiting' | 'verifying' | 'document_validating' | 'active';
@@ -88,6 +90,25 @@ export const actions: Actions = {
 			action: 'renew',
 			invoiceId: res.data?.invoice_id ?? res.data?.id ?? null
 		};
+	},
+
+	/** Queue a registration or transfer again, with a new EPP code if one is given. */
+	register: async (event) => {
+		const path = `/api/v1/admin/domains/${event.params.id}`;
+		const eppCode = String((await event.request.formData()).get('epp_code') ?? '').trim();
+		let res = eppCode
+			? await apiFetch<unknown>(event, path, { method: 'PATCH', body: { epp_code: eppCode } })
+			: null;
+		if (!res?.error) {
+			res = await apiFetch<unknown>(event, `${path}/register`, { method: 'POST' });
+		}
+		if (res.error) {
+			return fail(res.status >= 400 ? res.status : 500, {
+				action: 'register',
+				errorMessage: res.error.message
+			});
+		}
+		return { success: true, action: 'register' };
 	},
 
 	/** Credit the client what they paid for a rejected/cancelled domain. */

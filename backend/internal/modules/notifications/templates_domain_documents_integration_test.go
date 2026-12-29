@@ -13,8 +13,8 @@ import (
 	"github.com/stretchr/testify/require"
 )
 
-// The seeded domain document/verification lifecycle templates (migration
-// 000028) must render, in both locales, through the real template engine and
+// The seeded domain lifecycle templates (migrations 000028 and 000036) must
+// render, in both locales, through the real template engine and
 // the global layout - with every branch of their conditionals.
 func TestSeededDomainDocumentTemplatesRender(t *testing.T) {
 	ctx := context.Background()
@@ -46,6 +46,8 @@ func TestSeededDomainDocumentTemplatesRender(t *testing.T) {
 		// substrings that must appear in the rendered HTML and text parts
 		want []string
 	}{
+		{"domain_processing_failed", with(map[string]any{"Transfer": true, "DataRefused": true}), []string{"EPP", "https://app.example/account", "https://app.example/domains/42"}},
+		{"domain_processing_failed", with(map[string]any{"Transfer": false, "DataRefused": false}), []string{"toko.co.id", "https://app.example/domains/42"}},
 		{"domain_documents_required", base, []string{"toko.co.id", "2026-07-05", "2026-07-07", "2026-08-01", "https://app.example/domains/42"}},
 		{"domain_documents_required", map[string]any{"Name": "Budi", "Domain": "toko.co.id", "DomainID": 42}, []string{"toko.co.id", "https://app.example/domains/42"}},
 		{"domain_documents_rejected", base, []string{"KTP tidak terbaca", "2026-08-01", "https://app.example/domains/42"}},

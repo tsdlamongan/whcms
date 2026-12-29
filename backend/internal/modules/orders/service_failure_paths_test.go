@@ -209,6 +209,7 @@ func TestPlanDomainEdgeCases(t *testing.T) {
 	t.Run("epp encryption error", func(t *testing.T) {
 		e := newFixture()
 		e.deps.Encryptor = failingEncryptor{}
+		takenDomain(e)
 		err := mustFailCreate(t, e, orders.OrderItemRequest{
 			ItemType: "domain_transfer", Domain: "x.com", EPPCode: "epp",
 		})

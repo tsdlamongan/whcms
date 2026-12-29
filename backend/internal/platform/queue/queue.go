@@ -44,10 +44,15 @@ func NewServer(opt asynq.RedisClientOpt, concurrency int, log *slog.Logger) *asy
 
 // retryDelay retries a job almost at once the first time its row is missing:
 // jobs are enqueued inside the transaction that inserts the row, so a fast
-// worker can look before the commit. Every other failure backs off as usual.
+// worker can look before the commit. A registrar account without balance is
+// retried after 1, 2, 4, 8 and 16 hours, because a top-up takes a person. Every
+// other failure backs off as usual.
 func retryDelay(retried int, err error, t *asynq.Task) time.Duration {
-	if retried == 0 && apperr.From(err).Code == apperr.CodeNotFound {
+	switch code := apperr.From(err).Code; {
+	case retried == 0 && code == apperr.CodeNotFound:
 		return time.Second
+	case code == apperr.CodePaymentRequired:
+		return time.Hour << min(retried, 4)
 	}
 	return asynq.DefaultRetryDelayFunc(retried, err, t)
 }

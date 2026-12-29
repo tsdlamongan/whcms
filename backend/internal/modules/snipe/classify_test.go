@@ -42,6 +42,12 @@ func TestClassify(t *testing.T) {
 		},
 		{"breaker open was never sent", errNotSent(), outNotSent, cfg.RateLimitBackoff, "circuit breaker"},
 		{"insufficient balance pauses", errRejected("Insufficient balance"), outPause, 0, "Insufficient balance"},
+		{
+			"balance refusal as the adapter reports it pauses",
+			apperr.New(apperr.CodePaymentRequired, "rdash: Insufficient reseller balance.").
+				WithCause(&ports.RegistrarCallError{HTTPStatus: 422, Message: "Insufficient reseller balance."}),
+			outPause, 0, "Insufficient reseller balance",
+		},
 		{"saldo (indonesian) pauses", errRejected("Saldo tidak cukup"), outPause, 0, "Saldo"},
 		{"deposit wording pauses", errRejected("Please deposit funds"), outPause, 0, "deposit"},
 		{

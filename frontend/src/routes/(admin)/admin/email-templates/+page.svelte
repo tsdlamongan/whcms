@@ -41,6 +41,7 @@
 			keys: [
 				'domain_registered',
 				'domain_renewed',
+				'domain_processing_failed',
 				'domain_documents_required',
 				'domain_documents_rejected',
 				'domain_suspended',
