@@ -792,6 +792,28 @@ func TestHandlerAdminDomains(t *testing.T) {
 	assert.Equal(t, true, env["data"].(map[string]any)["enqueued"])
 }
 
+// The admin settings form always sends its three date fields, and a domain that
+// was never registered has none of them.
+func TestHandlerAdminUpdateAcceptsEmptyDates(t *testing.T) {
+	var got domains.AdminUpdateDomainRequest
+	svc := &fakeService{AdminUpdateFn: func(_ context.Context, _, id int64, in domains.AdminUpdateDomainRequest) (*domain.Domain, error) {
+		got = in
+		return &domain.Domain{ID: id}, nil
+	}}
+	app := newApp(svc, &fakeMW{identity: adminIdentity()})
+
+	status, env := doJSON(t, app, "PATCH", "/api/v1/admin/domains/10",
+		`{"status":"cancelled","registration_date":"","expiry_date":"","next_due_date":""}`)
+	assert.Equal(t, 200, status, "%v", env["error"])
+	require.NotNil(t, got.ExpiryDate)
+	assert.Empty(t, *got.ExpiryDate)
+
+	for _, field := range []string{"registration_date", "expiry_date", "next_due_date"} {
+		status, _ = doJSON(t, app, "PATCH", "/api/v1/admin/domains/10", `{"`+field+`":"31-12-2026"}`)
+		assert.Equal(t, 422, status, field)
+	}
+}
+
 func TestHandlerAdminRegister(t *testing.T) {
 	svc := &fakeService{AdminRegisterFn: func(_ context.Context, actorUserID, id int64) error {
 		assert.EqualValues(t, 1, actorUserID)

@@ -61,6 +61,8 @@ All notable changes to WHCMS are documented here. The format follows
   (template `domain_processing_failed`, migration `000036`).
 - The admin domain page can start a registration or transfer again, with a new
   EPP code if needed, and offers the refund for cancelled domains too.
+- The settings of a domain without dates, such as one that was never registered,
+  can be saved again. The form answered "validation failed".
 
 ### Build
 - A `v*` tag publishes the backend and frontend images to GHCR and creates the
