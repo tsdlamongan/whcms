@@ -74,9 +74,11 @@ type itemOptions struct {
 	// at activation instead of re-deriving it from the initial term's total.
 	DomainRenewPerYear int64  `json:"domain_renew_per_year,omitempty"`
 	EPPCodeEnc         string `json:"epp_code_enc,omitempty"`
-	// RecurringPrice is what a product renews at per cycle, set when a promotion
-	// or an admin changed the price; nil = renew at unit_price.
+	// RecurringPrice is what a product renews at per cycle, set when a promotion,
+	// a coupon or an admin changed the price; nil = renew at unit_price.
 	RecurringPrice *int64 `json:"recurring_price,omitempty"`
+	// Discount is this line's part of the order's coupon discount.
+	Discount int64 `json:"discount,omitempty"`
 	// RenewTaxRate becomes the service's or domain's own tax percent.
 	RenewTaxRate *float64 `json:"renew_tax_rate,omitempty"`
 }

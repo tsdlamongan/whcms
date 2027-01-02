@@ -608,8 +608,7 @@ func couponAppliesToProduct(c *domain.Coupon, productID int64) bool {
 }
 
 // couponDiscount computes the order discount over the eligible recurring
-// base (unit prices; setup fees are never discounted). Percentage discounts
-// round half-up; fixed discounts are clamped to the eligible base.
+// base (unit prices; setup fees are never discounted).
 func couponDiscount(c *domain.Coupon, plans []itemPlan) int64 {
 	var base int64
 	for _, p := range plans {
@@ -617,17 +616,17 @@ func couponDiscount(c *domain.Coupon, plans []itemPlan) int64 {
 			base += p.unit
 		}
 	}
-	if base <= 0 {
-		return 0
-	}
+	return couponAmount(c, base)
+}
+
+// couponAmount is what the coupon takes off base. Percentages round half-up;
+// fixed amounts are clamped to the base.
+func couponAmount(c *domain.Coupon, base int64) int64 {
 	switch c.Type {
 	case domain.CouponPercentage:
 		return (base*c.Value + 50) / 100
 	case domain.CouponFixed:
-		if c.Value > base {
-			return base
-		}
-		return c.Value
+		return min(c.Value, base)
 	}
 	return 0
 }
@@ -654,20 +653,31 @@ func planEligible(c *domain.Coupon, p itemPlan) bool {
 	return couponAppliesToProduct(c, p.product.ID)
 }
 
-// recurringWithCoupon returns the per-cycle recurring amount after applying a
-// recurring coupon to one item (percentage rounds half-up; fixed clamps at 0).
-func recurringWithCoupon(c *domain.Coupon, unit int64) int64 {
-	switch c.Type {
-	case domain.CouponPercentage:
-		d := (unit*c.Value + 50) / 100
-		return unit - d
-	case domain.CouponFixed:
-		if c.Value >= unit {
-			return 0
+// couponRenewals sets the price every covered service renews at with a recurring
+// coupon. A fixed amount is shared by the services of the order, like its first
+// discount. A coupon that leaves nothing to renew at is refused: a service at
+// Rp0 is never invoiced again.
+func couponRenewals(c *domain.Coupon, plans []itemPlan) error {
+	renewals := make([]int64, len(plans))
+	var sum int64
+	for i := range plans {
+		p := &plans[i]
+		if p.itemType == domain.ItemProduct && p.cycle != domain.CycleOneTime && planEligible(c, *p) {
+			renewals[i] = *p.renewal()
+			sum += renewals[i]
 		}
-		return unit - c.Value
 	}
-	return unit
+	for i, off := range domain.Spread(couponAmount(c, sum), renewals) {
+		if renewals[i] == 0 {
+			continue
+		}
+		net := renewals[i] - off
+		if net <= 0 {
+			return invalidCoupon("this coupon cannot be used here: it would make renewals free")
+		}
+		plans[i].opts.RecurringPrice = &net
+	}
+	return nil
 }
 
 // ValidDomainName checks basic FQDN syntax: >=2 labels of [a-z0-9-] (no

@@ -24,10 +24,10 @@
 
 ### catalog (public)
 - GET /products & /products/:slug → embed `pricing: [{cycle, price, setup_fee}]`; detail embeds `option_groups: [{id,name,options:[{id,name,values:[{id,name,price_deltas:{cycle:delta}}]}]}]`.
-- POST /coupons/validate `{code}` → Coupon entity (applies_to array|{products:[]}|null tolerated).
+- POST /coupons/validate `{code, product_ids[]}` → `{code, type, value, recurring, discount, product_ids}` (`product_ids` = the products the coupon is limited to, null = everything); VALIDATION when it covers none of the products sent.
 
 ### orders
-- POST /orders `{items:[{item_type: product|domain_register|domain_transfer, product_id?, domain?, cycle, options?:{optionId:valueId}, epp_code?}], coupon?: code}` → res `{order:{id}, invoice:{id}}` (fallback `invoice_id` read too). FE redirects to /billing/invoices/<invoice id>.
+- POST /orders `{items:[{item_type: product|domain_register|domain_transfer, product_id?, domain?, cycle, options?:{optionId:valueId}, epp_code?}], coupon_code?}` → res `{order:{id}, invoice:{id}}` (fallback `invoice_id` read too). FE redirects to /billing/invoices/<invoice id>.
 
 ### client area
 - GET/POST/PATCH/DELETE /account/contacts (+`permissions:{invoices,services,domains,tickets}` map; entities.ClientContact has JSONB permissions — serve it).

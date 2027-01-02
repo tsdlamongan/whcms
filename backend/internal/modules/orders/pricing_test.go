@@ -96,54 +96,6 @@ func TestOptionDeltaEmptyDeltas(t *testing.T) {
 	assert.Equal(t, int64(50000), res.Items[0].UnitPrice)
 }
 
-func TestRecurringCouponFixedClampsAtZero(t *testing.T) {
-	e := newFixture()
-	cid := int64(5)
-	e.orderRepo.GetByIDFn = func(_ context.Context, id int64) (*domain.Order, error) {
-		return &domain.Order{ID: id, ClientID: 7, Status: domain.OrderPending, CouponID: &cid}, nil
-	}
-	e.orderRepo.GetItemsFn = func(_ context.Context, _ int64) ([]domain.OrderItem, error) {
-		return []domain.OrderItem{hostingItem(200, 10)}, nil
-	}
-	e.products.GetByIDFn = func(_ context.Context, id int64) (*domain.Product, error) {
-		return cpanelProduct(), nil
-	}
-	withCoupon(e, couponFixture(func(c *domain.Coupon) {
-		c.Recurring = true
-		c.Type = domain.CouponFixed
-		c.Value = 999999 // more than the unit price
-	}))
-	svc := orders.New(e.deps)
-
-	require.NoError(t, svc.ActivateOrder(context.Background(), 100))
-	require.Len(t, e.created, 1)
-	assert.Equal(t, int64(0), e.created[0].RecurringAmount, "fixed recurring discount clamps at 0")
-}
-
-func TestRecurringCouponFixedSubtracts(t *testing.T) {
-	e := newFixture()
-	cid := int64(5)
-	e.orderRepo.GetByIDFn = func(_ context.Context, id int64) (*domain.Order, error) {
-		return &domain.Order{ID: id, ClientID: 7, Status: domain.OrderPending, CouponID: &cid}, nil
-	}
-	e.orderRepo.GetItemsFn = func(_ context.Context, _ int64) ([]domain.OrderItem, error) {
-		return []domain.OrderItem{hostingItem(200, 10)}, nil
-	}
-	e.products.GetByIDFn = func(_ context.Context, id int64) (*domain.Product, error) {
-		return cpanelProduct(), nil
-	}
-	withCoupon(e, couponFixture(func(c *domain.Coupon) {
-		c.Recurring = true
-		c.Type = domain.CouponFixed
-		c.Value = 20000
-	}))
-	svc := orders.New(e.deps)
-
-	require.NoError(t, svc.ActivateOrder(context.Background(), 100))
-	require.Len(t, e.created, 1)
-	assert.Equal(t, int64(30000), e.created[0].RecurringAmount)
-}
-
 func TestFraudSkipsBadEmailShapes(t *testing.T) {
 	e := newFixture()
 	e.users.GetByIDFn = func(_ context.Context, id int64) (*domain.User, error) {

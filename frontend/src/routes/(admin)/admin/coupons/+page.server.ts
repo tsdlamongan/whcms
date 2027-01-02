@@ -8,7 +8,8 @@ interface CouponRow {
 	code: string;
 	type: 'percentage' | 'fixed';
 	value: number;
-	applies_to: number[] | null;
+	/** Without product_ids the coupon covers everything. */
+	applies_to: { product_ids?: number[] };
 	max_uses: number;
 	used_count: number;
 	recurring: boolean;
@@ -40,7 +41,10 @@ export const load: PageServerLoad = async (event) => {
 	]);
 
 	return {
-		coupons: couponsRes.data ?? [],
+		coupons: (couponsRes.data ?? []).map((c) => ({
+			...c,
+			applies_to: c.applies_to.product_ids ?? []
+		})),
 		meta: couponsRes.meta,
 		listError: couponsRes.error ? couponsRes.error.message : null,
 		products: productsRes.data ?? [],
@@ -55,7 +59,7 @@ interface ParsedCoupon {
 		code: string;
 		type: string;
 		value: number;
-		applies_to: number[];
+		product_ids: number[];
 		max_uses: number;
 		recurring: boolean;
 		expires_at: string | null;
@@ -88,11 +92,11 @@ function parseCouponForm(form: FormData): ParsedCoupon {
 			code,
 			type,
 			value,
-			applies_to: appliesTo,
+			product_ids: appliesTo,
 			max_uses: Math.max(0, Number(form.get('max_uses') ?? 0) || 0),
 			recurring: form.get('recurring') !== null,
-			// Date-only input -> end of that day UTC so the coupon stays valid on its last day.
-			expires_at: expiresRaw ? `${expiresRaw}T23:59:59Z` : null,
+			// Date-only input -> end of that day in WIB so the coupon stays valid on its last day.
+			expires_at: expiresRaw ? `${expiresRaw}T23:59:59+07:00` : null,
 			active: form.get('active') !== null
 		},
 		errorKey
@@ -120,7 +124,10 @@ export const actions: Actions = {
 		const { body, errorKey } = parseCouponForm(form);
 		if (!id) return fail(400, { op: 'save', errorKey: 'adcatalog.coupons.saveFailed' });
 		if (errorKey) return fail(400, { op: 'save', errorKey });
-		const res = await apiFetch(event, `/api/v1/admin/coupons/${id}`, { method: 'PATCH', body });
+		const res = await apiFetch(event, `/api/v1/admin/coupons/${id}`, {
+			method: 'PATCH',
+			body: { ...body, clear_expiry: body.expires_at === null }
+		});
 		if (res.error) {
 			return fail(res.status >= 400 ? res.status : 400, {
 				op: 'save',

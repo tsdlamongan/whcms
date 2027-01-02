@@ -247,12 +247,13 @@ func (r *Repo) CountByServerAndPackage(ctx context.Context, serverID int64, name
 	return n, nil
 }
 
-// FirstTermPrice returns the order's price per cycle while the service is still
-// on the term, product and cycle it was ordered with; nil otherwise.
+// FirstTermPrice returns the order's price per cycle, coupon discount taken off,
+// while the service is still on the term, product and cycle it was ordered with;
+// nil otherwise.
 func (r *Repo) FirstTermPrice(ctx context.Context, serviceID int64) (*int64, error) {
 	var price int64
 	err := r.db.Querier(ctx).QueryRow(ctx, `
-		SELECT oi.unit_price
+		SELECT oi.unit_price - COALESCE((oi.options->>'discount')::bigint, 0)
 		FROM services s
 		JOIN order_items oi ON oi.id = s.order_item_id
 			AND oi.product_id = s.product_id AND oi.cycle = s.billing_cycle

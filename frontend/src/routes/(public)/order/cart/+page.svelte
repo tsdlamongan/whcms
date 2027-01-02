@@ -320,6 +320,9 @@
 								};
 							}}
 						>
+							{#each cart.items as item (item.uid)}
+								<input type="hidden" name="product_ids" value={item.product_id ?? ''} />
+							{/each}
 							<input
 								type="text"
 								name="code"

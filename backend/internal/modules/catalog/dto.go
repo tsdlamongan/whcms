@@ -250,6 +250,8 @@ type ValidateCouponResult struct {
 	Value     int64             `json:"value"`
 	Recurring bool              `json:"recurring"`
 	Discount  int64             `json:"discount"`
+	// ProductIDs are the products the coupon is limited to; empty = everything.
+	ProductIDs []int64 `json:"product_ids"`
 }
 
 // Public catalog payloads

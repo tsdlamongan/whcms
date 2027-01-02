@@ -362,7 +362,6 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Domains:       domainsRepo,
 		TLDPricing:    tldPricingRepo,
 		ProductTax:    catalogRepo,
-		Coupons:       catalogRepo.CouponRepo(),
 		Settings:      settingsRepo,
 		Credit:        creditFwd,
 		Payments:      paFwd,

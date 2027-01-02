@@ -301,6 +301,9 @@ func TestRepoFirstTermPrice(t *testing.T) {
 	due := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
 	f.newInvoice(t, domain.InvoiceUnpaid, due, s.ID)
 	assert.Equal(t, ptr(int64(10_000)), first(), "an unpaid renewal does not start a new term")
+	_, err = d.Querier(ctx).Exec(ctx, `UPDATE order_items SET options = '{"discount":4000}' WHERE id = $1`, itemID)
+	require.NoError(t, err)
+	assert.Equal(t, ptr(int64(6_000)), first(), "the coupon discount was not paid")
 
 	_, err = d.Querier(ctx).Exec(ctx, `UPDATE services SET billing_cycle = 'annually' WHERE id = $1`, s.ID)
 	require.NoError(t, err)

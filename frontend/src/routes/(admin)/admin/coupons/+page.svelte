@@ -71,7 +71,7 @@
 		fCode = row.code;
 		fType = row.type;
 		fValue = row.value;
-		fAppliesTo = (row.applies_to ?? []).map(String);
+		fAppliesTo = row.applies_to.map(String);
 		fMaxUses = row.max_uses;
 		fRecurring = row.recurring;
 		fExpiresAt = row.expires_at ? row.expires_at.slice(0, 10) : '';
@@ -99,7 +99,7 @@
 	);
 
 	function appliesToLabel(row: CouponRow): string {
-		const n = row.applies_to?.length ?? 0;
+		const n = row.applies_to.length;
 		return n === 0 ? 'All products' : `${n} product${n === 1 ? '' : 's'}`;
 	}
 </script>

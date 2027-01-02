@@ -690,21 +690,6 @@ func TestCreateOrderCouponFixedClamped(t *testing.T) {
 	assert.Equal(t, int64(50000), res.Order.Discount, "fixed discount clamped to eligible base")
 }
 
-func TestCreateOrderCouponAppliesToFilter(t *testing.T) {
-	e := newFixture()
-	withCoupon(e, couponFixture(func(c *domain.Coupon) {
-		c.AppliesTo = json.RawMessage(`[999]`) // different product
-	}))
-	svc := orders.New(e.deps)
-
-	res, err := svc.CreateOrder(context.Background(), 7, "ip", orders.CreateOrderRequest{
-		Items:      []orders.OrderItemRequest{productItem()},
-		CouponCode: "SAVE10",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), res.Order.Discount, "coupon does not cover the ordered product")
-}
-
 func TestCreateOrderCouponRejections(t *testing.T) {
 	past := testNow.Add(-time.Hour)
 	tests := []struct {

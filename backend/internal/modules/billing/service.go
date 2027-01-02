@@ -94,7 +94,6 @@ type Deps struct {
 	Domains       ports.DomainRepo            // renewal generation (domains owns the impl)
 	TLDPricing    ports.TLDPricingRepo        // per-TLD tax rate on domain renewals (domains owns the impl)
 	ProductTax    settingssvc.ProductTaxRates // per-product tax rate on service renewals (catalog owns the impl)
-	Coupons       ports.CouponRepo            // recurring renewal coupons (catalog owns the impl)
 	Settings      ports.SettingsRepo          // tax / billing settings
 	Credit        CreditService               // clients module AddCredit/DeductCredit
 	Payments      ports.PaymentApplier        // admin manual payment (payments module)
@@ -394,34 +393,6 @@ func panelMetaCancelAtPeriodEnd(raw json.RawMessage) bool {
 	return meta.CancelAtPeriodEnd
 }
 
-// recurringDiscount computes the renewal discount for a recurring coupon.
-func (s *Service) recurringDiscount(ctx context.Context, couponID *int64, amount int64) int64 {
-	if couponID == nil || *couponID == 0 || amount <= 0 {
-		return 0
-	}
-	coupon, err := s.d.Coupons.GetByID(ctx, *couponID)
-	if err != nil || coupon == nil || !coupon.Active || !coupon.Recurring {
-		return 0
-	}
-	if coupon.ExpiresAt != nil && coupon.ExpiresAt.Before(s.d.Clock.Now()) {
-		return 0
-	}
-	var discount int64
-	switch coupon.Type {
-	case domain.CouponPercentage:
-		discount = amount * coupon.Value / 100
-	case domain.CouponFixed:
-		discount = coupon.Value
-	}
-	if discount > amount {
-		discount = amount
-	}
-	if discount < 0 {
-		discount = 0
-	}
-	return discount
-}
-
 // Renewal-invoice skip reasons, surfaced to callers that need to report why
 // an entity didn't get invoiced (e.g. the admin "invoice selected items"
 // action).
@@ -479,14 +450,13 @@ func (s *Service) generateServiceRenewalInvoice(ctx context.Context, serviceID i
 			ClientID: svc.ClientID,
 			Items: []ports.CreateInvoiceItem{{
 				Description: desc,
-				Amount:      svc.RecurringAmount,
+				Amount:      svc.RecurringAmount, // already net of a recurring coupon
 				Taxed:       true,
 				TaxRate:     taxRate,
 				RelatedType: domain.RelatedServiceRenewal,
 				RelatedID:   svc.ID,
 			}},
-			Discount: s.recurringDiscount(ctx, svc.CouponID, svc.RecurringAmount),
-			DueDate:  *svc.NextDueDate,
+			DueDate: *svc.NextDueDate,
 		})
 		if err != nil {
 			return err

@@ -1214,6 +1214,16 @@ func (s *Service) GetCoupon(ctx context.Context, id int64) (*domain.Coupon, erro
 	return c, nil
 }
 
+// checkFreeRenewals refuses a coupon that would make every renewal free: such a
+// service is never invoiced again.
+func checkFreeRenewals(t domain.CouponType, value int64, recurring bool) error {
+	if recurring && t == domain.CouponPercentage && value == 100 {
+		return apperr.Validation("a 100% coupon cannot also apply to renewals: the service would never be invoiced again",
+			apperr.FieldError{Field: "recurring", Message: "must be off for a 100% coupon"})
+	}
+	return nil
+}
+
 // CreateCoupon creates a coupon (code stored uppercase; percentage value
 // must be 1..100).
 func (s *Service) CreateCoupon(ctx context.Context, actorUserID int64, in CouponInput) (*domain.Coupon, error) {
@@ -1223,6 +1233,9 @@ func (s *Service) CreateCoupon(ctx context.Context, actorUserID int64, in Coupon
 	if in.Type == string(domain.CouponPercentage) && in.Value > 100 {
 		return nil, apperr.Validation("invalid coupon",
 			apperr.FieldError{Field: "value", Message: "percentage must be between 1 and 100"})
+	}
+	if err := checkFreeRenewals(domain.CouponType(in.Type), in.Value, in.Recurring); err != nil {
+		return nil, err
 	}
 	if in.ExpiresAt != nil && !in.ExpiresAt.After(s.d.Clock.Now()) {
 		return nil, apperr.Validation("invalid coupon",
@@ -1286,6 +1299,9 @@ func (s *Service) UpdateCoupon(ctx context.Context, actorUserID, id int64, in Co
 	}
 	if in.Recurring != nil {
 		c.Recurring = *in.Recurring
+	}
+	if err := checkFreeRenewals(c.Type, c.Value, c.Recurring); err != nil {
+		return nil, err
 	}
 	if in.ClearExpiry {
 		c.ExpiresAt = nil

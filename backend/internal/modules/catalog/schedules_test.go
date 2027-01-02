@@ -133,6 +133,21 @@ func TestCreateScheduleAllowsHarmlessFreePrices(t *testing.T) {
 	}
 }
 
+func TestCouponMayNotMakeRenewalsFree(t *testing.T) {
+	ctx := context.Background()
+	f := newFixture()
+	_, err := f.svc.CreateCoupon(ctx, 1, catalog.CouponInput{Code: "GRATIS", Type: "percentage", Value: 100, Recurring: true})
+	assertCode(t, err, apperr.CodeValidation)
+	_, err = f.svc.CreateCoupon(ctx, 1, catalog.CouponInput{Code: "GRATIS", Type: "percentage", Value: 100})
+	require.NoError(t, err)
+
+	f.coupons.GetByIDFn = func(context.Context, int64) (*domain.Coupon, error) {
+		return coupon(func(c *domain.Coupon) { c.Value = 100 }), nil
+	}
+	_, err = f.svc.UpdateCoupon(ctx, 1, 7, catalog.CouponUpdateInput{Recurring: ptr(true)})
+	assertCode(t, err, apperr.CodeValidation)
+}
+
 func TestUpdateListDeleteSchedule(t *testing.T) {
 	ctx := context.Background()
 	f := newFixture()

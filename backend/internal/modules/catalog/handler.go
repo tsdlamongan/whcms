@@ -2,6 +2,7 @@ package catalog
 
 import (
 	"context"
+	"encoding/json"
 	"strconv"
 	"time"
 
@@ -226,12 +227,15 @@ func (h *Handler) ValidateCoupon(c fiber.Ctx) error {
 	if err != nil {
 		return err
 	}
+	var applies CouponAppliesTo
+	_ = json.Unmarshal(coupon.AppliesTo, &applies) // the service has already rejected malformed JSON
 	return httpx.OK(c, ValidateCouponResult{
-		Code:      coupon.Code,
-		Type:      coupon.Type,
-		Value:     coupon.Value,
-		Recurring: coupon.Recurring,
-		Discount:  discount,
+		Code:       coupon.Code,
+		Type:       coupon.Type,
+		Value:      coupon.Value,
+		Recurring:  coupon.Recurring,
+		Discount:   discount,
+		ProductIDs: applies.ProductIDs,
 	})
 }
 

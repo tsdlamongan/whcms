@@ -129,7 +129,6 @@ type testEnv struct {
 	domains    *mocks.MockDomainRepo
 	tldPricing *mocks.MockTLDPricingRepo
 	productTax productTaxRates
-	coupons    *mocks.MockCouponRepo
 	settings   *mocks.MockSettingsRepo
 	credit     *fakeCredit
 	payments   *mocks.MockPaymentApplier
@@ -163,7 +162,6 @@ func newFixture() *testEnv {
 		domains:    &mocks.MockDomainRepo{},
 		tldPricing: &mocks.MockTLDPricingRepo{},
 		productTax: func(int64) (*float64, error) { return nil, nil },
-		coupons:    &mocks.MockCouponRepo{},
 		settings:   settingsWith(nil),
 		credit:     &fakeCredit{},
 		payments:   &mocks.MockPaymentApplier{},
@@ -195,7 +193,6 @@ func (e *testEnv) service() *Service {
 		Domains:       e.domains,
 		TLDPricing:    e.tldPricing,
 		ProductTax:    e.productTax,
-		Coupons:       e.coupons,
 		Settings:      e.settings,
 		Credit:        e.credit,
 		Payments:      e.payments,
@@ -723,10 +720,7 @@ func TestGenerateRenewalInvoicesServices(t *testing.T) {
 	due := date(2026, 7, 10)
 	couponID := int64(9)
 	svc1 := dueService(1, due)
-	svc1.CouponID = &couponID
-	env.coupons.GetByIDFn = func(_ context.Context, id int64) (*domain.Coupon, error) {
-		return &domain.Coupon{ID: id, Type: domain.CouponPercentage, Value: 10, Recurring: true, Active: true}, nil
-	}
+	svc1.CouponID = &couponID // bought with a recurring coupon
 	var listedBefore time.Time
 	env.services.ListRenewalsDueFn = func(_ context.Context, before time.Time) ([]domain.Service, error) {
 		listedBefore = before
@@ -749,7 +743,8 @@ func TestGenerateRenewalInvoicesServices(t *testing.T) {
 	require.NotNil(t, *created)
 	inv := *created
 	assert.Equal(t, int64(120_000), inv.Subtotal)
-	assert.Equal(t, int64(12_000), inv.Discount, "10% recurring coupon")
+	assert.Zero(t, inv.Discount, "recurring_amount is already net of the coupon")
+	assert.Equal(t, int64(120_000), inv.Total)
 	assert.Equal(t, due, inv.DueDate)
 	require.Len(t, *items, 1)
 	assert.Equal(t, domain.RelatedServiceRenewal, (*items)[0].RelatedType)
@@ -809,34 +804,6 @@ func TestGenerateRenewalInvoicesDomains(t *testing.T) {
 	assert.Equal(t, domain.RelatedDomainRenewal, (*items)[0].RelatedType)
 	assert.Equal(t, int64(8), *(*items)[0].RelatedID)
 	assert.Contains(t, (*items)[0].Description, "contoh.id")
-}
-
-func TestRecurringDiscountRules(t *testing.T) {
-	env := newFixture()
-	svc := env.service()
-	expired := testNow.Add(-time.Hour)
-	tests := []struct {
-		name   string
-		coupon *domain.Coupon
-		want   int64
-	}{
-		{"percentage", &domain.Coupon{Type: domain.CouponPercentage, Value: 25, Recurring: true, Active: true}, 25_000},
-		{"fixed", &domain.Coupon{Type: domain.CouponFixed, Value: 30_000, Recurring: true, Active: true}, 30_000},
-		{"fixed clamped", &domain.Coupon{Type: domain.CouponFixed, Value: 500_000, Recurring: true, Active: true}, 100_000},
-		{"not recurring", &domain.Coupon{Type: domain.CouponPercentage, Value: 25, Recurring: false, Active: true}, 0},
-		{"inactive", &domain.Coupon{Type: domain.CouponPercentage, Value: 25, Recurring: true, Active: false}, 0},
-		{"expired", &domain.Coupon{Type: domain.CouponPercentage, Value: 25, Recurring: true, Active: true, ExpiresAt: &expired}, 0},
-	}
-	for _, tc := range tests {
-		t.Run(tc.name, func(t *testing.T) {
-			env.coupons.GetByIDFn = func(context.Context, int64) (*domain.Coupon, error) {
-				return tc.coupon, nil
-			}
-			id := int64(1)
-			assert.Equal(t, tc.want, svc.recurringDiscount(context.Background(), &id, 100_000))
-		})
-	}
-	assert.Zero(t, svc.recurringDiscount(context.Background(), nil, 100_000), "nil coupon id")
 }
 
 func TestGenerateRenewalInvoicesPartialFailure(t *testing.T) {

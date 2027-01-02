@@ -2,6 +2,7 @@ package orders_test
 
 import (
 	"context"
+	"encoding/json"
 	"testing"
 	"time"
 
@@ -141,4 +142,85 @@ func TestPromoLookupFailureStopsTheOrder(t *testing.T) {
 		Items: []orders.OrderItemRequest{productItem()},
 	})
 	assert.Equal(t, apperr.CodeInternal, apperr.From(err).Code)
+}
+
+func TestCouponDiscountIsKeptOnTheLinesItCovers(t *testing.T) {
+	e, svc := promoEnv(t, false)
+	withCoupon(e, couponFixture(func(c *domain.Coupon) { c.AppliesTo = json.RawMessage(`{"product_ids":[10]}`) }))
+	res, err := svc.CreateOrder(context.Background(), 7, "", orders.CreateOrderRequest{
+		Items:      []orders.OrderItemRequest{productItem(), domainItem("domain_register", "toko.com", 1)},
+		CouponCode: "SAVE10",
+	})
+	require.NoError(t, err)
+	assert.EqualValues(t, 2_000, res.Order.Discount, "10% of the hosting plan only")
+	assert.Contains(t, string(res.Items[0].Options), `"discount":2000`)
+	assert.NotContains(t, string(res.Items[1].Options), "discount")
+}
+
+func TestCouponThatCoversNothingIsRefused(t *testing.T) {
+	e := newFixture()
+	withCoupon(e, couponFixture(func(c *domain.Coupon) { c.AppliesTo = json.RawMessage(`{"product_ids":[99]}`) }))
+	_, err := orders.New(e.deps).CreateOrder(context.Background(), 7, "", orders.CreateOrderRequest{
+		Items: []orders.OrderItemRequest{productItem()}, CouponCode: "SAVE10",
+	})
+	require.Equal(t, apperr.CodeValidation, apperr.From(err).Code)
+	assert.Contains(t, apperr.From(err).Details[0].Message, "does not apply")
+	assert.Empty(t, e.usageBumped, "a refused coupon is not used up")
+}
+
+func TestRecurringCouponSetsTheRenewalPriceOnce(t *testing.T) {
+	recurring := func(kind domain.CouponType, value int64) func(*domain.Coupon) {
+		return func(c *domain.Coupon) { c.Recurring, c.Type, c.Value = true, kind, value }
+	}
+	second := productItem()
+	second.Domain = "kedua.example.com"
+	oneTime := productItem()
+	oneTime.Cycle = "one_time"
+	for _, tc := range []struct {
+		name         string
+		coupon       func(*domain.Coupon)
+		items        []orders.OrderItemRequest
+		wantDiscount int64
+		wantRenewals []int64
+	}{
+		{"percentage", recurring(domain.CouponPercentage, 10), []orders.OrderItemRequest{productItem()}, 5_000, []int64{45_000}},
+		{"fixed", recurring(domain.CouponFixed, 20_000), []orders.OrderItemRequest{productItem()}, 20_000, []int64{30_000}},
+		{"fixed, shared by two services", recurring(domain.CouponFixed, 20_000), []orders.OrderItemRequest{productItem(), second}, 20_000, []int64{40_000, 40_000}},
+		{"a one-time purchase never renews", recurring(domain.CouponPercentage, 100), []orders.OrderItemRequest{oneTime}, 50_000, []int64{50_000}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			e, _ := adminEnv()
+			e.products.GetPricingFn = func(context.Context, int64, domain.BillingCycle) (*domain.ProductPricing, error) {
+				return &domain.ProductPricing{Price: 50_000}, nil
+			}
+			withCoupon(e, couponFixture(tc.coupon))
+			svc := orders.New(e.deps)
+			res, err := svc.CreateOrder(context.Background(), 7, "", orders.CreateOrderRequest{Items: tc.items, CouponCode: "SAVE10"})
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantDiscount, res.Order.Discount)
+			require.NoError(t, svc.ActivateOrder(context.Background(), 100))
+			require.Len(t, e.created, len(tc.wantRenewals))
+			for i, want := range tc.wantRenewals {
+				assert.Equal(t, want, e.created[i].RecurringAmount)
+				require.NotNil(t, e.created[i].CouponID)
+				assert.EqualValues(t, 5, *e.created[i].CouponID)
+			}
+		})
+	}
+}
+
+func TestRecurringCouponMayNotMakeRenewalsFree(t *testing.T) {
+	for _, tc := range []struct {
+		kind  domain.CouponType
+		value int64
+	}{{domain.CouponPercentage, 100}, {domain.CouponFixed, 50_000}, {domain.CouponFixed, 999_999}} {
+		e := newFixture()
+		withCoupon(e, couponFixture(func(c *domain.Coupon) { c.Recurring, c.Type, c.Value = true, tc.kind, tc.value }))
+		_, err := orders.New(e.deps).CreateOrder(context.Background(), 7, "", orders.CreateOrderRequest{
+			Items: []orders.OrderItemRequest{productItem()}, CouponCode: "SAVE10",
+		})
+		require.Equal(t, apperr.CodeValidation, apperr.From(err).Code)
+		assert.Contains(t, apperr.From(err).Details[0].Message, "renewals free")
+		assert.Empty(t, e.usageBumped)
+	}
 }

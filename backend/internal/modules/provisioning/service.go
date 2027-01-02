@@ -107,8 +107,9 @@ type ServiceStore interface {
 	// ProvisionTerminate confirm no sibling service still needs a shared
 	// dynamic package before deleting it.
 	CountByServerAndPackage(ctx context.Context, serverID int64, packageName string, excludeServiceID int64) (int64, error)
-	// FirstTermPrice returns what the client paid per cycle when ordering,
-	// while that still covers the current term; nil once a renewal or an upgrade was paid, or when it was not ordered here.
+	// FirstTermPrice returns what the client paid per cycle (coupon taken off)
+	// when ordering, while that still covers the current term; nil once a
+	// renewal or an upgrade was paid, or when it was not ordered here.
 	FirstTermPrice(ctx context.Context, serviceID int64) (*int64, error)
 }
 
@@ -1568,8 +1569,8 @@ func (s *Service) UpgradeService(ctx context.Context, actorUserID, clientID, ser
 
 	now := s.d.Clock.Now().UTC()
 	until := *svc.NextDueDate
-	// A term bought with a promotion or an overridden price is only worth
-	// what was paid for it, not the normal price it renews at.
+	// A term bought with a promotion, a coupon or an overridden price is only
+	// worth what was paid for it, not the normal price it renews at.
 	paid := svc.RecurringAmount
 	first, err := s.d.Services.FirstTermPrice(ctx, svc.ID)
 	if err != nil {
