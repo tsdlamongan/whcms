@@ -342,8 +342,7 @@
 			type="button"
 			role="tab"
 			aria-selected={active === tab.id}
-			class="hp-tab"
-			class:active={active === tab.id}
+			class={['hp-tab', { active: active === tab.id }]}
 			onclick={() => (active = tab.id)}
 		>
 			{tab.label}
@@ -352,7 +351,7 @@
 </div>
 
 <!-- ============================== TLD Pricing ============================== -->
-<div class="tabpanel" class:hidden={active !== 'tld'}>
+<div class={['tabpanel', { hidden: active !== 'tld' }]}>
 	{#if data.tldListError}
 		<div class="hp-alert-yellow" data-testid="tld-pricing-list-error">
 			<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>{data.tldListError}
@@ -467,7 +466,7 @@
 </div>
 
 <!-- ======================== Premium Domain Pricing =========================== -->
-<div class="tabpanel" class:hidden={active !== 'premium'}>
+<div class={['tabpanel', { hidden: active !== 'premium' }]}>
 	{#if data.premiumListError}
 		<div class="hp-alert-yellow" data-testid="premium-pricing-list-error">
 			<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>{data.premiumListError}
@@ -549,7 +548,7 @@
 </div>
 
 <!-- ======================== Premium Length Pricing ============================ -->
-<div class="tabpanel" class:hidden={active !== 'length'}>
+<div class={['tabpanel', { hidden: active !== 'length' }]}>
 	<p class="hp-help" style="margin:0 0 12px">
 		Premium price tiers by TLD + registrable-label character count (e.g. Dewabiz's "Limited
 		Character" table: .id 2-char/3-char/4-char each carry a distinct price). One flat price covers
@@ -640,7 +639,7 @@
 		method="POST"
 		action="?/importTld"
 		data-testid="tld-pricing-import-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			importSubmitting = true;
 			return async ({ result, update }) => {
 				importSubmitting = false;
@@ -652,7 +651,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<input type="hidden" name="registrar_id" value={importRegistrarId} />
 		{#each Array.from(importSelected) as tld (tld)}
@@ -800,7 +799,7 @@
 		method="POST"
 		action={editingTld ? '?/updateTld' : '?/createTld'}
 		data-testid="tld-pricing-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			tldSaving = true;
 			return async ({ result, update }) => {
 				tldSaving = false;
@@ -810,7 +809,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if editingTld}
 			<input type="hidden" name="id" value={editingTld.id} />
@@ -933,7 +932,7 @@
 	action="?/deleteTld"
 	class="hidden"
 	bind:this={tldDeleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		tldDeleting = true;
 		return async ({ result, update }) => {
 			tldDeleting = false;
@@ -941,7 +940,7 @@
 			if (result.type === 'success') toast.success('TLD pricing deleted successfully.');
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={tldDeleteTarget?.id ?? ''} />
 </form>
@@ -966,7 +965,7 @@
 		method="POST"
 		action={editingPremium ? '?/updatePremium' : '?/createPremium'}
 		data-testid="premium-pricing-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			premiumSaving = true;
 			return async ({ result, update }) => {
 				premiumSaving = false;
@@ -976,7 +975,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if editingPremium}
 			<input type="hidden" name="id" value={editingPremium.id} />
@@ -1037,7 +1036,7 @@
 	action="?/deletePremium"
 	class="hidden"
 	bind:this={premiumDeleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		premiumDeleting = true;
 		return async ({ result, update }) => {
 			premiumDeleting = false;
@@ -1045,7 +1044,7 @@
 			if (result.type === 'success') toast.success('Premium domain pricing deleted successfully.');
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={premiumDeleteTarget?.id ?? ''} />
 </form>
@@ -1070,7 +1069,7 @@
 		method="POST"
 		action={editingLengthTier ? '?/updateLengthTier' : '?/createLengthTier'}
 		data-testid="length-pricing-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			lengthSaving = true;
 			return async ({ result, update }) => {
 				lengthSaving = false;
@@ -1080,7 +1079,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if editingLengthTier}
 			<input type="hidden" name="id" value={editingLengthTier.id} />
@@ -1125,7 +1124,7 @@
 	action="?/deleteLengthTier"
 	class="hidden"
 	bind:this={lengthDeleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		lengthDeleting = true;
 		return async ({ result, update }) => {
 			lengthDeleting = false;
@@ -1133,7 +1132,7 @@
 			if (result.type === 'success') toast.success('Premium length pricing deleted successfully.');
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={lengthDeleteTarget?.id ?? ''} />
 </form>

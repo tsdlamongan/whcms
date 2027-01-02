@@ -321,7 +321,7 @@
 	action="?/bulk"
 	class="hidden"
 	bind:this={bulkFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		bulkSubmitting = true;
 		return async ({ result, update }) => {
 			bulkSubmitting = false;
@@ -336,7 +336,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="op" value={bulkOp ?? ''} />
 	<input type="hidden" name="ids" value={JSON.stringify([...checked])} />

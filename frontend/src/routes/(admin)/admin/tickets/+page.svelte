@@ -99,8 +99,7 @@
 	<button class="hp-btn" onclick={() => (filterOpen = !filterOpen)}>Search/Filter</button>
 	<button
 		type="button"
-		class="hp-btn"
-		class:hp-btn-primary={autoRefresh}
+		class={['hp-btn', { 'hp-btn-primary': autoRefresh }]}
 		aria-pressed={autoRefresh}
 		data-testid="ticket-auto-refresh"
 		title="Reload this list every 30 seconds"
@@ -200,7 +199,7 @@
 	action="?/close"
 	class="hidden"
 	bind:this={closeFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		closing = true;
 		return async ({ result, update }) => {
 			closing = false;
@@ -214,7 +213,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="ids" value={JSON.stringify([...checked])} />
 </form>

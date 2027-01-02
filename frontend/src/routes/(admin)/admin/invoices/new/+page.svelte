@@ -127,13 +127,13 @@
 
 		<form
 			method="POST"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				submitting = true;
 				return async ({ update }) => {
 					submitting = false;
 					await update({ navigate: false });
 				};
-			}}
+			})}
 		>
 			<div class="hp-formrow" data-testid="invoice-client-select">
 				<label for="field-client_id">Select Client<span style="color:#d9534f"> *</span></label>

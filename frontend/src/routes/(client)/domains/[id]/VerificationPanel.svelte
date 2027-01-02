@@ -230,7 +230,7 @@
 
 			<div class="flex flex-wrap items-center gap-3">
 				{#if documents}
-					<form method="POST" action="?/documentLink" use:enhance={linkEnhance}>
+					<form method="POST" action="?/documentLink" {@attach enhance(linkEnhance)}>
 						<button
 							type="submit"
 							class="ca-btn ca-btn-primary"
@@ -243,7 +243,7 @@
 						</button>
 					</form>
 				{:else}
-					<form method="POST" action="?/resendVerification" use:enhance={resendEnhance}>
+					<form method="POST" action="?/resendVerification" {@attach enhance(resendEnhance)}>
 						<button
 							type="submit"
 							class="ca-btn ca-btn-primary"
@@ -256,7 +256,7 @@
 						</button>
 					</form>
 				{/if}
-				<form method="POST" action="?/refresh" use:enhance={refreshEnhance}>
+				<form method="POST" action="?/refresh" {@attach enhance(refreshEnhance)}>
 					<button
 						type="submit"
 						class="ca-btn ca-btn-default"

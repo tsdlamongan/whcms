@@ -141,7 +141,7 @@
 						<form
 							method="POST"
 							action="?/toggle"
-							use:enhance={toggleHandler}
+							{@attach enhance(toggleHandler)}
 							style="display:inline"
 						>
 							<input type="hidden" name="id" value={p.id} />
@@ -169,7 +169,7 @@
 </div>
 
 <HpModal {open} title={id ? 'Edit Plan' : 'Add Plan'} onClose={() => (open = false)}>
-	<form method="POST" action="?/save" use:enhance={saveHandler} data-testid="snipe-plan-form">
+	<form method="POST" action="?/save" {@attach enhance(saveHandler)} data-testid="snipe-plan-form">
 		{#if formError}
 			<div class="hp-alert-red" data-testid="snipe-plan-error">
 				<i class="fas fa-exclamation-triangle" style="margin-right:8px"></i>{formError}

@@ -203,8 +203,7 @@
 			type="button"
 			role="tab"
 			aria-selected={active === tab.id}
-			class="hp-tab"
-			class:active={active === tab.id}
+			class={['hp-tab', { active: active === tab.id }]}
 			onclick={() => (active = tab.id)}
 		>
 			{tab.label}
@@ -212,12 +211,12 @@
 	{/each}
 </div>
 
-<div class="hp-tabpanel" class:hidden={active === 'options'}>
+<div class={['hp-tabpanel', { hidden: active === 'options' }]}>
 	<form
 		method="POST"
 		{action}
 		data-testid="product-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ result, update }) => {
 				submitting = false;
@@ -228,7 +227,7 @@
 				// leaving the form visually empty until a full refresh.
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if errorText}
 			<div class="hp-alert-red" data-testid="product-form-error">
@@ -237,7 +236,7 @@
 		{/if}
 
 		<!-- Details tab -->
-		<div class:hidden={active !== 'details'}>
+		<div class={{ hidden: active !== 'details' }}>
 			<div class="hp-formrow" data-testid="product-name-field">
 				<label for="field-name">Product Name<span style="color:#d9534f"> *</span></label>
 				<div class="hp-field">
@@ -344,7 +343,7 @@
 		</div>
 
 		<!-- Module tab -->
-		<div class:hidden={active !== 'module'}>
+		<div class={{ hidden: active !== 'module' }}>
 			<div class="hp-formrow" data-testid="product-module-field">
 				<label for="field-module">Module</label>
 				<div class="hp-field">
@@ -564,7 +563,7 @@
 		</div>
 
 		<!-- Pricing tab -->
-		<div class:hidden={active !== 'pricing'}>
+		<div class={{ hidden: active !== 'pricing' }}>
 			<p class="hp-help" style="margin-bottom:12px">
 				Tick the available cycles and enter prices in Rupiah (no decimals).
 			</p>
@@ -698,7 +697,7 @@
 </div>
 
 {#if optionsTab}
-	<div class="hp-tabpanel" class:hidden={active !== 'options'}>
+	<div class={['hp-tabpanel', { hidden: active !== 'options' }]}>
 		{@render optionsTab()}
 	</div>
 {/if}

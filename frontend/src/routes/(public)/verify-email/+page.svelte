@@ -64,13 +64,13 @@
 			method="POST"
 			action="?/resend"
 			data-testid="verify-email-resend-form"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				resending = true;
 				return async ({ update }) => {
 					resending = false;
 					await update({ navigate: false });
 				};
-			}}
+			})}
 		>
 			<div data-testid="verify-email-resend-email">
 				<FormField

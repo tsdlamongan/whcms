@@ -194,7 +194,12 @@
 						{/if}
 					</td>
 					<td class="c">
-						<form method="POST" action="?/test" use:enhance={testHandler} style="display:inline">
+						<form
+							method="POST"
+							action="?/test"
+							{@attach enhance(testHandler)}
+							style="display:inline"
+						>
 							<input type="hidden" name="id" value={s.id} />
 							<button
 								type="submit"
@@ -302,10 +307,12 @@
 	<form
 		method="POST"
 		action="?/saveGroup"
-		use:enhance={simpleHandler(
-			'Group saved',
-			(v) => (groupSaving = v),
-			() => (groupModalOpen = false)
+		{@attach enhance(
+			simpleHandler(
+				'Group saved',
+				(v) => (groupSaving = v),
+				() => (groupModalOpen = false)
+			)
 		)}
 	>
 		<input type="hidden" name="id" value={groupId || ''} />
@@ -335,10 +342,12 @@
 	action="?/deleteGroup"
 	class="hidden"
 	bind:this={deleteGroupForm}
-	use:enhance={simpleHandler(
-		'Group deleted',
-		(v) => (deleteGroupLoading = v),
-		() => (deleteGroupOpen = false)
+	{@attach enhance(
+		simpleHandler(
+			'Group deleted',
+			(v) => (deleteGroupLoading = v),
+			() => (deleteGroupOpen = false)
+		)
 	)}
 >
 	<input type="hidden" name="id" value={deleteGroupId} />

@@ -70,7 +70,7 @@
 			</div>
 			<ul>
 				{#each group.plugins as plugin (plugin.id)}
-					{@const testid = `plugin-${plugin.kind}-${plugin.id}`}
+					{const testid = $derived(`plugin-${plugin.kind}-${plugin.id}`)}
 					<li data-testid={testid}>
 						<div class="about">
 							<h3>
@@ -116,7 +116,7 @@
 								<form
 									method="POST"
 									action="?/set"
-									use:enhance={submit(plugin, 'installed. Set it up to start using it.')}
+									{@attach enhance(submit(plugin, 'installed. Set it up to start using it.'))}
 								>
 									<input type="hidden" name="kind" value={plugin.kind} />
 									<input type="hidden" name="id" value={plugin.id} />
@@ -148,7 +148,7 @@
 	action="?/set"
 	class="hidden"
 	bind:this={uninstallForm}
-	use:enhance={(input) => submit(target, 'uninstalled.')(input)}
+	{@attach enhance((input) => submit(target, 'uninstalled.')(input))}
 >
 	<input type="hidden" name="kind" value={target?.kind ?? ''} />
 	<input type="hidden" name="id" value={target?.id ?? ''} />

@@ -12,7 +12,7 @@
   hooks.server.ts, lib/server/*, lib/components/*, lib/i18n/{id,en,i18n.svelte,index}.ts, app.css, root
   layouts — changes only in focused cross-cutting commits, never forked locally inside a feature.
 - **Data flow**: `+page.server.ts` `load` via `apiFetch(event, '/api/v1/...')` → returns `{data, meta, error, status}`
-  (never throws; `unwrap()` to throw). Mutations = form `actions` (progressive enhancement `use:enhance`), success →
+  (never throws; `unwrap()` to throw). Mutations = form `actions` (progressive enhancement `{@attach enhance(...)}`), success →
   toast (`$lib/stores/toast.svelte`) or redirect; failure → `fail(status, { errorKey | errorMessage, values })`
   matching the login page pattern. Client-side polling allowed ONLY where specified via a colocated `+server.ts` proxy.
 - **Components**: use the scaffold design system (DataTable server-mode with `?page=` URL state, StatusBadge,

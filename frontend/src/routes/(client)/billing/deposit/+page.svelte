@@ -66,13 +66,13 @@
 		method="POST"
 		class="ca-card ca-card-body"
 		data-testid="deposit-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<div data-testid="deposit-amount-input">
 			<FormField

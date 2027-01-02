@@ -200,10 +200,8 @@
 			method="POST"
 			action="?/register"
 			style="padding:14px 16px"
-			use:enhance={submitHandler(
-				'register',
-				undefined,
-				isTransfer ? 'Transfer queued' : 'Registration queued'
+			{@attach enhance(
+				submitHandler('register', undefined, isTransfer ? 'Transfer queued' : 'Registration queued')
 			)}
 		>
 			<p style="color:#555;margin:0 0 12px">
@@ -305,7 +303,7 @@
 			action="?/settings"
 			style="padding:14px 16px"
 			data-testid="domain-settings-form"
-			use:enhance={submitHandler('settings')}
+			{@attach enhance(submitHandler('settings'))}
 		>
 			<div class="hp-formrow">
 				<label for="field-status">Status</label>
@@ -464,7 +462,7 @@
 					</div>
 				</div>
 				{#if domain.verification_deadlines}
-					{@const dl = domain.verification_deadlines}
+					{const dl = $derived(domain.verification_deadlines)}
 					<div data-testid="admin-domain-deadlines">
 						{#if dl.upload_by}
 							<div class="lbl">Upload By</div>
@@ -504,7 +502,7 @@
 					style="padding:0 16px 14px"
 					data-testid="admin-domain-refund-form"
 					bind:this={refundForm}
-					use:enhance={refundEnhance}
+					{@attach enhance(refundEnhance)}
 				>
 					<p style="color:#666;font-size:12px;margin:0 0 10px">
 						{#if domain.document_required}
@@ -567,7 +565,7 @@
 			action="?/nameservers"
 			style="padding:14px 16px"
 			data-testid="domain-ns-form"
-			use:enhance={submitHandler('nameservers')}
+			{@attach enhance(submitHandler('nameservers'))}
 		>
 			<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:0 24px">
 				<div class="hp-formrow">
@@ -630,14 +628,14 @@
 	action="?/sync"
 	class="hidden"
 	bind:this={syncForm}
-	use:enhance={submitHandler('sync', () => (syncOpen = false))}
+	{@attach enhance(submitHandler('sync', () => (syncOpen = false)))}
 ></form>
 <form
 	method="POST"
 	action="?/renew"
 	class="hidden"
 	bind:this={renewForm}
-	use:enhance={submitHandler('renew', () => (renewOpen = false))}
+	{@attach enhance(submitHandler('renew', () => (renewOpen = false)))}
 ></form>
 
 <HpModal open={syncOpen} title="Sync Domain Status" onClose={() => (syncOpen = false)}>

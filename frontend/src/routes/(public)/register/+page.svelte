@@ -101,13 +101,13 @@
 		method="POST"
 		action="?/resend"
 		class="mt-2"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			resending = true;
 			return async ({ update }) => {
 				resending = false;
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<input type="hidden" name="email" value={successEmail} />
 		<div data-testid="register-resend-button">
@@ -147,14 +147,14 @@
 		method="POST"
 		action="?/register"
 		data-testid="register-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ result, update }) => {
 				submitting = false;
 				if (result.type === 'failure') captchaReset++;
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<div data-testid="register-email">
 			<FormField

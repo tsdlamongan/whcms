@@ -92,14 +92,14 @@
 	method="POST"
 	action={schedule ? '?/save' : undefined}
 	data-testid="schedule-form"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		submitting = true;
 		return async ({ result, update }) => {
 			submitting = false;
 			if (result.type === 'success') onSuccess?.();
 			await update({ navigate: false, reset: false });
 		};
-	}}
+	})}
 >
 	{#if errorText}
 		<div class="hp-alert-red" role="alert" data-testid="schedule-form-error">

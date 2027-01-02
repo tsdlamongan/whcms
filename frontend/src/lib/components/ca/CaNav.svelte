@@ -69,27 +69,25 @@
 		<!-- Primary (left) nav -->
 		<ul class="ca-nav-list" data-testid="client-nav">
 			{#each primary as item (item.id)}
-				<li class="ca-nav-item" class:ca-dropdown={item.children} class:overflow={item.overflow}>
+				<li class={['ca-nav-item', { 'ca-dropdown': item.children, overflow: item.overflow }]}>
 					{#if item.children}
 						<button
 							type="button"
-							class="ca-navlink"
-							class:active={itemActive(item)}
+							class={['ca-navlink', { active: itemActive(item) }]}
 							data-testid={`nav-${item.id}`}
 							onclick={() => toggle(item.id)}
 						>
 							{t(item.labelKey)}
 							<i class="caret fas fa-caret-down" aria-hidden="true"></i>
 						</button>
-						<div class="ca-dropdown-menu" class:open={openMenu === item.id}>
+						<div class={['ca-dropdown-menu', { open: openMenu === item.id }]}>
 							{#each item.children as c (c.id)}
 								<a class="ca-dropdown-item" href={c.href} onclick={close}>{t(c.labelKey)}</a>
 							{/each}
 						</div>
 					{:else}
 						<a
-							class="ca-navlink"
-							class:active={itemActive(item)}
+							class={['ca-navlink', { active: itemActive(item) }]}
 							href={item.href}
 							data-testid={`nav-${item.id}`}
 						>
@@ -105,7 +103,7 @@
 					{t('portal.nav.more')}
 					<i class="caret fas fa-caret-down" aria-hidden="true"></i>
 				</button>
-				<div class="ca-dropdown-menu" class:open={openMenu === 'more'}>
+				<div class={['ca-dropdown-menu', { open: openMenu === 'more' }]}>
 					{#each overflow as item (item.id)}
 						<a class="ca-dropdown-item" href={item.href} onclick={close}>{t(item.labelKey)}</a>
 					{/each}
@@ -118,8 +116,7 @@
 			<li class="ca-nav-item ca-dropdown">
 				<button
 					type="button"
-					class="ca-navlink"
-					class:active={openMenu === 'account'}
+					class={['ca-navlink', { active: openMenu === 'account' }]}
 					onclick={() => toggle('account')}
 				>
 					{#if user}
@@ -131,7 +128,7 @@
 					{/if}
 					<i class="caret fas fa-caret-down" aria-hidden="true"></i>
 				</button>
-				<div class="ca-dropdown-menu right" class:open={openMenu === 'account'}>
+				<div class={['ca-dropdown-menu right', { open: openMenu === 'account' }]}>
 					{#each account as a (a.id)}
 						<a
 							class="ca-dropdown-item"
@@ -172,7 +169,7 @@
 		onclick={closeDrawer}
 	></button>
 {/if}
-<nav class="ca-navmob" class:open={drawerOpen} aria-label={t('portal.nav.menu')}>
+<nav class={['ca-navmob', { open: drawerOpen }]} aria-label={t('portal.nav.menu')}>
 	<div class="ca-navmob-head">
 		<span>{appName()}</span>
 		<button
@@ -188,7 +185,7 @@
 	{#each primary as item (item.id)}
 		<a
 			href={item.href}
-			class:active={itemActive(item)}
+			class={{ active: itemActive(item) }}
 			data-testid={`nav-mobile-${item.id}`}
 			onclick={closeDrawer}
 		>

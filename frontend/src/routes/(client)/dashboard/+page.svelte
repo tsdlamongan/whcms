@@ -74,13 +74,13 @@
 					method="POST"
 					action="?/resendVerification"
 					style="display:inline"
-					use:enhance={() => {
+					{@attach enhance(() => {
 						resending = true;
 						return async ({ update }) => {
 							resending = false;
 							await update({ reset: false, navigate: false });
 						};
-					}}
+					})}
 				>
 					<button
 						type="submit"

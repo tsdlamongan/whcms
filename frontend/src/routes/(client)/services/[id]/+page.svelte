@@ -410,7 +410,7 @@
 					method="POST"
 					action="?/sso"
 					class="inline"
-					use:enhance={() => {
+					{@attach enhance(() => {
 						ssoLoading = true;
 						return async ({ result, update }) => {
 							ssoLoading = false;
@@ -424,7 +424,7 @@
 							}
 							await update({ reset: false, navigate: false });
 						};
-					}}
+					})}
 				>
 					<button
 						type="submit"
@@ -483,7 +483,7 @@
 			method="POST"
 			action="?/changePassword"
 			data-testid="service-change-password-form"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				pwSubmitting = true;
 				return async ({ result, update }) => {
 					pwSubmitting = false;
@@ -495,7 +495,7 @@
 					}
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		>
 			{#if errorFor('changePassword')}
 				<div class="mb-4">
@@ -547,7 +547,7 @@
 			method="POST"
 			action="?/upgrade"
 			data-testid="service-upgrade-form"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				upgradeSubmitting = true;
 				return async ({ result, update }) => {
 					upgradeSubmitting = false;
@@ -559,7 +559,7 @@
 					}
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		>
 			{#if errorFor('upgrade')}
 				<div class="mb-4">
@@ -659,7 +659,7 @@
 			method="POST"
 			action="?/cancel"
 			data-testid="service-cancel-form"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				cancelSubmitting = true;
 				return async ({ result, update }) => {
 					cancelSubmitting = false;
@@ -669,7 +669,7 @@
 					}
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		>
 			{#if errorFor('cancel')}
 				<div class="mb-4">

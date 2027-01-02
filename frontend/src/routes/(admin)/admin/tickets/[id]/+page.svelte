@@ -128,8 +128,7 @@
 					{:else}
 						{#each data.replies as reply (reply.id)}
 							<div
-								class="tkt-reply"
-								class:internal={reply.is_internal}
+								class={['tkt-reply', { internal: reply.is_internal }]}
 								data-testid={reply.is_internal ? `reply-internal-${reply.id}` : `reply-${reply.id}`}
 							>
 								<div class="tkt-reply-meta">
@@ -177,7 +176,7 @@
 						action="?/reply"
 						enctype="multipart/form-data"
 						bind:this={replyForm}
-						use:enhance={() => {
+						{@attach enhance(() => {
 							replySubmitting = true;
 							return async ({ result, update }) => {
 								replySubmitting = false;
@@ -191,7 +190,7 @@
 								}
 								await update({ reset: false, navigate: false });
 							};
-						}}
+						})}
 					>
 						<textarea
 							name="message"
@@ -199,8 +198,7 @@
 							bind:value={replyMessage}
 							placeholder="Write your reply…"
 							data-testid="ticket-reply-message"
-							class="hp-textarea"
-							class:tkt-internal-input={replyInternal}
+							class={['hp-textarea', { 'tkt-internal-input': replyInternal }]}
 							style="margin-bottom:12px"></textarea>
 
 						<div style="margin-bottom:12px">
@@ -291,7 +289,7 @@
 						method="POST"
 						action="?/assign"
 						class="tkt-prop"
-						use:enhance={() => {
+						{@attach enhance(() => {
 							return async ({ result, update }) => {
 								if (result.type === 'success') {
 									toast.success('Ticket updated successfully.');
@@ -299,7 +297,7 @@
 								}
 								await update({ reset: false, navigate: false });
 							};
-						}}
+						})}
 					>
 						<label class="tkt-prop-lbl" for="ticket-assign-select">Assigned to</label>
 						<select
@@ -326,7 +324,7 @@
 						method="POST"
 						action="?/status"
 						class="tkt-prop"
-						use:enhance={() => {
+						{@attach enhance(() => {
 							return async ({ result, update }) => {
 								if (result.type === 'success') {
 									toast.success('Ticket updated successfully.');
@@ -334,7 +332,7 @@
 								}
 								await update({ reset: false, navigate: false });
 							};
-						}}
+						})}
 					>
 						<label class="tkt-prop-lbl" for="ticket-status-select">Status</label>
 						<select
@@ -358,7 +356,7 @@
 						action="?/priority"
 						class="tkt-prop"
 						style="margin-bottom:0"
-						use:enhance={() => {
+						{@attach enhance(() => {
 							return async ({ result, update }) => {
 								if (result.type === 'success') {
 									toast.success('Ticket updated successfully.');
@@ -366,7 +364,7 @@
 								}
 								await update({ reset: false, navigate: false });
 							};
-						}}
+						})}
 					>
 						<label class="tkt-prop-lbl" for="ticket-priority-select">Priority</label>
 						<select
@@ -395,7 +393,7 @@
 		method="POST"
 		action="?/close"
 		id="ticket-close-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			closing = true;
 			return async ({ result, update }) => {
 				closing = false;
@@ -406,7 +404,7 @@
 				}
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	></form>
 
 	<HpModal open={closeOpen} title="Close this ticket?" onClose={() => (closeOpen = false)}>

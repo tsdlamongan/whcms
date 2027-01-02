@@ -102,13 +102,13 @@
 		method="POST"
 		action="?/quote"
 		data-testid="order-create-form"
-		use:enhance={({ action }) => {
+		{@attach enhance(({ action }) => {
 			pending = action.search === '?/create' ? 'create' : 'quote';
 			return async ({ update }) => {
 				pending = null;
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		<label for="client_id" class="hp-field-label">Client *</label>
 		<select

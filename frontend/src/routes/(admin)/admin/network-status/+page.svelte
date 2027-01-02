@@ -169,7 +169,7 @@
 	action="?/delete"
 	class="hidden"
 	bind:this={deleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		deleting = true;
 		return async ({ result, update }) => {
 			deleting = false;
@@ -177,7 +177,7 @@
 			if (result.type === 'success') toast.success(t('adminPortal.network.deleted'));
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={deleteTarget?.id ?? ''} />
 </form>

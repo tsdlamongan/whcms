@@ -37,8 +37,8 @@
 	<CaPanel title={t('orderfe.product.specs')}>
 		<div class="space-y-4">
 			{#each specs as spec (spec.key)}
-				{@const c = cur(spec)}
-				{@const amount = specAmount(spec, c, cycle)}
+				{const c = $derived(cur(spec))}
+				{const amount = $derived(specAmount(spec, c, cycle))}
 				<div class="ca-formrow" style="margin-bottom:0;">
 					<div style="display:flex;justify-content:space-between;align-items:baseline;gap:12px;">
 						<label class="ca-label" for={`spec-${spec.key}`}>

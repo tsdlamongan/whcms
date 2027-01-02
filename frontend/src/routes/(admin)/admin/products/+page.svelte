@@ -248,8 +248,7 @@
 		<tbody>
 			{#each grouped as g (g.id)}
 				<tr
-					class="hp-group-row"
-					class:drag-over={dragOverId === g.id}
+					class={['hp-group-row', { 'drag-over': dragOverId === g.id }]}
 					draggable={g.id !== UNGROUPED_ID}
 					data-testid={`group-row-${g.id}`}
 					ondragstart={() => onGroupDragStart(g.id)}
@@ -289,7 +288,7 @@
 							<a class="cell-link" href={`/admin/products/${p.id}`} title="Edit">
 								<i class="far fa-edit" style="color:#5b9bd5"></i>
 							</a>
-							<form method="POST" action="?/duplicate" use:enhance style="display:inline">
+							<form method="POST" action="?/duplicate" {@attach enhance()} style="display:inline">
 								<input type="hidden" name="id" value={p.id} />
 								<button
 									type="submit"
@@ -322,14 +321,14 @@
 	class="hidden"
 	bind:this={reorderForm}
 	data-testid="group-reorder-form"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		return async ({ result, update }) => {
 			if (result.type === 'success') toast.success('Group order updated');
 			else if (result.type === 'failure')
 				toast.error((result.data?.errorMessage as string) ?? 'Failed to save group order');
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="changes" value={changesJson} />
 </form>

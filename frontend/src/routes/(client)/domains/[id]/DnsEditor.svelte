@@ -195,7 +195,7 @@
 			<p class="ca-muted mt-3" data-testid="dns-spf-hint">{t('clientDomains.dns.spfHint')}</p>
 		{/if}
 
-		<form method="POST" action="?/dns" use:enhance={submitDns} class="mt-4">
+		<form method="POST" action="?/dns" {@attach enhance(submitDns)} class="mt-4">
 			<input type="hidden" name="records" value={serialized} />
 			<div class="flex flex-wrap items-center justify-between gap-3">
 				<button

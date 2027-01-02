@@ -73,13 +73,13 @@
 	<form
 		method="POST"
 		data-testid="domain-create-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<div class="hp-formrow">
 			<label for="field-client_id">Client<span style="color:#d9534f"> *</span></label>

@@ -202,7 +202,7 @@
 	};
 </script>
 
-<form method="POST" {action} data-testid="server-form" use:enhance={submitHandler}>
+<form method="POST" {action} data-testid="server-form" {@attach enhance(submitHandler)}>
 	{#if testResult}
 		<div class={testResult.ok ? 'hp-alert-green' : 'hp-alert-red'} data-testid="server-test-result">
 			<i

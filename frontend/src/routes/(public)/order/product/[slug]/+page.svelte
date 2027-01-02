@@ -394,7 +394,7 @@
 									{/if}
 									<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 										{#each group.options as option (option.id)}
-											{@const current = selectedValue(option)}
+											{const current = $derived(selectedValue(option))}
 											<div class="ca-formrow" style="margin-bottom:0;">
 												<label class="ca-label" for={`option-${option.id}`}>
 													{option.name}
@@ -411,7 +411,7 @@
 													data-testid={`option-select-${option.id}`}
 												>
 													{#each option.values as value (value.id)}
-														{@const delta = deltaFor(value)}
+														{const delta = $derived(deltaFor(value))}
 														<option value={String(value.id)}>
 															{value.name}{delta !== 0
 																? ` (${delta > 0 ? '+' : '−'}${formatIDR(Math.abs(delta))})`
@@ -515,7 +515,7 @@
 					{/if}
 
 					{#if domainMode !== 'own' && checkState === 'done' && checkResult}
-						{@const cr = checkResult}
+						{const cr = $derived(checkResult)}
 						<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px;">
 							<label
 								style="font-size:0.85rem;color:var(--ca-text-soft);display:flex;align-items:center;gap:6px;"

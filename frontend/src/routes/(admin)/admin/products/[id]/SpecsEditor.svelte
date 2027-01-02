@@ -103,33 +103,30 @@
 					<td>
 						<input
 							id={`field-${idPrefix}-key`}
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.key }]}
 							name="key"
 							placeholder="disk"
 							required
 							value={values.key}
-							class:hp-input-error={!!errors.key}
 						/>
 						{#if errors.key}<div class="field-error">{errors.key}</div>{/if}
 					</td>
 					<td>
 						<input
 							id={`field-${idPrefix}-label`}
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.label }]}
 							name="label"
 							placeholder="Disk space"
 							value={values.label}
-							class:hp-input-error={!!errors.label}
 						/>
 						{#if errors.label}<div class="field-error">{errors.label}</div>{/if}
 					</td>
 					<td>
 						<select
 							id={`field-${idPrefix}-provision_key`}
-							class="hp-select"
+							class={['hp-select', { 'hp-input-error': !!errors.provision_key }]}
 							name="provision_key"
 							value={values.provision_key}
-							class:hp-input-error={!!errors.provision_key}
 						>
 							{#each PROVISION_KEYS as k (k)}<option value={k}>{k}</option>{/each}
 						</select>
@@ -138,10 +135,9 @@
 					<td>
 						<select
 							id={`field-${idPrefix}-unit`}
-							class="hp-select"
+							class={['hp-select', { 'hp-input-error': !!errors.unit }]}
 							name="unit"
 							value={values.unit}
-							class:hp-input-error={!!errors.unit}
 						>
 							{#each UNITS as u (u)}<option value={u}>{u}</option>{/each}
 						</select>
@@ -149,61 +145,56 @@
 					</td>
 					<td>
 						<input
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.included_qty }]}
 							type="number"
 							min="0"
 							id={`field-${idPrefix}-included_qty`}
 							name="included_qty"
 							value={values.included_qty}
-							class:hp-input-error={!!errors.included_qty}
 						/>
 						{#if errors.included_qty}<div class="field-error">{errors.included_qty}</div>{/if}
 					</td>
 					<td>
 						<input
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.min_qty }]}
 							type="number"
 							min="0"
 							id={`field-${idPrefix}-min_qty`}
 							name="min_qty"
 							value={values.min_qty}
-							class:hp-input-error={!!errors.min_qty}
 						/>
 						{#if errors.min_qty}<div class="field-error">{errors.min_qty}</div>{/if}
 					</td>
 					<td>
 						<input
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.max_qty }]}
 							type="number"
 							min="0"
 							id={`field-${idPrefix}-max_qty`}
 							name="max_qty"
 							value={values.max_qty}
-							class:hp-input-error={!!errors.max_qty}
 						/>
 						{#if errors.max_qty}<div class="field-error">{errors.max_qty}</div>{/if}
 					</td>
 					<td>
 						<input
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.step_qty }]}
 							type="number"
 							min="1"
 							id={`field-${idPrefix}-step_qty`}
 							name="step_qty"
 							value={values.step_qty}
-							class:hp-input-error={!!errors.step_qty}
 						/>
 						{#if errors.step_qty}<div class="field-error">{errors.step_qty}</div>{/if}
 					</td>
 					<td>
 						<input
-							class="hp-input"
+							class={['hp-input', { 'hp-input-error': !!errors.default_qty }]}
 							type="number"
 							min="0"
 							id={`field-${idPrefix}-default_qty`}
 							name="default_qty"
 							value={values.default_qty}
-							class:hp-input-error={!!errors.default_qty}
 						/>
 						{#if errors.default_qty}<div class="field-error">{errors.default_qty}</div>{/if}
 					</td>
@@ -298,7 +289,7 @@
 						<span class="pricing-head">Unlimited price (IDR)</span>
 						<span></span>
 						{#each CYCLES as cycle (cycle)}
-							{@const pr = priceFor(row, cycle)}
+							{const pr = $derived(priceFor(row, cycle))}
 							<form
 								method="POST"
 								action="?/saveSpecPricing"

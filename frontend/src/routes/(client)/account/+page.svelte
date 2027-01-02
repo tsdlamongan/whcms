@@ -242,7 +242,7 @@
 					method="POST"
 					action="?tab=profile&/updateProfile"
 					data-testid="profile-form"
-					use:enhance={() => {
+					{@attach enhance(() => {
 						profileSubmitting = true;
 						return async ({ result, update }) => {
 							profileSubmitting = false;
@@ -251,7 +251,7 @@
 							}
 							await update({ reset: false, navigate: false });
 						};
-					}}
+					})}
 				>
 					<div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
 						<FormField
@@ -363,7 +363,7 @@
 						method="POST"
 						action="?tab=security&/changePassword"
 						data-testid="password-form"
-						use:enhance={() => {
+						{@attach enhance(() => {
 							passwordSubmitting = true;
 							return async ({ result, update }) => {
 								passwordSubmitting = false;
@@ -375,7 +375,7 @@
 								}
 								await update({ reset: false, navigate: false });
 							};
-						}}
+						})}
 					>
 						<FormField
 							label={t('clientcore.account.currentPassword')}
@@ -443,7 +443,7 @@
 							action="?tab=security&/disable2fa"
 							bind:this={disableFormEl}
 							data-testid="twofa-disable-form"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								disableSubmitting = true;
 								return async ({ result, update }) => {
 									disableSubmitting = false;
@@ -455,7 +455,7 @@
 									}
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
 							<FormField
 								label={t('auth.password')}
@@ -550,7 +550,7 @@
 							method="POST"
 							action="?tab=security&/enable2fa"
 							data-testid="twofa-enable-form"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								enableSubmitting = true;
 								return async ({ result, update }) => {
 									enableSubmitting = false;
@@ -560,7 +560,7 @@
 									}
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
 							<FormField
 								label={t('auth.totpCode')}
@@ -585,13 +585,13 @@
 							method="POST"
 							action="?tab=security&/setup2fa"
 							data-testid="twofa-setup-form"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								setupSubmitting = true;
 								return async ({ update }) => {
 									setupSubmitting = false;
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
 							<span class="inline-flex" data-testid="twofa-setup-button">
 								<LoadingButton type="submit" loading={setupSubmitting}>
@@ -673,7 +673,7 @@
 					method="POST"
 					action="?tab=contacts&/saveContact"
 					data-testid="contact-form"
-					use:enhance={() => {
+					{@attach enhance(() => {
 						contactSubmitting = true;
 						return async ({ result, update }) => {
 							contactSubmitting = false;
@@ -683,7 +683,7 @@
 							}
 							await update({ reset: false, navigate: false });
 						};
-					}}
+					})}
 				>
 					<input type="hidden" name="id" value={cf.id} />
 					<div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
@@ -770,7 +770,7 @@
 				action="?tab=contacts&/deleteContact"
 				class="hidden"
 				bind:this={deleteFormEl}
-				use:enhance={() => {
+				{@attach enhance(() => {
 					deleteSubmitting = true;
 					return async ({ result, update }) => {
 						deleteSubmitting = false;
@@ -783,7 +783,7 @@
 						}
 						await update({ reset: false, navigate: false });
 					};
-				}}
+				})}
 			>
 				<input type="hidden" name="id" value={deleteTarget?.id ?? ''} />
 			</form>

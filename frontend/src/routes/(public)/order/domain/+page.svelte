@@ -224,8 +224,7 @@
 	</section>
 {:else}
 	<section
-		class="ca-card ca-dom-list"
-		class:ca-loading={searching}
+		class={['ca-card ca-dom-list', { 'ca-loading': searching }]}
 		aria-busy={searching}
 		data-testid="domain-results"
 	>

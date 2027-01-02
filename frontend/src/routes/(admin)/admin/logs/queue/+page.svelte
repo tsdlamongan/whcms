@@ -189,7 +189,7 @@
 							method="POST"
 							action="?/retry"
 							style="display:inline"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								retryingId = row.id;
 								return async ({ result, update }) => {
 									retryingId = null;
@@ -199,7 +199,7 @@
 									}
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
 							<input type="hidden" name="queue" value={row.queue} />
 							<input type="hidden" name="id" value={row.id} />
@@ -244,7 +244,7 @@
 	action="?/delete"
 	class="hidden"
 	bind:this={deleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		deleting = true;
 		return async ({ result, update }) => {
 			deleting = false;
@@ -255,7 +255,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="queue" value={deleteTarget?.queue ?? ''} />
 	<input type="hidden" name="id" value={deleteTarget?.id ?? ''} />
@@ -278,7 +278,7 @@
 	action="?/dismissAll"
 	class="hidden"
 	bind:this={dismissAllFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		dismissingAll = true;
 		return async ({ result, update }) => {
 			dismissingAll = false;
@@ -291,7 +291,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="type" value={data.filters.type} />
 	<input type="hidden" name="state" value={data.filters.state} />

@@ -303,8 +303,7 @@
 			{#each categories as c (c.id)}
 				<button
 					type="button"
-					class="ov-cat"
-					class:active={selectedCategory === c.id}
+					class={['ov-cat', { active: selectedCategory === c.id }]}
 					onclick={() => (selectedCategory = c.id)}
 					data-testid={`setup-category-${c.id}`}
 				>

@@ -66,7 +66,7 @@
 		method="POST"
 		enctype="multipart/form-data"
 		data-testid="ticket-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ result, update }) => {
 				submitting = false;
@@ -75,7 +75,7 @@
 				}
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		<div data-testid="ticket-department">
 			<FormField

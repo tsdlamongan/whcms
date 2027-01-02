@@ -247,7 +247,7 @@
 		method="POST"
 		action={editing ? '?/update' : '?/create'}
 		data-testid="coupon-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			saving = true;
 			return async ({ result, update }) => {
 				saving = false;
@@ -257,7 +257,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if editing}
 			<input type="hidden" name="id" value={editing.id} />
@@ -369,7 +369,7 @@
 	action="?/delete"
 	class="hidden"
 	bind:this={deleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		deleting = true;
 		return async ({ result, update }) => {
 			deleting = false;
@@ -377,7 +377,7 @@
 			if (result.type === 'success') toast.success('Coupon deleted successfully.');
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={deleteTarget?.id ?? ''} />
 </form>

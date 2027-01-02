@@ -165,21 +165,21 @@
 		action="?/accept"
 		class="hidden"
 		bind:this={acceptForm}
-		use:enhance={actionEnhance}
+		{@attach enhance(actionEnhance)}
 	></form>
 	<form
 		method="POST"
 		action="?/cancel"
 		class="hidden"
 		bind:this={cancelForm}
-		use:enhance={actionEnhance}
+		{@attach enhance(actionEnhance)}
 	></form>
 	<form
 		method="POST"
 		action="?/fraud"
 		class="hidden"
 		bind:this={fraudForm}
-		use:enhance={actionEnhance}
+		{@attach enhance(actionEnhance)}
 	></form>
 
 	<HpModal

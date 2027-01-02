@@ -38,7 +38,7 @@
 	</a>
 
 	<!-- Add New (+) -->
-	<div class="hp-nav-menu hp-navdesk" class:open={openMenu === '+'}>
+	<div class={['hp-nav-menu hp-navdesk', { open: openMenu === '+' }]}>
 		<button
 			class="hp-navlink"
 			style="font-size:16px"
@@ -58,7 +58,7 @@
 
 	<!-- Main menus -->
 	{#each topMenus as m (m.label)}
-		<div class="hp-nav-menu hp-navdesk" class:open={openMenu === m.label}>
+		<div class={['hp-nav-menu hp-navdesk', { open: openMenu === m.label }]}>
 			<button class="hp-navlink" onclick={() => toggle(m.label)}>
 				{m.label}
 				<i
@@ -87,7 +87,7 @@
 	</a>
 
 	<!-- Account -->
-	<div class="hp-nav-menu" class:open={openMenu === 'account'}>
+	<div class={['hp-nav-menu', { open: openMenu === 'account' }]}>
 		<button
 			class="hp-navlink"
 			style="font-size:20px"

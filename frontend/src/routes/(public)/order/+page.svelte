@@ -82,7 +82,7 @@
 {:else}
 	<div class="ca-product-grid" data-testid="product-list">
 		{#each products as product (product.id)}
-			{@const price = startingPrice(product)}
+			{const price = $derived(startingPrice(product))}
 			<div class="ca-product-card" data-testid={`product-card-${product.slug}`}>
 				<div class="ca-product-header">{product.name}</div>
 				<div class="ca-product-body">

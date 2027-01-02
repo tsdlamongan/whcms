@@ -46,8 +46,7 @@
 					{#each categories as c (c.href + c.label)}
 						<li>
 							<a
-								class="ca-list-item"
-								class:ca-list-item--active={c.active}
+								class={['ca-list-item', { 'ca-list-item--active': c.active }]}
 								href={c.href}
 								data-testid={c.testid}
 							>

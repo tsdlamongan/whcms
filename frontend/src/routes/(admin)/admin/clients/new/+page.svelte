@@ -35,8 +35,7 @@
 				value={initial[key] ?? (key === 'country' ? 'ID' : '')}
 				{required}
 				autocomplete={key === 'password' ? 'new-password' : 'off'}
-				class="hp-input"
-				class:hp-input-error={!!fields[key]}
+				class={['hp-input', { 'hp-input-error': !!fields[key] }]}
 				data-testid={`client-field-${key}`}
 			/>
 			{#if fields[key]}
@@ -61,13 +60,13 @@
 <form
 	method="POST"
 	data-testid="client-create-form"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		submitting = true;
 		return async ({ update }) => {
 			submitting = false;
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<div class="hp-panel" style="padding:16px 22px 6px;max-width:920px">
 		<h2

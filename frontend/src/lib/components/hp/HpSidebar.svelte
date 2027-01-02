@@ -68,7 +68,7 @@
 		</button>
 	</div>
 {:else}
-	<aside class="hp-sidebar" class:open>
+	<aside class={['hp-sidebar', { open }]}>
 		<!-- Mobile-only nav list mirroring the top navbar menus -->
 		<div class="hp-navmob">
 			{#each topMenus as m (m.label)}
@@ -88,10 +88,7 @@
 				<div class="hp-side-links">
 					{#each s.links as ln (ln.href + ln.label)}
 						<a
-							class="hp-slink"
-							class:sub={ln.sub}
-							class:danger={ln.danger}
-							class:active={isActive(ln.href)}
+							class={['hp-slink', { sub: ln.sub, danger: ln.danger, active: isActive(ln.href) }]}
 							href={ln.href}
 							onclick={onCloseDrawer}
 						>

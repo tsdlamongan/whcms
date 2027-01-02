@@ -167,7 +167,9 @@
 						</tr>
 					{:else}
 						{#each data.byGateway as g (g.gateway)}
-							{@const share = data.total > 0 ? Math.round((g.amount / data.total) * 100) : 0}
+							{const share = $derived(
+								data.total > 0 ? Math.round((g.amount / data.total) * 100) : 0
+							)}
 							<tr class="hp-row">
 								<td>{g.gateway}</td>
 								<td class="r">{money(g.amount)}</td>

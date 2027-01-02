@@ -324,8 +324,7 @@
 		{#each tabs as tab (tab.id)}
 			<a
 				href={`${base}?tab=${tab.id}`}
-				class="hp-tab"
-				class:active={data.tab === tab.id}
+				class={['hp-tab', { active: data.tab === tab.id }]}
 				aria-current={data.tab === tab.id ? 'page' : undefined}
 			>
 				{tab.label}{#if tab.count !== null}<span
@@ -350,15 +349,14 @@
 						method="POST"
 						action="?/profile"
 						data-testid="client-profile-form"
-						use:enhance={makeEnhance((v) => (profileSubmitting = v))}
+						{@attach enhance(makeEnhance((v) => (profileSubmitting = v)))}
 					>
 						<div class="hp-formrow">
 							<label for="cf-first-name">First Name <span style="color:#d9534f">*</span></label>
 							<div class="hp-field">
 								<input
 									id="cf-first-name"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.first_name}
+									class={['hp-input', { 'hp-input-error': !!profileFields.first_name }]}
 									type="text"
 									name="first_name"
 									bind:value={firstName}
@@ -376,8 +374,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-last-name"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.last_name}
+									class={['hp-input', { 'hp-input-error': !!profileFields.last_name }]}
 									type="text"
 									name="last_name"
 									bind:value={lastName}
@@ -395,8 +392,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-company"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.company}
+									class={['hp-input', { 'hp-input-error': !!profileFields.company }]}
 									type="text"
 									name="company"
 									bind:value={company}
@@ -413,8 +409,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-phone"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.phone}
+									class={['hp-input', { 'hp-input-error': !!profileFields.phone }]}
 									type="text"
 									name="phone"
 									bind:value={phone}
@@ -431,8 +426,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-address1"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.address1}
+									class={['hp-input', { 'hp-input-error': !!profileFields.address1 }]}
 									type="text"
 									name="address1"
 									bind:value={address1}
@@ -449,8 +443,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-address2"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.address2}
+									class={['hp-input', { 'hp-input-error': !!profileFields.address2 }]}
 									type="text"
 									name="address2"
 									bind:value={address2}
@@ -467,8 +460,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-city"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.city}
+									class={['hp-input', { 'hp-input-error': !!profileFields.city }]}
 									type="text"
 									name="city"
 									bind:value={city}
@@ -485,8 +477,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-state"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.state}
+									class={['hp-input', { 'hp-input-error': !!profileFields.state }]}
 									type="text"
 									name="state"
 									bind:value={stateProv}
@@ -503,8 +494,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-postcode"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.postcode}
+									class={['hp-input', { 'hp-input-error': !!profileFields.postcode }]}
 									type="text"
 									name="postcode"
 									bind:value={postcode}
@@ -521,8 +511,7 @@
 							<div class="hp-field">
 								<input
 									id="cf-country"
-									class="hp-input"
-									class:hp-input-error={!!profileFields.country}
+									class={['hp-input', { 'hp-input-error': !!profileFields.country }]}
 									type="text"
 									name="country"
 									bind:value={country}
@@ -539,8 +528,7 @@
 							<div class="hp-field">
 								<select
 									id="cf-status"
-									class="hp-select"
-									class:hp-input-error={!!profileFields.status}
+									class={['hp-select', { 'hp-input-error': !!profileFields.status }]}
 									name="status"
 									bind:value={status}
 								>
@@ -676,7 +664,7 @@
 			<form
 				method="POST"
 				action="?/invoiceSelected"
-				use:enhance={makeInvoiceSelectedEnhance(() => (selectedServices = new Set()))}
+				{@attach enhance(makeInvoiceSelectedEnhance(() => (selectedServices = new Set())))}
 			>
 				<input type="hidden" name="service_ids" value={JSON.stringify([...selectedServices])} />
 				<div class="hp-scroll">
@@ -768,7 +756,7 @@
 			<form
 				method="POST"
 				action="?/invoiceSelected"
-				use:enhance={makeInvoiceSelectedEnhance(() => (selectedDomains = new Set()))}
+				{@attach enhance(makeInvoiceSelectedEnhance(() => (selectedDomains = new Set())))}
 			>
 				<input type="hidden" name="domain_ids" value={JSON.stringify([...selectedDomains])} />
 				<div class="hp-scroll">
@@ -953,7 +941,7 @@
 						method="POST"
 						action="?/notes"
 						data-testid="client-notes-form"
-						use:enhance={makeEnhance((v) => (notesSubmitting = v))}
+						{@attach enhance(makeEnhance((v) => (notesSubmitting = v)))}
 					>
 						<textarea
 							class="hp-textarea"
@@ -1051,9 +1039,11 @@
 				action="?/contactDelete"
 				class="hidden"
 				bind:this={deleteFormEl}
-				use:enhance={makeEnhance(
-					(v) => (deleteSubmitting = v),
-					() => (deleteOpen = false)
+				{@attach enhance(
+					makeEnhance(
+						(v) => (deleteSubmitting = v),
+						() => (deleteOpen = false)
+					)
 				)}
 			>
 				<input type="hidden" name="contact_id" value={deleteContactId ?? ''} />
@@ -1080,13 +1070,15 @@
 			method="POST"
 			action="?/credit"
 			data-testid="client-credit-form"
-			use:enhance={makeEnhance(
-				(v) => (creditSubmitting = v),
-				() => {
-					creditOpen = false;
-					creditAmount = 0;
-					creditReason = '';
-				}
+			{@attach enhance(
+				makeEnhance(
+					(v) => (creditSubmitting = v),
+					() => {
+						creditOpen = false;
+						creditAmount = 0;
+						creditReason = '';
+					}
+				)
 			)}
 		>
 			<FormField
@@ -1127,9 +1119,11 @@
 			method="POST"
 			action={contactEditId ? '?/contactUpdate' : '?/contactCreate'}
 			data-testid="contact-form"
-			use:enhance={makeEnhance(
-				(v) => (contactSubmitting = v),
-				() => (contactOpen = false)
+			{@attach enhance(
+				makeEnhance(
+					(v) => (contactSubmitting = v),
+					() => (contactOpen = false)
+				)
 			)}
 		>
 			{#if contactEditId}

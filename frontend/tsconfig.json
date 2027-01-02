@@ -10,10 +10,16 @@
 		"skipLibCheck": true,
 		"sourceMap": true,
 		"strict": true,
-		"moduleResolution": "bundler"
+		"moduleResolution": "bundler",
+		// Keep in step with `resolve.alias` in vite.config.ts. Every theme exports
+		// the same names (docs/THEMES.md), so the default one stands in for all.
+		"paths": {
+			"$lib": ["./src/lib"],
+			"$lib/*": ["./src/lib/*"],
+			"$theme": ["./src/themes/default"]
+		}
 	},
 	// $app/tsconfig (SvelteKit 3) carries no include/exclude, so they live here.
-	// Path aliases (incl. $lib) come from the `alias` option in vite.config.ts.
 	"include": [
 		"src/**/*.js",
 		"src/**/*.ts",

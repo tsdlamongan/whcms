@@ -333,7 +333,7 @@
 	method="POST"
 	action="?/confirm"
 	bind:this={confirmForm}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		confirming = true;
 		return async ({ result, update }) => {
 			confirming = false;
@@ -343,7 +343,7 @@
 			}
 			await update({ navigate: false });
 		};
-	}}
+	})}
 	class="hidden"
 >
 	<input type="hidden" name="id" value={confirmId ?? ''} />

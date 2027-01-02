@@ -105,7 +105,7 @@
 	action="?/delete"
 	style="display:none"
 	bind:this={deleteForm}
-	use:enhance={deleteHandler}
+	{@attach enhance(deleteHandler)}
 ></form>
 
 <ConfirmDialog
