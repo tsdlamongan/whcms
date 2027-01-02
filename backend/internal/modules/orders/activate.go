@@ -128,8 +128,7 @@ func (s *Service) activateProductItem(ctx context.Context, order *domain.Order, 
 	}
 	var couponID *int64
 	if coupon != nil && coupon.Recurring && couponAppliesToProduct(coupon, product.ID) {
-		recurring = recurringWithCoupon(coupon, recurring)
-		id := coupon.ID
+		id := coupon.ID // the discount is already in RecurringPrice (couponRenewals)
 		couponID = &id
 	}
 

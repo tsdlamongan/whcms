@@ -85,7 +85,7 @@
 		action="?/delete"
 		class="hidden"
 		bind:this={deleteFormEl}
-		use:enhance={() => {
+		{@attach enhance(() => {
 			deleting = true;
 			return async ({ result, update }) => {
 				deleting = false;
@@ -93,7 +93,7 @@
 				if (result.type === 'redirect') toast.success(t('adminPortal.network.deleted'));
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	></form>
 
 	<HpModal

@@ -117,7 +117,7 @@
 			<form
 				method="POST"
 				action="?/saveConfig"
-				use:enhance={({ action }) => {
+				{@attach enhance(({ action }) => {
 					submittingAction = action.search.replace('?/', '');
 					return async ({ update }) => {
 						submittingAction = null;
@@ -127,7 +127,7 @@
 						// would just be a wasted extra status fetch.
 						await update({ refreshAll: false, navigate: false });
 					};
-				}}
+				})}
 			>
 				{@render setupCodeField()}
 
@@ -382,7 +382,7 @@
 			<form
 				method="POST"
 				action="?/createAdmin"
-				use:enhance={() => {
+				{@attach enhance(() => {
 					submittingAction = 'createAdmin';
 					return async ({ update }) => {
 						submittingAction = null;
@@ -391,7 +391,7 @@
 						// settings step below entirely.
 						await update({ refreshAll: false, navigate: false });
 					};
-				}}
+				})}
 			>
 				{@render setupCodeField()}
 				<FormField
@@ -433,13 +433,13 @@
 			<form
 				method="POST"
 				action="?/saveSettings"
-				use:enhance={() => {
+				{@attach enhance(() => {
 					submittingAction = 'saveSettings';
 					return async ({ update }) => {
 						submittingAction = null;
 						await update({ navigate: false });
 					};
-				}}
+				})}
 			>
 				<FormField
 					label={t('install.settings.companyName')}

@@ -1,6 +1,7 @@
 import { apiFetch } from '$lib/server/api';
 import { parseTaxRate, TAX_RATE_ERROR } from '$lib/taxRate';
 import { fail } from '@sveltejs/kit';
+import { runningPromos, type ScheduledPromo } from '../../price-schedules/schedule';
 import type { Actions, PageServerLoad } from './$types';
 
 /** domain.TLDPricing JSON tags. */
@@ -50,15 +51,17 @@ export interface RegistrarOption {
 }
 
 export const load: PageServerLoad = async (event) => {
-	const [tldRes, premiumRes, lengthRes, registrarsRes] = await Promise.all([
+	const [tldRes, premiumRes, lengthRes, registrarsRes, promosRes] = await Promise.all([
 		apiFetch<TLDPricingRow[]>(event, '/api/v1/admin/tld-pricing'),
 		apiFetch<PremiumPricingRow[]>(event, '/api/v1/admin/premium-domain-pricing'),
 		apiFetch<PremiumLengthPricingRow[]>(event, '/api/v1/admin/premium-length-pricing'),
-		apiFetch<RegistrarOption[]>(event, '/api/v1/admin/registrars')
+		apiFetch<RegistrarOption[]>(event, '/api/v1/admin/registrars'),
+		apiFetch<ScheduledPromo[]>(event, '/api/v1/admin/scheduled-promos')
 	]);
 
 	return {
 		tldPricing: tldRes.data ?? [],
+		promos: runningPromos(promosRes.data ?? []),
 		tldListError: tldRes.error ? tldRes.error.message : null,
 		premiumPricing: premiumRes.data ?? [],
 		premiumListError: premiumRes.error ? premiumRes.error.message : null,

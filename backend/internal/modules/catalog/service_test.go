@@ -189,6 +189,7 @@ type fixtures struct {
 	products *fakeProductStore
 	options  *fakeOptionStore
 	specs    *fakeSpecStore
+	sched    *fakeScheduleStore
 	coupons  *mocks.MockCouponRepo
 	cache    *memCache
 	audit    *mocks.MockAuditLogger
@@ -201,21 +202,23 @@ func newFixture() *fixtures {
 		products: &fakeProductStore{MockProductRepo: &mocks.MockProductRepo{}},
 		options:  &fakeOptionStore{},
 		specs:    &fakeSpecStore{},
+		sched:    &fakeScheduleStore{},
 		coupons:  &mocks.MockCouponRepo{},
 		cache:    newMemCache(),
 		audit:    &mocks.MockAuditLogger{},
 		now:      time.Date(2026, 7, 3, 12, 0, 0, 0, time.UTC),
 	}
 	f.svc = catalog.New(catalog.Deps{
-		Products: f.products,
-		Options:  f.options,
-		Specs:    f.specs,
-		Coupons:  f.coupons,
-		Modules:  []string{"cpanel", "directadmin"},
-		Tx:       &mocks.MockTxManager{},
-		Cache:    f.cache,
-		Audit:    f.audit,
-		Clock:    &mocks.MockClock{FixedTime: f.now},
+		Products:  f.products,
+		Options:   f.options,
+		Specs:     f.specs,
+		Schedules: f.sched,
+		Coupons:   f.coupons,
+		Modules:   []string{"cpanel", "directadmin"},
+		Tx:        &mocks.MockTxManager{},
+		Cache:     f.cache,
+		Audit:     f.audit,
+		Clock:     &mocks.MockClock{FixedTime: f.now},
 	})
 	return f
 }

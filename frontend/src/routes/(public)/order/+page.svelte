@@ -2,6 +2,7 @@
 	import { appName } from '$lib/appName';
 	import { Alert, EmptyState, MoneyText } from '$lib/components';
 	import CaPrice from '$lib/components/ca/CaPrice.svelte';
+	import CaPromo from '$lib/components/ca/CaPromo.svelte';
 	import { t } from '$lib/i18n';
 	import { CYCLE_ORDER } from '$lib/stores/cart.svelte';
 	import type { CatalogPricing, CatalogProduct } from './+page.server';
@@ -81,7 +82,7 @@
 {:else}
 	<div class="ca-product-grid" data-testid="product-list">
 		{#each products as product (product.id)}
-			{@const price = startingPrice(product)}
+			{const price = $derived(startingPrice(product))}
 			<div class="ca-product-card" data-testid={`product-card-${product.slug}`}>
 				<div class="ca-product-header">{product.name}</div>
 				<div class="ca-product-body">
@@ -100,6 +101,11 @@
 									{t('orderfe.catalog.startingFrom')}
 								</div>
 								<CaPrice amount={price.price} cycle={cycleLabel(price.cycle)} />
+								<CaPromo
+									amount={price.price}
+									regular={price.regular_price}
+									endsAt={price.promo_ends_at}
+								/>
 								{#if price.setup_fee > 0}
 									<div class="ca-muted" style="font-size:0.78rem;margin-top:4px;">
 										+ <MoneyText amount={price.setup_fee} />

@@ -116,13 +116,13 @@
 			method="POST"
 			class="ca-card ca-card-body"
 			data-testid="snipe-form"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				submitting = true;
 				return async ({ update }) => {
 					submitting = false;
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		>
 			<div style="margin-bottom:16px">
 				<label class="ca-label" for="snipe-domain">{t('portal.snipe.new.domainLabel')}</label>

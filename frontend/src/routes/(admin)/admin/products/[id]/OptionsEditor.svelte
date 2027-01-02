@@ -331,9 +331,8 @@
 		method="POST"
 		action={editingGroup ? '?/updateOptionGroup' : '?/createOptionGroup'}
 		data-testid="option-group-form"
-		use:enhance={enhanceWith(
-			'Configurable options saved successfully.',
-			() => (groupModalOpen = false)
+		{@attach enhance(
+			enhanceWith('Configurable options saved successfully.', () => (groupModalOpen = false))
 		)}
 	>
 		{#if editingGroup}
@@ -379,9 +378,8 @@
 		method="POST"
 		action={editingOption ? '?/updateOption' : '?/createOption'}
 		data-testid="option-form"
-		use:enhance={enhanceWith(
-			'Configurable options saved successfully.',
-			() => (optionModalOpen = false)
+		{@attach enhance(
+			enhanceWith('Configurable options saved successfully.', () => (optionModalOpen = false))
 		)}
 	>
 		{#if editingOption}
@@ -435,9 +433,8 @@
 		method="POST"
 		action={editingValue ? '?/updateValue' : '?/createValue'}
 		data-testid="option-value-form"
-		use:enhance={enhanceWith(
-			'Configurable options saved successfully.',
-			() => (valueModalOpen = false)
+		{@attach enhance(
+			enhanceWith('Configurable options saved successfully.', () => (valueModalOpen = false))
 		)}
 	>
 		{#if editingValue}
@@ -506,7 +503,7 @@
 	action={deleteAction}
 	class="hidden"
 	bind:this={deleteFormEl}
-	use:enhance={enhanceWith('Deleted successfully.', () => (confirmOpen = false))}
+	{@attach enhance(enhanceWith('Deleted successfully.', () => (confirmOpen = false)))}
 >
 	<input type="hidden" name="id" value={deleteId} />
 </form>

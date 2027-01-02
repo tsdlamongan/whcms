@@ -40,14 +40,14 @@
 
 <form
 	method="POST"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		submitting = true;
 		return async ({ result, update }) => {
 			submitting = false;
 			if (result.type === 'failure') captchaReset++;
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<div class="login-field login-field--icon">
 		<i class="fa-solid fa-user field-ic" aria-hidden="true"></i>

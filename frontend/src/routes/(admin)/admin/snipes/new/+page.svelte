@@ -71,13 +71,13 @@
 	<form
 		method="POST"
 		data-testid="snipe-create-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		<div class="hp-formrow">
 			<label for="field-client_id">Client<span style="color:#d9534f"> *</span></label>

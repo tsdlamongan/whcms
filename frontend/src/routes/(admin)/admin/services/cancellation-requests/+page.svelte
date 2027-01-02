@@ -191,7 +191,7 @@
 	action="?/accept"
 	class="hidden"
 	bind:this={acceptFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		acceptLoading = true;
 		return async ({ result, update }) => {
 			acceptLoading = false;
@@ -202,7 +202,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={acceptTarget?.id ?? ''} />
 </form>
@@ -223,7 +223,7 @@
 	action="?/reject"
 	class="hidden"
 	bind:this={rejectFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		rejectLoading = true;
 		return async ({ result, update }) => {
 			rejectLoading = false;
@@ -234,7 +234,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={rejectTarget?.id ?? ''} />
 </form>

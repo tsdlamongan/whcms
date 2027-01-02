@@ -65,7 +65,8 @@ func (f *invoiceCreatorFwd) CreateInvoice(ctx context.Context, in ports.CreateIn
 Everything else that looks cross-module is actually **repository-level** and has NO ordering problem — a
 `<module>.NewRepo(db)` only needs `*db.DB`, so build ALL repos first, in one block, in any order:
 `auth.NewUserRepo`, `clients.NewRepo` (satisfies `ports.ClientRepo` + `ports.CreditRepo`),
-`catalog.NewRepo` (+ `.CouponRepo()` view for `ports.CouponRepo`), `orders.NewRepo`, `billing.NewRepo`
+`catalog.NewRepo` (+ `.CouponRepo()` view for `ports.CouponRepo`; also `ports.PromoPriceSource` for orders and
+domains), `orders.NewRepo`, `billing.NewRepo`
 (satisfies `ports.InvoiceRepo` AND the narrow `InvoiceStore` subset that orders/provisioning need),
 `payments.NewRepo` (`ports.TransactionRepo`), `provisioning.NewRepo` (+ `.Servers()` view for `ports.ServerRepo`),
 `domains.NewRepo` + `domains.NewRegistrarRepo`, `tickets.NewRepo`, `notifications.NewTemplateRepo`,
@@ -137,7 +138,7 @@ here — by the time `worker.Deps` is assembled, every field is a real concrete 
 `ordersRepo := orders.NewRepo(db)` (satisfies `Deps.Orders` AND `Deps.Stock`). `orders.New(orders.Deps{Tx, Orders: ordersRepo, Products: catalogRepo, Stock: ordersRepo, Coupons: catalogRepo.CouponRepo(), Clients: clientsRepo, Users: authUsersRepo, Services: provisioningRepo, Domains: domainsRepo, Registrars: domainsRegistrarRepo, Registrar: rdashAdapter, Invoices: invoiceCreatorFwd, InvoiceSt: billingRepo, Settings: settingsRepo, Enqueuer: enqueuer, Notifier: notificationFwd, Encryptor: encryptor, Audit, Clock})`. This `*orders.Service` IS the service-activator forwarder target — bind after construction. Handler: `orders.NewHandler(svc, mw).RegisterRoutes(api)`.
 
 ### billing
-`billingRepo := billing.NewRepo(db)` (satisfies `ports.InvoiceRepo` AND module-local `InvoiceStore` — reuse this ONE instance everywhere billing's repo is needed: `Deps.Invoices` here, `orders.Deps.InvoiceSt`, `provisioning.Deps.Invoices`, `payments.Deps.Invoices`). `billing.New(billing.Deps{Tx, Invoices: billingRepo, Transactions: paymentsRepo, Clients: clientsRepo, Users: authUsersRepo, Services: provisioningRepo, Domains: domainsRepo, Coupons: catalogRepo.CouponRepo(), Settings: settingsRepo, Credit: creditFwd, Payments: paymentApplierFwd, Activator: serviceActivatorFwd, Renewer: serviceRenewerFwd, DomainRenewer: domainRenewerFwd, Notifier: notificationFwd, PDF: pdf.New(), Storage: s3, Enqueuer: enqueuer, Audit, Clock, FrontendURL: cfg.FrontendURL})`. This `*billing.Service` IS both the invoice-creator forwarder target AND the paid-invoice-processor forwarder target — bind both after construction. Handler: `billing.NewHandler(svc, mw).RegisterRoutes(api)`.
+`billingRepo := billing.NewRepo(db)` (satisfies `ports.InvoiceRepo` AND module-local `InvoiceStore` — reuse this ONE instance everywhere billing's repo is needed: `Deps.Invoices` here, `orders.Deps.InvoiceSt`, `provisioning.Deps.Invoices`, `payments.Deps.Invoices`). `billing.New(billing.Deps{Tx, Invoices: billingRepo, Transactions: paymentsRepo, Clients: clientsRepo, Users: authUsersRepo, Services: provisioningRepo, Domains: domainsRepo, Settings: settingsRepo, Credit: creditFwd, Payments: paymentApplierFwd, Activator: serviceActivatorFwd, Renewer: serviceRenewerFwd, DomainRenewer: domainRenewerFwd, Notifier: notificationFwd, PDF: pdf.New(), Storage: s3, Enqueuer: enqueuer, Audit, Clock, FrontendURL: cfg.FrontendURL})`. This `*billing.Service` IS both the invoice-creator forwarder target AND the paid-invoice-processor forwarder target — bind both after construction. Handler: `billing.NewHandler(svc, mw).RegisterRoutes(api)`.
 
 ### payments
 `paymentsRepo := payments.NewRepo(db)`. `payments.New(payments.Deps{Tx, Invoices: billingRepo, Transactions: paymentsRepo, Clients: clientsRepo, Users: authUsersRepo, Gateways: gateways, GatewayOrder: gatewayOrder, DefaultGateway: gatewayOrder[0], Processor: paidInvoiceProcessorFwd, Credits: creditFwd, Cache: cache.New(rdb), Clock, Audit, IntLog: integrationLogger, Log: log, AppBaseURL: cfg.AppBaseURL, FrontendURL: cfg.FrontendURL})`. `gateways` holds every plugin from `plugins.Gateways()` by ID, then `"manual"`; `validateGateways` stops the build on a duplicate or reserved ID. This `*payments.Service` IS the payment-applier forwarder target — bind after construction. Handler: `payments.NewHandler(svc, mw).RegisterRoutes(api)`.
@@ -183,6 +184,7 @@ worker.RegisterHandlers(mux, worker.Deps{
     Orders:        app.Orders,        // ports.ServiceActivator
     Provisioning:  app.Provisioning,  // satisfies ProvisioningJobs
     Domains:       app.Domains,       // satisfies DomainJobs
+    Catalog:       app.Catalog,       // satisfies PriceScheduler
     Billing:       app.Billing,       // satisfies BillingJobs
     Payments:      app.Payments,      // satisfies PaymentJobs
     Notifications: app.Notifications, // satisfies MailDeliverer

@@ -181,7 +181,7 @@
 				<form
 					method="POST"
 					action="?/autorenew"
-					use:enhance={toggleEnhance(row)}
+					{@attach enhance(toggleEnhance(row))}
 					class="inline-flex"
 				>
 					<input type="hidden" name="id" value={row.id} />

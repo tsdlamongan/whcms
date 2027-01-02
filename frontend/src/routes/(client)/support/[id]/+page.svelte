@@ -155,7 +155,7 @@
 				</div>
 			{/if}
 			{#each data.replies as reply (reply.id)}
-				{@const own = reply.user_id !== null && reply.user_id === data.user.id}
+				{const own = $derived(reply.user_id !== null && reply.user_id === data.user.id)}
 				<div
 					class="ca-card"
 					style="overflow:hidden;margin-bottom:0"
@@ -239,7 +239,7 @@
 						action="?/reply"
 						enctype="multipart/form-data"
 						data-testid="ticket-reply-form"
-						use:enhance={() => {
+						{@attach enhance(() => {
 							replying = true;
 							return async ({ result, update }) => {
 								replying = false;
@@ -257,7 +257,7 @@
 								}
 								await update({ reset: false, navigate: false });
 							};
-						}}
+						})}
 					>
 						<div data-testid="ticket-reply-message">
 							<FormField
@@ -313,7 +313,7 @@
 			action="?/close"
 			class="hidden"
 			bind:this={closeForm}
-			use:enhance={() => {
+			{@attach enhance(() => {
 				closing = true;
 				return async ({ result, update }) => {
 					closing = false;
@@ -330,7 +330,7 @@
 					}
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		></form>
 
 		<ConfirmDialog

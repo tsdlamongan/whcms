@@ -1,5 +1,6 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte';
+	import { browser } from '$app/env';
 	import { invalidateAll } from '$app/navigation';
 
 	interface Props {
@@ -34,18 +35,14 @@
 	// intentionally session-only (plain $state, not persisted) - with no
 	// "restore hidden widgets" affordance anywhere yet, persisting it forever
 	// would let an admin close a widget away permanently by accident.
-	let collapsed = $state(
-		typeof localStorage !== 'undefined' && localStorage.getItem(storageKey) === '1'
-	);
+	let collapsed = $state(browser && localStorage.getItem(storageKey) === '1');
 	let closed = $state(false);
 	let reloading = $state(false);
 
 	function toggleCollapse() {
 		collapsed = !collapsed;
-		if (typeof localStorage !== 'undefined') {
-			if (collapsed) localStorage.setItem(storageKey, '1');
-			else localStorage.removeItem(storageKey);
-		}
+		if (collapsed) localStorage.setItem(storageKey, '1');
+		else localStorage.removeItem(storageKey);
 	}
 
 	function closePanel() {
@@ -79,7 +76,7 @@
 						aria-label="Refresh"
 						title="Refresh"
 					>
-						<i class="fas fa-sync-alt" class:fa-spin={reloading} aria-hidden="true"></i>
+						<i class={['fas fa-sync-alt', { 'fa-spin': reloading }]} aria-hidden="true"></i>
 					</button>
 					<button
 						type="button"

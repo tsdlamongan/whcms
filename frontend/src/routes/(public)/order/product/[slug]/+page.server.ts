@@ -10,6 +10,11 @@ export interface ProductPricingRow {
 	price: number;
 	setup_fee: number;
 	currency: string;
+	/** Set while a promotion changes `price`. */
+	regular_price?: number;
+	promo_ends_at?: string;
+	/** Renewals keep the promotional price, else they cost `regular_price`. */
+	promo_renews?: boolean;
 }
 
 export interface OptionValueRow {

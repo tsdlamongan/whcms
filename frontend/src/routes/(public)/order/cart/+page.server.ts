@@ -24,12 +24,13 @@ interface CheckoutResponse {
 	invoice_id?: number;
 }
 
-/** Coupon entity per entities.go JSON tags. */
+/** catalog.ValidateCouponResult JSON tags. */
 interface CouponResponse {
 	code: string;
 	type: 'percentage' | 'fixed';
 	value: number;
-	applies_to: unknown;
+	/** The products the coupon is limited to; null = everything. */
+	product_ids: number[] | null;
 	recurring: boolean;
 }
 
@@ -54,17 +55,6 @@ const CYCLES: BillingCycle[] = [
 	'annually',
 	'biennially'
 ];
-
-/** Normalize coupons.applies_to JSONB into a product-id list (null = all). */
-function normalizeAppliesTo(raw: unknown): number[] | null {
-	let list: unknown = raw;
-	if (raw && typeof raw === 'object' && !Array.isArray(raw)) {
-		list = (raw as Record<string, unknown>).products;
-	}
-	if (!Array.isArray(list)) return null;
-	const ids = list.filter((n): n is number => typeof n === 'number');
-	return ids.length > 0 ? ids : null;
-}
 
 /** Re-validate the client-supplied cart JSON into the POST /orders item shape. */
 function parseItems(raw: string): OrderItemInput[] | null {
@@ -306,7 +296,7 @@ export const actions: Actions = {
 
 		const res = await apiFetch<CouponResponse>(event, '/api/v1/coupons/validate', {
 			method: 'POST',
-			body: { code }
+			body: { code, product_ids: form.getAll('product_ids').map(Number).filter(Boolean) }
 		});
 
 		if (res.error || !res.data) {
@@ -320,7 +310,7 @@ export const actions: Actions = {
 			code: res.data.code || code,
 			type: res.data.type,
 			value: res.data.value,
-			applies_to: normalizeAppliesTo(res.data.applies_to),
+			applies_to: res.data.product_ids,
 			recurring: res.data.recurring
 		};
 		return { couponApplied: applied };
@@ -343,7 +333,7 @@ export const actions: Actions = {
 
 		const coupon = String(form.get('coupon') ?? '').trim();
 		const body: Record<string, unknown> = { items };
-		if (coupon) body.coupon = coupon;
+		if (coupon) body.coupon_code = coupon;
 		const checkoutCaptcha = captchaToken(form);
 		if (checkoutCaptcha) body.captcha_token = checkoutCaptcha;
 

@@ -275,6 +275,51 @@ func TestRepoCountByServerAndPackage(t *testing.T) {
 	assert.Equal(t, int64(1), n, "only the active sibling on the same server with the same package should count")
 }
 
+func TestRepoFirstTermPrice(t *testing.T) {
+	d := testDB(t)
+	repo := NewRepo(d)
+	f := seedFixtures(t, d)
+	ctx := context.Background()
+
+	var orderID, itemID int64
+	require.NoError(t, d.Querier(ctx).QueryRow(ctx,
+		`INSERT INTO orders (order_number, client_id) VALUES ($1, $2) RETURNING id`,
+		"ORD-"+f.uid, f.clientID).Scan(&orderID))
+	require.NoError(t, d.Querier(ctx).QueryRow(ctx, `
+		INSERT INTO order_items (order_id, item_type, product_id, description, cycle, unit_price)
+		VALUES ($1, 'product', $2, 'Promo', 'monthly', 10000) RETURNING id`,
+		orderID, f.productID).Scan(&itemID))
+	s := f.newService(t, repo, domain.ServiceActive, nil)
+	_, err := d.Querier(ctx).Exec(ctx, `UPDATE services SET order_item_id = $2 WHERE id = $1`, s.ID, itemID)
+	require.NoError(t, err)
+
+	first := func() *int64 {
+		p, err := repo.FirstTermPrice(ctx, s.ID)
+		require.NoError(t, err)
+		return p
+	}
+	due := time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC)
+	f.newInvoice(t, domain.InvoiceUnpaid, due, s.ID)
+	assert.Equal(t, ptr(int64(10_000)), first(), "an unpaid renewal does not start a new term")
+	_, err = d.Querier(ctx).Exec(ctx, `UPDATE order_items SET options = '{"discount":4000}' WHERE id = $1`, itemID)
+	require.NoError(t, err)
+	assert.Equal(t, ptr(int64(6_000)), first(), "the coupon discount was not paid")
+
+	_, err = d.Querier(ctx).Exec(ctx, `UPDATE services SET billing_cycle = 'annually' WHERE id = $1`, s.ID)
+	require.NoError(t, err)
+	assert.Nil(t, first(), "on another cycle than ordered")
+	_, err = d.Querier(ctx).Exec(ctx, `UPDATE services SET billing_cycle = 'monthly' WHERE id = $1`, s.ID)
+	require.NoError(t, err)
+
+	f.newInvoice(t, domain.InvoicePaid, due, s.ID)
+	assert.Nil(t, first(), "a paid renewal is worth the recurring amount")
+
+	other := f.newService(t, repo, domain.ServiceActive, nil)
+	p, err := repo.FirstTermPrice(ctx, other.ID)
+	require.NoError(t, err)
+	assert.Nil(t, p, "not ordered here")
+}
+
 func TestRepoPickServerStrategies(t *testing.T) {
 	d := testDB(t)
 	repo := NewRepo(d)

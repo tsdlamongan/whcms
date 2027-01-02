@@ -53,14 +53,14 @@
 			<form
 				method="POST"
 				data-testid="contact-form"
-				use:enhance={() => {
+				{@attach enhance(() => {
 					submitting = true;
 					return async ({ result, update }) => {
 						submitting = false;
 						if (result.type === 'failure') captchaReset++;
 						await update({ navigate: false });
 					};
-				}}
+				})}
 			>
 				<FormField label={t('portal.contact.name')} name="name" bind:value={name} required />
 				<FormField

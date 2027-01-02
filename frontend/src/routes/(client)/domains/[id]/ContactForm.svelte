@@ -59,7 +59,12 @@
 			</div>
 		{/if}
 
-		<form method="POST" action="?/contact" use:enhance={submitContact} data-testid="contact-form">
+		<form
+			method="POST"
+			action="?/contact"
+			{@attach enhance(submitContact)}
+			data-testid="contact-form"
+		>
 			<div class="grid grid-cols-1 gap-x-4 sm:grid-cols-2">
 				<FormField
 					label={t('clientDomains.contact.firstName')}

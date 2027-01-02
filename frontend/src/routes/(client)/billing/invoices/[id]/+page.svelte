@@ -500,7 +500,7 @@
 									</div>
 								{/if}
 								{#if payment.qrString || payment.qrImageUrl}
-									{@const qrImage = drawnQr || payment.qrImageUrl}
+									{const qrImage = $derived(drawnQr || payment.qrImageUrl)}
 									<div class="rounded-md border border-gray-200 bg-gray-50 p-3 text-sm">
 										<p class="mb-2 text-gray-500">{t('clientBilling.detail.qrString')}</p>
 										{#if qrImage}
@@ -690,7 +690,7 @@
 								<form
 									method="POST"
 									action="?/pay"
-									use:enhance={() => {
+									{@attach enhance(() => {
 										paying = true;
 										return async ({ update, result }) => {
 											paying = false;
@@ -703,7 +703,7 @@
 												toast.success(t('clientBilling.detail.paymentReceived'));
 											}
 										};
-									}}
+									})}
 								>
 									<input type="hidden" name="gateway" value={selectedGateway} />
 									<input type="hidden" name="method" value={selectedMethod} />

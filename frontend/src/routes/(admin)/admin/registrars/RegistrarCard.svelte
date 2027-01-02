@@ -109,7 +109,7 @@
 	}
 </script>
 
-<div class="reg-row" class:on={registrar.active} data-testid={`row-registrar-${registrar.id}`}>
+<div class={['reg-row', { on: registrar.active }]} data-testid={`row-registrar-${registrar.id}`}>
 	<div class="reg-head">
 		<div style="display:flex;align-items:center;gap:14px;min-width:0">
 			<i class="fas fa-globe" style="font-size:22px;color:#888;width:32px;text-align:center"></i>
@@ -138,7 +138,7 @@
 			<form
 				method="POST"
 				action="?/test"
-				use:enhance={handler('Connection successful', (v) => (testing = v))}
+				{@attach enhance(handler('Connection successful', (v) => (testing = v)))}
 				style="display:inline"
 			>
 				<input type="hidden" name="id" value={registrar.id} />
@@ -177,7 +177,7 @@
 			method="POST"
 			action="?/save"
 			style="padding:4px 16px 16px"
-			use:enhance={handler('Registrar saved', (v) => (saving = v))}
+			{@attach enhance(handler('Registrar saved', (v) => (saving = v)))}
 		>
 			<input type="hidden" name="id" value={registrar.id} />
 			<input type="hidden" name="config" value={configJson} />

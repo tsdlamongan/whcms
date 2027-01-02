@@ -152,6 +152,9 @@ func (f *fakeDeps) DeliverEmail(_ context.Context, emailLogID int64) error {
 }
 
 // Housekeeper
+func (f *fakeDeps) ApplyDueSchedules(_ context.Context) (int, error) {
+	return f.recordCount("ApplyDueSchedules")
+}
 func (f *fakeDeps) Housekeep(_ context.Context) (int, error) { return f.recordCount("Housekeep") }
 
 // ports.NotificationSender
@@ -202,6 +205,7 @@ func newFixture() *env {
 		Orders:        f,
 		Provisioning:  f,
 		Domains:       f,
+		Catalog:       f,
 		Billing:       f,
 		Payments:      f,
 		Notifications: f,
@@ -276,6 +280,7 @@ var cronDispatch = []struct {
 	{jobs.TypeCronPaymentReconcile, "ReconcilePending"},
 	{jobs.TypeCronDomainSync, "SyncAllDomains"},
 	{jobs.TypeCronDomainVerificationSync, "SyncAwaitingVerification"},
+	{jobs.TypeCronPriceSchedules, "ApplyDueSchedules"},
 	{jobs.TypeCronHousekeeping, "Housekeep"},
 }
 
@@ -562,6 +567,7 @@ func TestSchedules_ExactSpecTable(t *testing.T) {
 		{Spec: "*/10 * * * *", Type: jobs.TypeCronPaymentReconcile},
 		{Spec: "0 4 * * *", Type: jobs.TypeCronDomainSync},
 		{Spec: "*/30 * * * *", Type: jobs.TypeCronDomainVerificationSync},
+		{Spec: "* * * * *", Type: jobs.TypeCronPriceSchedules},
 		{Spec: "0 5 * * 0", Type: jobs.TypeCronHousekeeping},
 	}
 	require.Equal(t, want, Schedules())
@@ -585,6 +591,7 @@ func TestRegisterHandlers_NilLoggerFallsBackToDefault(t *testing.T) {
 		Orders:        f,
 		Provisioning:  f,
 		Domains:       f,
+		Catalog:       f,
 		Billing:       f,
 		Payments:      f,
 		Notifications: f,

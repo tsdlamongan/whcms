@@ -64,9 +64,14 @@ export const load: PageServerLoad = async (event) => {
 	// per-cycle pricing embedded in the grouped catalog payload (PublicProduct
 	// .specs), so the upgrade modal can render the spec configurator without
 	// any per-product detail fetch.
+	// An upgrade is charged at the normal price, also while a promotion runs.
 	const products = (productsRes.data ?? [])
 		.flatMap((g) => g.products ?? [])
-		.filter((p) => !p.hidden);
+		.filter((p) => !p.hidden)
+		.map((p) => ({
+			...p,
+			pricing: p.pricing?.map((r) => ({ ...r, price: r.regular_price ?? r.price }))
+		}));
 
 	return {
 		service: svcRes.data,

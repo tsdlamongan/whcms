@@ -216,13 +216,13 @@
 			action="?/unlock"
 			class="hp-gate"
 			data-testid="staff-gate"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				gateBusy = true;
 				return async ({ update }) => {
 					gateBusy = false;
 					await update({ reset: true, navigate: false });
 				};
-			}}
+			})}
 		>
 			<div class="hp-gate-icon"><i class="fas fa-lock"></i></div>
 			<h2>Confirm password to continue</h2>
@@ -233,8 +233,7 @@
 			<input
 				type="password"
 				name="password"
-				class="hp-input"
-				class:hp-input-error={!!form?.gateError}
+				class={['hp-input', { 'hp-input-error': !!form?.gateError }]}
 				placeholder="Password"
 				autocomplete="current-password"
 				required
@@ -302,7 +301,7 @@
 			method="POST"
 			action={editing ? '?/update' : '?/create'}
 			data-testid="staff-form"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				saving = true;
 				return async ({ result, update }) => {
 					saving = false;
@@ -317,7 +316,7 @@
 					}
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		>
 			{#if editing}
 				<input type="hidden" name="id" value={editing.id} />
@@ -337,8 +336,7 @@
 						autocomplete="email"
 						bind:value={email}
 						required
-						class="hp-input"
-						class:hp-input-error={!!fieldErrors.email}
+						class={['hp-input', { 'hp-input-error': !!fieldErrors.email }]}
 						data-testid="staff-email"
 					/>
 					{#if fieldErrors.email}
@@ -359,8 +357,7 @@
 						autocomplete="new-password"
 						bind:value={password}
 						required={!editing}
-						class="hp-input"
-						class:hp-input-error={!!fieldErrors.password}
+						class={['hp-input', { 'hp-input-error': !!fieldErrors.password }]}
 						data-testid="staff-password"
 					/>
 					{#if fieldErrors.password}
@@ -425,7 +422,7 @@
 		method="POST"
 		action="?/deactivate"
 		id="staff-deactivate-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			deactivating = true;
 			return async ({ result, update }) => {
 				deactivating = false;
@@ -436,7 +433,7 @@
 				}
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		<input type="hidden" name="id" value={deactivateTarget?.id ?? ''} />
 	</form>

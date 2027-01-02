@@ -54,8 +54,7 @@
 				{#each LOCALES as locale (locale)}
 					<button
 						type="button"
-						class="ca-langmodal-opt"
-						class:active={i18n.locale === locale}
+						class={['ca-langmodal-opt', { active: i18n.locale === locale }]}
 						onclick={() => choose(locale)}
 					>
 						<span>{LOCALE_LABELS[locale] ?? locale.toUpperCase()}</span>

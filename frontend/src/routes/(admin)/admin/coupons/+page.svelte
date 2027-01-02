@@ -71,7 +71,7 @@
 		fCode = row.code;
 		fType = row.type;
 		fValue = row.value;
-		fAppliesTo = (row.applies_to ?? []).map(String);
+		fAppliesTo = row.applies_to.map(String);
 		fMaxUses = row.max_uses;
 		fRecurring = row.recurring;
 		fExpiresAt = row.expires_at ? row.expires_at.slice(0, 10) : '';
@@ -99,7 +99,7 @@
 	);
 
 	function appliesToLabel(row: CouponRow): string {
-		const n = row.applies_to?.length ?? 0;
+		const n = row.applies_to.length;
 		return n === 0 ? 'All products' : `${n} product${n === 1 ? '' : 's'}`;
 	}
 </script>
@@ -247,7 +247,7 @@
 		method="POST"
 		action={editing ? '?/update' : '?/create'}
 		data-testid="coupon-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			saving = true;
 			return async ({ result, update }) => {
 				saving = false;
@@ -257,7 +257,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if editing}
 			<input type="hidden" name="id" value={editing.id} />
@@ -369,7 +369,7 @@
 	action="?/delete"
 	class="hidden"
 	bind:this={deleteFormEl}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		deleting = true;
 		return async ({ result, update }) => {
 			deleting = false;
@@ -377,7 +377,7 @@
 			if (result.type === 'success') toast.success('Coupon deleted successfully.');
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={deleteTarget?.id ?? ''} />
 </form>

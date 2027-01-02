@@ -35,13 +35,13 @@
 	<form
 		method="POST"
 		data-testid="forgot-password-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ update }) => {
 				submitting = false;
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<div data-testid="forgot-password-email">
 			<FormField

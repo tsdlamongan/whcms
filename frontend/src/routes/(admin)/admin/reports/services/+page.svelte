@@ -79,7 +79,9 @@
 						</tr>
 					{:else}
 						{#each data.byStatus as row (row.status)}
-							{@const pct = maxStatusCount > 0 ? Math.round((row.count / maxStatusCount) * 100) : 0}
+							{const pct = $derived(
+								maxStatusCount > 0 ? Math.round((row.count / maxStatusCount) * 100) : 0
+							)}
 							<tr class="hp-row" data-testid={`services-status-row-${row.status}`}>
 								<td><span class={`hp-stext ${statusClass(row.status)}`}>{row.status}</span></td>
 								<td class="r">{row.count}</td>
@@ -119,8 +121,9 @@
 						</tr>
 					{:else}
 						{#each data.byProduct as row (row.name)}
-							{@const pct =
-								maxProductCount > 0 ? Math.round((row.count / maxProductCount) * 100) : 0}
+							{const pct = $derived(
+								maxProductCount > 0 ? Math.round((row.count / maxProductCount) * 100) : 0
+							)}
 							<tr class="hp-row" data-testid={`services-product-row-${row.name}`}>
 								<td>
 									{row.name}

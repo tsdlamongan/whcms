@@ -147,6 +147,7 @@ export function sidebarKind(pathname: string): SidebarKind {
 		p.startsWith('/admin/products') ||
 		p.startsWith('/admin/product-groups') ||
 		p.startsWith('/admin/coupons') ||
+		p.startsWith('/admin/price-schedules') ||
 		p.startsWith('/admin/domains') ||
 		p.startsWith('/admin/servers') ||
 		p.startsWith('/admin/plugins') ||
@@ -291,6 +292,7 @@ export function sidebarSections(kind: SidebarKind): HpSideSection[] {
 						{ label: 'Products/Services', href: '/admin/products' },
 						{ label: 'Product Groups', href: '/admin/product-groups' },
 						{ label: 'Domain Pricing', href: '/admin/domains/pricing' },
+						{ label: 'Scheduled Prices', href: '/admin/price-schedules' },
 						{ label: 'Domain Addons', href: '/admin/domains/addons' },
 						{ label: 'Domain Registrars', href: '/admin/registrars' },
 						{ label: 'Servers', href: '/admin/servers' }
@@ -337,6 +339,8 @@ export function pageTitle(pathname: string): string {
 		['/admin/products', 'Products/Services'],
 		['/admin/product-groups', 'Product Groups'],
 		['/admin/coupons', 'Promotions'],
+		['/admin/price-schedules/new', 'Schedule Prices'],
+		['/admin/price-schedules', 'Scheduled Prices'],
 		['/admin/services/cancellation-requests', 'Cancellation Requests'],
 		['/admin/services', 'Products/Services'],
 		['/admin/snipes/new', 'New Domain Snipe'],

@@ -175,7 +175,7 @@
 </div>
 
 <HpModal open={cancelOpen} title="Cancel Hunt" onClose={() => (cancelOpen = false)}>
-	<form method="POST" action="?/cancel" use:enhance={cancelHandler}>
+	<form method="POST" action="?/cancel" {@attach enhance(cancelHandler)}>
 		<p style="color:#555;margin-bottom:12px">
 			Stop hunting <strong>{sn.domain_name}</strong>?
 			{#if paid}The domain price is credited back to the client's account credit.{/if}

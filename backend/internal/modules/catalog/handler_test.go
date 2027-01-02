@@ -174,6 +174,19 @@ func TestHandlerValidateCoupon(t *testing.T) {
 	require.NoError(t, json.Unmarshal(raw, &res))
 	assert.Equal(t, "SAVE10", res.Code)
 	assert.Equal(t, int64(10_000), res.Discount)
+	assert.Empty(t, res.ProductIDs)
+}
+
+func TestHandlerValidateCouponReturnsItsProducts(t *testing.T) {
+	h := newApp(nil)
+	h.fx.coupons.GetByCodeFn = func(context.Context, string) (*domain.Coupon, error) {
+		return coupon(func(c *domain.Coupon) { c.AppliesTo = json.RawMessage(`{"product_ids":[1,2]}`) }), nil
+	}
+	resp, env := h.do(t, "POST", "/api/v1/coupons/validate", map[string]any{"code": "save10", "product_ids": []int64{2}})
+	assert.Equal(t, 200, resp.StatusCode)
+	assert.Equal(t, []any{1.0, 2.0}, env.Data.(map[string]any)["product_ids"])
+	resp, _ = h.do(t, "POST", "/api/v1/coupons/validate", map[string]any{"code": "save10", "product_ids": []int64{3}})
+	assert.Equal(t, 422, resp.StatusCode)
 }
 
 func TestHandlerValidateCouponExpired(t *testing.T) {

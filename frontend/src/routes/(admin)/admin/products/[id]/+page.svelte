@@ -65,13 +65,13 @@
 			<form
 				method="POST"
 				action="?/duplicate"
-				use:enhance={() => {
+				{@attach enhance(() => {
 					duplicating = true;
 					return async ({ update }) => {
 						duplicating = false;
 						await update({ navigate: false });
 					};
-				}}
+				})}
 			>
 				<button
 					type="submit"
@@ -135,6 +135,7 @@
 		<ProductForm
 			product={data.product}
 			pricing={data.pricing}
+			promos={data.promos}
 			groups={data.groups}
 			serverGroups={data.serverGroups}
 			modules={data.modules}
@@ -172,7 +173,7 @@
 		action="?/delete"
 		class="hidden"
 		bind:this={deleteFormEl}
-		use:enhance={() => {
+		{@attach enhance(() => {
 			deleting = true;
 			return async ({ result, update }) => {
 				deleting = false;
@@ -180,7 +181,7 @@
 				if (result.type === 'redirect') toast.success('Product deleted successfully.');
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	></form>
 
 	<HpModal

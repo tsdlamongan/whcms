@@ -4,6 +4,7 @@
 	import { Alert, Breadcrumb, EmptyState, MoneyText } from '$lib/components';
 	import CaPanel from '$lib/components/ca/CaPanel.svelte';
 	import CaPrice from '$lib/components/ca/CaPrice.svelte';
+	import CaPromo from '$lib/components/ca/CaPromo.svelte';
 	import SpecConfigurator from '$lib/components/ca/SpecConfigurator.svelte';
 	import { t } from '$lib/i18n';
 	import { formatIDR } from '$lib/money';
@@ -32,6 +33,9 @@
 		 *  multi-year estimate must look this up instead of assuming
 		 *  price * years). */
 		register_prices?: Record<string, number>;
+		/** Running promotions by number of years; `register_prices` and `price`
+		 *  already hold the promotional prices. */
+		promos?: Record<string, { regular_price: number; ends_at: string }>;
 		/** The extension has an ACTIVE Domain Pricing row (is for sale). */
 		sellable?: boolean;
 		min_years: number;
@@ -179,11 +183,14 @@
 		const perYear = result.register_prices?.[String(yrs)];
 		return perYear !== undefined ? perYear : result.price * yrs;
 	}
+	const domainPromo = $derived(
+		domainMode === 'register' ? checkResult?.promos?.[String(domainYears)] : undefined
+	);
 	const domainPrice = $derived(
 		showDomain && domainMode !== 'own' && checkState === 'done' && checkResult
 			? (domainMode === 'register'
 					? registerBasePrice(checkResult, domainYears)
-					: checkResult.price * domainYears) +
+					: (checkResult.promos?.['1']?.regular_price ?? checkResult.price) * domainYears) +
 					domainAddonsTotal * domainYears
 			: 0
 	);
@@ -237,6 +244,8 @@
 			domain: showDomain ? cleanDomain : '',
 			cycle: selectedCycle,
 			unit_price: selectedPricing.price,
+			regular_unit_price: selectedPricing.regular_price,
+			promo_ends_at: selectedPricing.promo_ends_at,
 			setup_fee: selectedPricing.setup_fee,
 			options: optionsPayload(),
 			option_labels: optionLabels,
@@ -249,6 +258,9 @@
 				domain: cleanDomain,
 				cycle: 'annually',
 				unit_price: domainPrice,
+				regular_unit_price:
+					domainPromo && domainPromo.regular_price + domainAddonsTotal * domainYears,
+				promo_ends_at: domainPromo?.ends_at,
 				setup_fee: 0,
 				domain_years: domainYears,
 				domain_addons: selectedDomainAddons,
@@ -317,7 +329,7 @@
 					<Alert type="warning">{t('orderfe.product.noPricing')}</Alert>
 				{:else}
 					<div class="grid grid-cols-1 gap-2 sm:grid-cols-2">
-						{#each pricing as row (row.id)}
+						{#each pricing as row (row.cycle)}
 							<label
 								class="ca-check"
 								style="justify-content:space-between;width:100%;gap:12px;padding:10px 14px;border:1px solid {selectedCycle ===
@@ -343,6 +355,21 @@
 								</span>
 								<span style="text-align:right;">
 									<MoneyText amount={row.price} class="font-bold" />
+									<CaPromo
+										amount={row.price}
+										regular={row.regular_price}
+										endsAt={row.promo_ends_at}
+									/>
+									{#if row.regular_price !== undefined && !row.promo_renews && row.cycle !== 'one_time'}
+										<span
+											class="ca-muted"
+											style="display:block;font-size:0.8rem;"
+											data-testid={`product-renews-at-${row.cycle}`}
+										>
+											{t('orderfe.promo.renewsAt')}
+											<MoneyText amount={row.regular_price} />
+										</span>
+									{/if}
 									{#if row.setup_fee > 0}
 										<span class="ca-muted" style="display:block;font-size:0.75rem;">
 											+ <MoneyText amount={row.setup_fee} />
@@ -367,7 +394,7 @@
 									{/if}
 									<div class="grid grid-cols-1 gap-4 sm:grid-cols-2">
 										{#each group.options as option (option.id)}
-											{@const current = selectedValue(option)}
+											{const current = $derived(selectedValue(option))}
 											<div class="ca-formrow" style="margin-bottom:0;">
 												<label class="ca-label" for={`option-${option.id}`}>
 													{option.name}
@@ -384,7 +411,7 @@
 													data-testid={`option-select-${option.id}`}
 												>
 													{#each option.values as value (value.id)}
-														{@const delta = deltaFor(value)}
+														{const delta = $derived(deltaFor(value))}
 														<option value={String(value.id)}>
 															{value.name}{delta !== 0
 																? ` (${delta > 0 ? '+' : '−'}${formatIDR(Math.abs(delta))})`
@@ -469,6 +496,11 @@
 										{/if}
 										— <MoneyText amount={checkResult.price} />{t('orderfe.product.perYear')}
 									</span>
+									<CaPromo
+										amount={checkResult.price}
+										regular={checkResult.promos?.['1']?.regular_price}
+										endsAt={checkResult.promos?.['1']?.ends_at}
+									/>
 								{:else}
 									<span
 										style="font-weight:600;color:{domainMode === 'register'
@@ -483,7 +515,7 @@
 					{/if}
 
 					{#if domainMode !== 'own' && checkState === 'done' && checkResult}
-						{@const cr = checkResult}
+						{const cr = $derived(checkResult)}
 						<div style="display:flex;flex-wrap:wrap;align-items:center;gap:14px;margin-top:10px;">
 							<label
 								style="font-size:0.85rem;color:var(--ca-text-soft);display:flex;align-items:center;gap:6px;"

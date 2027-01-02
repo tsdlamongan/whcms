@@ -37,6 +37,7 @@ const (
 	// email verification is still open, so an approved, bounced or lapsed
 	// upload surfaces within minutes instead of at the daily sync.
 	TypeCronDomainVerificationSync = "cron:domain_verification_sync"
+	TypeCronPriceSchedules         = "cron:price_schedules"
 	TypeCronHousekeeping           = "cron:housekeeping"
 )
 

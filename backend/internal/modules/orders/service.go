@@ -20,6 +20,7 @@ import (
 	"encoding/json"
 	"fmt"
 	"maps"
+	"slices"
 	"strings"
 	"time"
 
@@ -93,6 +94,7 @@ type Deps struct {
 	Domains              ports.DomainRepo
 	Registrars           ports.RegistrarRepo
 	TLDPricing           ports.TLDPricingRepo
+	Promos               ports.PromoPriceSource
 	PremiumPricing       ports.PremiumDomainPricingRepo
 	PremiumLengthPricing ports.PremiumLengthPricingRepo
 	DomainAddons         ports.DomainAddonRepo
@@ -217,8 +219,16 @@ func (s *Service) priceOrder(ctx context.Context, plans []itemPlan, couponCode s
 		if err != nil {
 			return price, err
 		}
+		if !slices.ContainsFunc(plans, func(p itemPlan) bool { return planEligible(coupon, p) }) {
+			return price, invalidCoupon("coupon does not apply to the selected products")
+		}
 		price.coupon = coupon
 		price.discount = couponDiscount(coupon, plans)
+		if coupon.Recurring {
+			if err := couponRenewals(coupon, plans); err != nil {
+				return price, err
+			}
+		}
 	}
 	tax, err := settingssvc.LoadTax(ctx, s.d.Settings)
 	if err != nil {
@@ -278,7 +288,8 @@ func (s *Service) place(ctx context.Context, in placement) (*CheckoutResponse, e
 	}
 
 	items := make([]domain.OrderItem, 0, len(plans))
-	for _, p := range plans {
+	for i, p := range plans {
+		p.opts.Discount = price.lines[i].Discount
 		optsJSON, mErr := json.Marshal(p.opts)
 		if mErr != nil {
 			return nil, apperr.Internal(mErr)
@@ -434,29 +445,30 @@ func publicItems(items []domain.OrderItem) []domain.OrderItem {
 	return items
 }
 
+func invalidCoupon(msg string) error {
+	return apperr.Validation("invalid coupon", apperr.FieldError{Field: "coupon_code", Message: msg})
+}
+
 // loadCoupon fetches and validates a coupon code for use at time now.
 func (s *Service) loadCoupon(ctx context.Context, code string, now time.Time) (*domain.Coupon, error) {
-	invalid := func(msg string) error {
-		return apperr.Validation("invalid coupon", apperr.FieldError{Field: "coupon_code", Message: msg})
-	}
 	c, err := s.d.Coupons.GetByCode(ctx, code)
 	if err != nil {
 		if apperr.From(err).Code == apperr.CodeNotFound {
-			return nil, invalid("unknown coupon code")
+			return nil, invalidCoupon("unknown coupon code")
 		}
 		return nil, err
 	}
 	if c == nil {
-		return nil, invalid("unknown coupon code")
+		return nil, invalidCoupon("unknown coupon code")
 	}
 	if !c.Active {
-		return nil, invalid("coupon is not active")
+		return nil, invalidCoupon("coupon is not active")
 	}
 	if c.ExpiresAt != nil && !now.Before(*c.ExpiresAt) {
-		return nil, invalid("coupon has expired")
+		return nil, invalidCoupon("coupon has expired")
 	}
 	if c.MaxUses > 0 && c.UsedCount >= c.MaxUses {
-		return nil, invalid("coupon usage limit reached")
+		return nil, invalidCoupon("coupon usage limit reached")
 	}
 	return c, nil
 }

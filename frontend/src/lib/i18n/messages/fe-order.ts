@@ -15,6 +15,12 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				annually: 'Tahunan',
 				biennially: 'Per 2 Tahun'
 			},
+			promo: {
+				regular: 'Harga normal',
+				until: 'Promo sampai',
+				wib: 'WIB',
+				renewsAt: 'Perpanjangan'
+			},
 			catalog: {
 				title: 'Pesan Layanan',
 				subtitle: 'Pilih paket hosting dan layanan yang sesuai dengan kebutuhan Anda.',
@@ -135,7 +141,8 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				applyCoupon: 'Terapkan',
 				removeCoupon: 'Hapus kupon',
 				couponApplied: 'Kupon {code} diterapkan.',
-				couponInvalid: 'Kode kupon tidak valid atau sudah kedaluwarsa.',
+				couponInvalid:
+					'Kode kupon tidak valid, sudah kedaluwarsa, atau tidak berlaku untuk isi keranjang ini.',
 				couponRequired: 'Masukkan kode kupon terlebih dahulu.',
 				summary: 'Ringkasan Pesanan',
 				taxEstimate: 'Perkiraan PPN ({rate}%)',
@@ -193,6 +200,12 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				semiannually: 'Semi-Annually',
 				annually: 'Annually',
 				biennially: 'Biennially'
+			},
+			promo: {
+				regular: 'Normal price',
+				until: 'Promotion ends',
+				wib: 'WIB (UTC+7)',
+				renewsAt: 'Renews at'
 			},
 			catalog: {
 				title: 'Order Services',
@@ -314,7 +327,8 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				applyCoupon: 'Apply',
 				removeCoupon: 'Remove coupon',
 				couponApplied: 'Coupon {code} applied.',
-				couponInvalid: 'Invalid or expired coupon code.',
+				couponInvalid:
+					'This coupon code is invalid, expired, or does not cover anything in your cart.',
 				couponRequired: 'Enter a coupon code first.',
 				summary: 'Order Summary',
 				taxEstimate: 'Estimated VAT ({rate}%)',

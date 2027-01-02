@@ -114,7 +114,7 @@
 		>
 			<!-- hairline gridlines + y ticks -->
 			{#each gridLevels as level (level)}
-				{@const gy = margin.top + innerH - level * innerH}
+				{const gy = $derived(margin.top + innerH - level * innerH)}
 				<line
 					x1={margin.left}
 					x2={margin.left + innerW}

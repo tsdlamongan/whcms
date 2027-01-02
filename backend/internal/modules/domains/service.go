@@ -96,6 +96,7 @@ type Deps struct {
 	Domains              ports.DomainRepo
 	Registrars           ports.RegistrarRepo
 	TLDPricing           ports.TLDPricingRepo
+	Promos               ports.PromoPriceSource
 	PremiumPricing       ports.PremiumDomainPricingRepo
 	PremiumLengthPricing ports.PremiumLengthPricingRepo
 	DomainAddons         ports.DomainAddonRepo
@@ -173,8 +174,12 @@ func (s *Service) CheckAvailability(ctx context.Context, names []string) ([]port
 	if err != nil {
 		return nil, err
 	}
+	promos, err := s.d.Promos.ActivePromos(ctx, s.d.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
 	for i := range res {
-		s.overlayPricing(ctx, &res[i])
+		s.overlayPricing(ctx, &res[i], promos)
 		res[i].DocumentRequired = domain.NameRequiresDocuments(res[i].Name)
 	}
 	return res, nil
@@ -191,8 +196,9 @@ func (s *Service) CheckAvailability(ctx context.Context, names []string) ([]port
 // matrix, via RegisterPrices - see orders/pricing.go's planDomain, which
 // prices a >1-year registration from that same matrix rather than a flat
 // Price*years multiple, since the matrix isn't guaranteed linear, e.g. a
-// free-first-year promo).
-func (s *Service) overlayPricing(ctx context.Context, avail *ports.DomainAvailability) {
+// free-first-year promo). Running promotions replace prices of that matrix;
+// premium prices have none.
+func (s *Service) overlayPricing(ctx context.Context, avail *ports.DomainAvailability, promos domain.PromoPrices) {
 	ext := domainExtension(avail.Name)
 	tld, err := s.d.TLDPricing.GetByTLD(ctx, ext)
 	if err != nil && apperr.From(err).Code != apperr.CodeNotFound {
@@ -214,10 +220,21 @@ func (s *Service) overlayPricing(ctx context.Context, avail *ports.DomainAvailab
 		avail.Price = tier.Price
 		return
 	}
-	if price, ok := tld.RegisterPrices["1"]; ok {
+	avail.RegisterPrices = make(map[string]int64, len(tld.RegisterPrices))
+	for key, price := range tld.RegisterPrices {
+		avail.RegisterPrices[key] = price
+		years, _ := strconv.Atoi(key)
+		if promo := promos.ForDomain(ext, years); promo != nil {
+			avail.RegisterPrices[key] = promo.Price
+			if avail.Promos == nil {
+				avail.Promos = map[string]ports.DomainPromo{}
+			}
+			avail.Promos[key] = ports.DomainPromo{RegularPrice: price, EndsAt: promo.EndsAt}
+		}
+	}
+	if price, ok := avail.RegisterPrices["1"]; ok {
 		avail.Price = price
 	}
-	avail.RegisterPrices = tld.RegisterPrices
 }
 
 // domainExtension returns the registry extension of a registrable domain

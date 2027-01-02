@@ -12,7 +12,7 @@
   hooks.server.ts, lib/server/*, lib/components/*, lib/i18n/{id,en,i18n.svelte,index}.ts, app.css, root
   layouts — changes only in focused cross-cutting commits, never forked locally inside a feature.
 - **Data flow**: `+page.server.ts` `load` via `apiFetch(event, '/api/v1/...')` → returns `{data, meta, error, status}`
-  (never throws; `unwrap()` to throw). Mutations = form `actions` (progressive enhancement `use:enhance`), success →
+  (never throws; `unwrap()` to throw). Mutations = form `actions` (progressive enhancement `{@attach enhance(...)}`), success →
   toast (`$lib/stores/toast.svelte`) or redirect; failure → `fail(status, { errorKey | errorMessage, values })`
   matching the login page pattern. Client-side polling allowed ONLY where specified via a colocated `+server.ts` proxy.
 - **Components**: use the scaffold design system (DataTable server-mode with `?page=` URL state, StatusBadge,
@@ -179,6 +179,10 @@ group/description/hidden/welcome template select; Module: module select + packag
 radio; Pricing: table per cycle (one_time..biennially) price+setup editable + stock toggle/qty; Options:
 configurable option groups/values editor w/ per-cycle price deltas). Coupons: CRUD (code, type percentage|fixed,
 value, applies-to products multiselect, max uses, recurring, expiry, active).
+Scheduled prices `/admin/price-schedules` (+ `/new`, `/[id]`, shared `PriceScheduleForm.svelte`): list with status,
+form with start/end in WIB, the renewals checkbox and one price field per product cycle and extension term (blank =
+unchanged). In the store `CaPromo` shows the crossed-out normal price and the end time. E2E:
+`price-schedules.spec.ts`.
 
 ### FE-ADMIN-SUPPORT — `/admin/tickets/**`, `/admin/departments`, `/admin/email-templates/**`, `/admin/logs/**`, `/admin/staff/**`, `/admin/settings/**`
 Tickets: DataTable (filters status/dept/priority/assigned), detail: thread incl. internal notes highlighted,

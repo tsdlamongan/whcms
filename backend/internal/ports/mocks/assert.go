@@ -27,6 +27,7 @@ var (
 	_ ports.AnnouncementRepo   = (*MockAnnouncementRepo)(nil)
 	_ ports.KnowledgebaseRepo  = (*MockKnowledgebaseRepo)(nil)
 	_ ports.NetworkStatusRepo  = (*MockNetworkStatusRepo)(nil)
+	_ ports.PromoPriceSource   = (*MockPromoPriceSource)(nil)
 
 	_ ports.PaymentGateway      = (*MockPaymentGateway)(nil)
 	_ ports.ServerModule        = (*MockServerModule)(nil)

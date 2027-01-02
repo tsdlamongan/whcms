@@ -190,7 +190,12 @@
 </div>
 
 <Modal bind:open={cancelOpen} title={t('portal.snipe.detail.cancelTitle')} size="sm">
-	<form method="POST" action="?/cancel" use:enhance={cancelHandler} data-testid="snipe-cancel-form">
+	<form
+		method="POST"
+		action="?/cancel"
+		{@attach enhance(cancelHandler)}
+		data-testid="snipe-cancel-form"
+	>
 		<p class="text-sm text-gray-600" style="margin-bottom:16px">
 			{#if paid}
 				{t('portal.snipe.detail.cancelBodyPaid', { amount: formatIDR(sn.refundable_domain) })}

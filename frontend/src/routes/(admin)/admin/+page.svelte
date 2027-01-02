@@ -327,9 +327,8 @@
 
 				{#if hoverIndex !== null && hoverPct !== null}
 					<div
-						class="chart-tooltip"
+						class={['chart-tooltip', { 'tooltip-right': (hoverPct ?? 0) > 65 }]}
 						style={`left:${hoverPct}%`}
-						class:tooltip-right={(hoverPct ?? 0) > 65}
 					>
 						<div class="tooltip-date">{fmtShortDate(chartDates[hoverIndex])}</div>
 						<div>

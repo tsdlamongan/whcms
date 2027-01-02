@@ -40,7 +40,7 @@
 	action="?/save"
 	class="addon-row"
 	data-testid={`row-domain-addon-${addon.id}`}
-	use:enhance={() => {
+	{@attach enhance(() => {
 		saving = true;
 		return async ({ result: r, update }) => {
 			saving = false;
@@ -49,7 +49,7 @@
 			// update() must not be allowed to blank out these bound inputs.
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={addon.id} />
 

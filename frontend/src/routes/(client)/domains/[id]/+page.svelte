@@ -203,7 +203,7 @@
 	</div>
 
 	{#if data.tab === 'overview'}
-		{@const overviewError = sectionError('overview')}
+		{const overviewError = $derived(sectionError('overview'))}
 		<div class="ca-card" data-testid="domain-overview">
 			<h2 class="ca-card-header">
 				{t('clientDomains.detail.overviewTitle')}
@@ -256,7 +256,7 @@
 							<form
 								method="POST"
 								action="?/autorenew"
-								use:enhance={toggleEnhance}
+								{@attach enhance(toggleEnhance)}
 								class="inline-flex"
 							>
 								<input type="hidden" name="value" value={domain.auto_renew ? 'false' : 'true'} />
@@ -290,7 +290,7 @@
 			</div>
 		</div>
 	{:else if data.tab === 'nameservers'}
-		{@const nsError = sectionError('nameservers')}
+		{const nsError = $derived(sectionError('nameservers'))}
 		<div class="ca-card max-w-lg">
 			<h2 class="ca-card-header">{t('clientDomains.ns.title')}</h2>
 			<div class="ca-card-body">
@@ -302,7 +302,12 @@
 					</div>
 				{/if}
 
-				<form method="POST" action="?/nameservers" use:enhance={nsEnhance} data-testid="ns-form">
+				<form
+					method="POST"
+					action="?/nameservers"
+					{@attach enhance(nsEnhance)}
+					data-testid="ns-form"
+				>
 					<div data-testid="ns-field-1">
 						<FormField
 							label={t('clientDomains.ns.label', { n: 1 })}
@@ -370,7 +375,7 @@
 			{/key}
 		{/if}
 	{:else if data.tab === 'addons'}
-		{@const addonsError = sectionError('addons')}
+		{const addonsError = $derived(sectionError('addons'))}
 		<div class="ca-card max-w-lg" data-testid="domain-addons">
 			<h2 class="ca-card-header">{t('clientDomains.addons.title')}</h2>
 			<div class="ca-card-body">
@@ -382,7 +387,12 @@
 					</div>
 				{/if}
 
-				<form method="POST" action="?/addons" use:enhance={addonsEnhance} data-testid="addons-form">
+				<form
+					method="POST"
+					action="?/addons"
+					{@attach enhance(addonsEnhance)}
+					data-testid="addons-form"
+				>
 					<div class="space-y-3 mb-4">
 						{#each data.addons as addon (addon.key)}
 							<label
@@ -418,7 +428,7 @@
 			</div>
 		</div>
 	{:else if data.tab === 'epp'}
-		{@const eppError = sectionError('epp')}
+		{const eppError = $derived(sectionError('epp'))}
 		<div class="ca-card max-w-lg">
 			<h2 class="ca-card-header">{t('clientDomains.epp.title')}</h2>
 			<div class="ca-card-body">
@@ -458,7 +468,7 @@
 						</div>
 					</div>
 				{:else}
-					<form method="POST" action="?/epp" use:enhance={eppEnhance}>
+					<form method="POST" action="?/epp" {@attach enhance(eppEnhance)}>
 						<span data-testid="epp-reveal-button">
 							<LoadingButton type="submit" loading={eppSubmitting}>
 								{t('clientDomains.epp.reveal')}
@@ -487,8 +497,13 @@
 	{/if}
 
 	<Modal bind:open={renewOpen} title={t('clientDomains.detail.renewTitle')}>
-		{@const renewError = sectionError('renew')}
-		<form method="POST" action="?/renew" use:enhance={renewEnhance} data-testid="domain-renew-form">
+		{const renewError = $derived(sectionError('renew'))}
+		<form
+			method="POST"
+			action="?/renew"
+			{@attach enhance(renewEnhance)}
+			data-testid="domain-renew-form"
+		>
 			{#if renewError}
 				<div class="mb-3" data-testid="renew-error">
 					<Alert type="error">{renewError}</Alert>

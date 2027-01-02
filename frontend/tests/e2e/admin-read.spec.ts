@@ -20,6 +20,7 @@ const PAGES: Array<{ path: string; testid: string; name: string }> = [
 	{ name: 'products', path: '/admin/products', testid: 'product-create-link' },
 	{ name: 'product-groups', path: '/admin/product-groups', testid: 'group-create-button' },
 	{ name: 'coupons', path: '/admin/coupons', testid: 'coupon-create-button' },
+	{ name: 'price-schedules', path: '/admin/price-schedules', testid: 'schedule-create-link' },
 	{ name: 'servers', path: '/admin/servers', testid: 'servers-pager' },
 	{ name: 'email-templates', path: '/admin/email-templates', testid: 'template-filter-form' },
 	{ name: 'announcements', path: '/admin/announcements', testid: 'announcement-filter-form' },

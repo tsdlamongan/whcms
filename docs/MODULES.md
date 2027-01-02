@@ -28,7 +28,9 @@ backend/internal/modules/<mod>/          package <mod>
 ## 1. Scope decisions (final — implement exactly, do not re-litigate)
 
 - IDR-only everywhere; reject non-IDR input; amounts int64 whole rupiah.
-- Coupons: applied at order time; if `recurring=true`, `services.coupon_id` keeps it and renewal invoices re-apply the discount.
+- Coupons: applied at order time. If `recurring=true`, `services.recurring_amount` is stored with the discount taken off (worked out at checkout)
+  and renewal invoices bill exactly that amount: switching the coupon off later does not change existing services, and an
+  upgrade moves the service to the new plan's normal price. `services.coupon_id` only records which coupon it was.
 - Deposit invoices (item related_type `deposit`) cannot be paid with credit.
 - Refund = manual mark-as-refunded (invoice + its success transaction + audit); no gateway call.
 - Proforma mode = "PROFORMA" watermark/title on unpaid invoice PDF when `billing.proforma_enabled`; numbering unchanged.
@@ -131,7 +133,7 @@ explicit credit pay endpoint handles it. Items persisted; totals computed via do
 dispatch per item related_type as §2; then SendTemplate payment_received + enqueue invoice:generate_pdf.
 GenerateRenewalInvoices: services active w/ next_due_date <= today+renewal_lead_days lacking open renewal invoice
 (track via invoice_items related service_renewal + invoice status unpaid/overdue) → one invoice per service
-(recurring_amount, recurring coupon discount, tax) + notification invoice_created; same for domains (next_due_date,
+(recurring_amount, already net of a recurring coupon, plus tax) + notification invoice_created; same for domains (next_due_date,
 domain_renewal, registrar renewal price = recurring_amount on domains row). The per-entity body (eligibility check,
 open-invoice dedupe, CreateInvoice) is factored into generateServiceRenewalInvoice/generateDomainRenewalInvoice,
 each run inside one `Tx.WithinTx` that row-locks the service/domain (`GetByIDForUpdate`) before checking

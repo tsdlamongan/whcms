@@ -30,6 +30,7 @@ type deps struct {
 	domains              *mocks.MockDomainRepo
 	registrars           *mocks.MockRegistrarRepo
 	tldPricing           *mocks.MockTLDPricingRepo
+	promos               *mocks.MockPromoPriceSource
 	premiumPricing       *mocks.MockPremiumDomainPricingRepo
 	premiumLengthPricing *mocks.MockPremiumLengthPricingRepo
 	domainAddons         *mocks.MockDomainAddonRepo
@@ -54,6 +55,7 @@ func newFixture() *deps {
 		domains:              &mocks.MockDomainRepo{},
 		registrars:           &mocks.MockRegistrarRepo{},
 		tldPricing:           &mocks.MockTLDPricingRepo{},
+		promos:               &mocks.MockPromoPriceSource{},
 		premiumPricing:       &mocks.MockPremiumDomainPricingRepo{},
 		premiumLengthPricing: &mocks.MockPremiumLengthPricingRepo{},
 		domainAddons:         &mocks.MockDomainAddonRepo{},
@@ -79,6 +81,7 @@ func (d *deps) svc() *domains.Service {
 		Domains:              d.domains,
 		Registrars:           d.registrars,
 		TLDPricing:           d.tldPricing,
+		Promos:               d.promos,
 		PremiumPricing:       d.premiumPricing,
 		PremiumLengthPricing: d.premiumLengthPricing,
 		DomainAddons:         d.domainAddons,

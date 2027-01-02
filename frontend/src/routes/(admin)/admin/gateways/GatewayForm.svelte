@@ -30,7 +30,7 @@
 		method="POST"
 		action="?/gateway"
 		style="padding:18px"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ result, update }) => {
 				if (result.type === 'success') {
@@ -41,12 +41,12 @@
 				await update({ reset: false, navigate: false });
 				submitting = false;
 			};
-		}}
+		})}
 	>
 		<input type="hidden" name="gateway" value={gateway.id} />
 		{#each gateway.fields as f (f.key)}
-			{@const input = `${id}-${f.key}`}
-			{@const help = f.help ? `${input}-help` : undefined}
+			{const input = $derived(`${id}-${f.key}`)}
+			{const help = $derived(f.help ? `${input}-help` : undefined)}
 			<div
 				class="hp-formrow"
 				data-testid={input}

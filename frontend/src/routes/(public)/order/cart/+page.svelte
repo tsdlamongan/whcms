@@ -2,6 +2,7 @@
 	import { appName } from '$lib/appName';
 	import { enhance } from '$app/forms';
 	import { Alert, EmptyState, FormField, MoneyText, Tabs } from '$lib/components';
+	import CaPromo from '$lib/components/ca/CaPromo.svelte';
 	import Turnstile from '$lib/components/ca/Turnstile.svelte';
 	import { requiresDocuments } from '$lib/domainDocuments';
 	import { t } from '$lib/i18n';
@@ -246,6 +247,13 @@
 
 								<td style="text-align:right;">
 									<MoneyText amount={lineTotal(item)} class="font-semibold" />
+									<CaPromo
+										amount={lineTotal(item)}
+										regular={lineTotal(item) +
+											(item.regular_unit_price ?? item.unit_price) -
+											item.unit_price}
+										endsAt={item.promo_ends_at}
+									/>
 									{#if item.setup_fee > 0}
 										<div class="ca-muted" style="font-size:0.78rem;">
 											{t('orderfe.cart.setupFee')}: <MoneyText amount={item.setup_fee} />
@@ -299,7 +307,7 @@
 							method="POST"
 							action="?/coupon"
 							style="display:flex;flex-wrap:wrap;gap:8px;"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								applyingCoupon = true;
 								return async ({ result, update }) => {
 									applyingCoupon = false;
@@ -310,8 +318,11 @@
 									}
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
+							{#each cart.items as item (item.uid)}
+								<input type="hidden" name="product_ids" value={item.product_id ?? ''} />
+							{/each}
 							<input
 								type="text"
 								name="code"
@@ -430,14 +441,14 @@
 								method="POST"
 								action="?/login"
 								class="mt-4"
-								use:enhance={() => {
+								{@attach enhance(() => {
 									loggingIn = true;
 									return async ({ result, update }) => {
 										loggingIn = false;
 										if (result.type === 'failure') captchaReset++;
 										await update({ reset: false, navigate: false });
 									};
-								}}
+								})}
 							>
 								{#if loginError}
 									<div class="mb-3">
@@ -497,7 +508,7 @@
 								action="?/register"
 								class="mt-4"
 								data-testid="cart-register-form"
-								use:enhance={() => {
+								{@attach enhance(() => {
 									registering = true;
 									return async ({ result, update }) => {
 										registering = false;
@@ -505,7 +516,7 @@
 										if (result.type === 'failure') captchaReset++;
 										await update({ reset: false, navigate: false });
 									};
-								}}
+								})}
 							>
 								{#if registerError}
 									<div class="mb-3">
@@ -656,13 +667,13 @@
 							method="POST"
 							action="?/resend"
 							class="mt-4"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								resending = true;
 								return async ({ update }) => {
 									resending = false;
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
 							<button
 								type="submit"
@@ -686,7 +697,7 @@
 						<form
 							method="POST"
 							action="?/checkout"
-							use:enhance={() => {
+							{@attach enhance(() => {
 								checkingOut = true;
 								return async ({ result, update }) => {
 									checkingOut = false;
@@ -694,7 +705,7 @@
 									if (result.type === 'failure') captchaReset++;
 									await update({ reset: false, navigate: false });
 								};
-							}}
+							})}
 						>
 							<input type="hidden" name="items" value={itemsJson} />
 							{#if cart.coupon}

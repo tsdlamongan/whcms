@@ -2,7 +2,10 @@
 	import { enhance } from '$app/forms';
 	import type { Snippet } from 'svelte';
 	import { untrack } from 'svelte';
+	import DateText from '$lib/components/DateText.svelte';
+	import MoneyText from '$lib/components/MoneyText.svelte';
 	import { slugify } from '$lib/slug';
+	import { CYCLE_LABEL, type ScheduledPromo } from '../price-schedules/schedule';
 	import {
 		AUTO_SETUPS,
 		CYCLES,
@@ -20,6 +23,8 @@
 		/** null -> create mode. */
 		product?: ProductRow | null;
 		pricing?: PricingRow[];
+		/** Promotions running on this product now. */
+		promos?: ScheduledPromo[];
 		groups: ProductGroupRow[];
 		serverGroups: ServerGroupRow[];
 		modules: ServerModuleRow[];
@@ -42,6 +47,7 @@
 	let {
 		product = null,
 		pricing = [],
+		promos = [],
 		groups,
 		serverGroups,
 		modules,
@@ -197,8 +203,7 @@
 			type="button"
 			role="tab"
 			aria-selected={active === tab.id}
-			class="hp-tab"
-			class:active={active === tab.id}
+			class={['hp-tab', { active: active === tab.id }]}
 			onclick={() => (active = tab.id)}
 		>
 			{tab.label}
@@ -206,12 +211,12 @@
 	{/each}
 </div>
 
-<div class="hp-tabpanel" class:hidden={active === 'options'}>
+<div class={['hp-tabpanel', { hidden: active === 'options' }]}>
 	<form
 		method="POST"
 		{action}
 		data-testid="product-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ result, update }) => {
 				submitting = false;
@@ -222,7 +227,7 @@
 				// leaving the form visually empty until a full refresh.
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if errorText}
 			<div class="hp-alert-red" data-testid="product-form-error">
@@ -231,7 +236,7 @@
 		{/if}
 
 		<!-- Details tab -->
-		<div class:hidden={active !== 'details'}>
+		<div class={{ hidden: active !== 'details' }}>
 			<div class="hp-formrow" data-testid="product-name-field">
 				<label for="field-name">Product Name<span style="color:#d9534f"> *</span></label>
 				<div class="hp-field">
@@ -338,7 +343,7 @@
 		</div>
 
 		<!-- Module tab -->
-		<div class:hidden={active !== 'module'}>
+		<div class={{ hidden: active !== 'module' }}>
 			<div class="hp-formrow" data-testid="product-module-field">
 				<label for="field-module">Module</label>
 				<div class="hp-field">
@@ -558,10 +563,29 @@
 		</div>
 
 		<!-- Pricing tab -->
-		<div class:hidden={active !== 'pricing'}>
+		<div class={{ hidden: active !== 'pricing' }}>
 			<p class="hp-help" style="margin-bottom:12px">
 				Tick the available cycles and enter prices in Rupiah (no decimals).
 			</p>
+			{#if promos.length > 0}
+				<div class="hp-alert-yellow" data-testid="product-promo-note">
+					A promotion is running, so clients see these prices. A change to the normal price below
+					shows in the store when it ends.
+					<ul style="margin:6px 0 0;padding-left:18px;list-style:disc">
+						{#each promos as promo (promo.cycle)}
+							<li>
+								{promo.cycle ? CYCLE_LABEL[promo.cycle] : ''}: <MoneyText amount={promo.price} /> until
+								<DateText value={promo.ends_at} mode="datetime" /> WIB (<a
+									style="text-decoration:underline"
+									href={`/admin/price-schedules/${promo.schedule_id}`}
+								>
+									{promo.name}
+								</a>)
+							</li>
+						{/each}
+					</ul>
+				</div>
+			{/if}
 			<div class="hp-scroll">
 				<table class="hp-table" data-testid="product-pricing-table">
 					<thead>
@@ -673,7 +697,7 @@
 </div>
 
 {#if optionsTab}
-	<div class="hp-tabpanel" class:hidden={active !== 'options'}>
+	<div class={['hp-tabpanel', { hidden: active !== 'options' }]}>
 		{@render optionsTab()}
 	</div>
 {/if}

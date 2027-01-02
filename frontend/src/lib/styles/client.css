@@ -1301,6 +1301,19 @@
 	color: var(--ca-muted);
 	margin-top: 2px;
 }
+.ca-promo {
+	display: block;
+	margin-top: 3px;
+	font-size: 0.8rem;
+	font-weight: 400;
+	white-space: normal;
+	color: var(--ca-muted);
+}
+.ca-promo-until {
+	display: block;
+	font-weight: 600;
+	color: var(--ca-success);
+}
 .ca-order-now {
 	margin-top: 14px;
 }

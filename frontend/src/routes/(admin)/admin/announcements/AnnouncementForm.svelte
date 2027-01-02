@@ -34,14 +34,14 @@
 	method="POST"
 	{action}
 	data-testid="announcement-form"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		submitting = true;
 		return async ({ result, update }) => {
 			submitting = false;
 			if (result.type === 'success' || result.type === 'redirect') onSuccess?.();
 			await update({ navigate: false });
 		};
-	}}
+	})}
 >
 	{#if errorText}
 		<div class="hp-alert-red" data-testid="announcement-form-error">

@@ -152,29 +152,6 @@ func TestActivateOrderOneTimeCycleHasNoDueDate(t *testing.T) {
 	assert.Nil(t, e.created[0].NextDueDate)
 }
 
-func TestActivateOrderRecurringCoupon(t *testing.T) {
-	e := newFixture()
-	cid := int64(5)
-	e.orderRepo.GetByIDFn = func(_ context.Context, id int64) (*domain.Order, error) {
-		return &domain.Order{ID: id, ClientID: 7, Status: domain.OrderPending, CouponID: &cid}, nil
-	}
-	e.orderRepo.GetItemsFn = func(_ context.Context, _ int64) ([]domain.OrderItem, error) {
-		return []domain.OrderItem{hostingItem(200, 10)}, nil
-	}
-	e.products.GetByIDFn = func(_ context.Context, id int64) (*domain.Product, error) {
-		return cpanelProduct(), nil
-	}
-	withCoupon(e, couponFixture(func(c *domain.Coupon) { c.Recurring = true }))
-	svc := orders.New(e.deps)
-
-	require.NoError(t, svc.ActivateOrder(context.Background(), 100))
-	require.Len(t, e.created, 1)
-	s := e.created[0]
-	assert.Equal(t, int64(45000), s.RecurringAmount, "10% recurring coupon applied")
-	require.NotNil(t, s.CouponID)
-	assert.Equal(t, int64(5), *s.CouponID)
-}
-
 func TestActivateOrderNonRecurringCouponIgnored(t *testing.T) {
 	e := newFixture()
 	cid := int64(5)

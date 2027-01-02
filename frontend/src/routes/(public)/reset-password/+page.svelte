@@ -60,7 +60,7 @@
 	<form
 		method="POST"
 		data-testid="reset-password-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			submitting = true;
 			return async ({ result, update }) => {
 				submitting = false;
@@ -69,7 +69,7 @@
 				}
 				await update({ navigate: false });
 			};
-		}}
+		})}
 	>
 		<input type="hidden" name="token" value={data.token} />
 

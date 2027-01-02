@@ -152,6 +152,58 @@ type OptionTreeEntry struct {
 	Values []domain.ConfigurableOptionValue `json:"values"`
 }
 
+// Price schedules
+
+// PriceScheduleInput creates or replaces a price schedule. Without ends_at the
+// change is permanent.
+type PriceScheduleInput struct {
+	Name            string                   `json:"name" validate:"required,max=150"`
+	StartsAt        time.Time                `json:"starts_at" validate:"required"`
+	EndsAt          *time.Time               `json:"ends_at"`
+	ApplyToRenewals bool                     `json:"apply_to_renewals"`
+	Items           []PriceScheduleItemInput `json:"items" validate:"required,min=1,max=5000,dive"`
+}
+
+// PriceScheduleItemInput is one new price: product_id + cycle, or
+// tld_pricing_id + years.
+type PriceScheduleItemInput struct {
+	ProductID    *int64               `json:"product_id" validate:"required_without=TLDPricingID,excluded_with=TLDPricingID,omitempty,min=1"`
+	Cycle        *domain.BillingCycle `json:"cycle" validate:"required_with=ProductID,excluded_with=TLDPricingID,omitempty,oneof=one_time monthly quarterly semiannually annually biennially"`
+	TLDPricingID *int64               `json:"tld_pricing_id" validate:"omitempty,min=1"`
+	Years        *int                 `json:"years" validate:"required_with=TLDPricingID,excluded_with=ProductID,omitempty,min=1,max=10"`
+	Price        *int64               `json:"price" validate:"required,min=0"`
+}
+
+// PriceScheduleResponse is a schedule plus where it stands now.
+type PriceScheduleResponse struct {
+	domain.PriceSchedule
+	Status domain.PriceScheduleStatus `json:"status"`
+}
+
+// PriceTargets lists every price that can be scheduled, with its normal value.
+type PriceTargets struct {
+	Products []ProductPriceTarget `json:"products"`
+	TLDs     []TLDPriceTarget     `json:"tlds"`
+}
+
+// ProductPriceTarget is a product's normal price for one billing cycle.
+type ProductPriceTarget struct {
+	ProductID int64               `json:"product_id"`
+	Name      string              `json:"name"`
+	Hidden    bool                `json:"hidden"`
+	Cycle     domain.BillingCycle `json:"cycle"`
+	Price     int64               `json:"price"`
+}
+
+// TLDPriceTarget is a domain extension's normal registration price for years.
+type TLDPriceTarget struct {
+	TLDPricingID int64  `json:"tld_pricing_id"`
+	TLD          string `json:"tld"`
+	Active       bool   `json:"active"`
+	Years        int    `json:"years"`
+	Price        int64  `json:"price"`
+}
+
 // Coupons
 
 // CouponAppliesTo is the coupons.applies_to JSONB payload. An empty
@@ -198,6 +250,8 @@ type ValidateCouponResult struct {
 	Value     int64             `json:"value"`
 	Recurring bool              `json:"recurring"`
 	Discount  int64             `json:"discount"`
+	// ProductIDs are the products the coupon is limited to; empty = everything.
+	ProductIDs []int64 `json:"product_ids"`
 }
 
 // Public catalog payloads
@@ -208,6 +262,11 @@ type PublicPrice struct {
 	Price    int64               `json:"price"`
 	SetupFee int64               `json:"setup_fee"`
 	Currency string              `json:"currency"`
+	// Set while a promotion changes Price. PromoRenews: renewals keep the
+	// promotional price, else they cost RegularPrice.
+	RegularPrice *int64     `json:"regular_price,omitempty"`
+	PromoEndsAt  *time.Time `json:"promo_ends_at,omitempty"`
+	PromoRenews  bool       `json:"promo_renews,omitempty"`
 }
 
 // PublicProduct is a visible product on the public catalog.

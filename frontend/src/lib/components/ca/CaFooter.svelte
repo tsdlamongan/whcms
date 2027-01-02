@@ -36,7 +36,7 @@
 				{#each LOCALES as locale (locale)}
 					<button
 						type="button"
-						class:active={i18n.locale === locale}
+						class={{ active: i18n.locale === locale }}
 						data-testid={`${localeTestidPrefix}-${locale}`}
 						onclick={() => i18n.setLocale(locale)}
 					>

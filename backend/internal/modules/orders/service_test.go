@@ -72,6 +72,7 @@ type testEnv struct {
 	domains              *mocks.MockDomainRepo
 	regRepo              *mocks.MockRegistrarRepo
 	tldPricing           *mocks.MockTLDPricingRepo
+	promos               *mocks.MockPromoPriceSource
 	premiumPricing       *mocks.MockPremiumDomainPricingRepo
 	premiumLengthPricing *mocks.MockPremiumLengthPricingRepo
 	domainAddons         *mocks.MockDomainAddonRepo
@@ -107,6 +108,7 @@ func newFixture() *testEnv {
 		domains:              &mocks.MockDomainRepo{},
 		regRepo:              &mocks.MockRegistrarRepo{},
 		tldPricing:           &mocks.MockTLDPricingRepo{},
+		promos:               &mocks.MockPromoPriceSource{},
 		premiumPricing:       &mocks.MockPremiumDomainPricingRepo{},
 		premiumLengthPricing: &mocks.MockPremiumLengthPricingRepo{},
 		domainAddons:         &mocks.MockDomainAddonRepo{},
@@ -235,6 +237,7 @@ func newFixture() *testEnv {
 		Domains:              e.domains,
 		Registrars:           e.regRepo,
 		TLDPricing:           e.tldPricing,
+		Promos:               e.promos,
 		PremiumPricing:       e.premiumPricing,
 		PremiumLengthPricing: e.premiumLengthPricing,
 		DomainAddons:         e.domainAddons,
@@ -685,21 +688,6 @@ func TestCreateOrderCouponFixedClamped(t *testing.T) {
 	})
 	require.NoError(t, err)
 	assert.Equal(t, int64(50000), res.Order.Discount, "fixed discount clamped to eligible base")
-}
-
-func TestCreateOrderCouponAppliesToFilter(t *testing.T) {
-	e := newFixture()
-	withCoupon(e, couponFixture(func(c *domain.Coupon) {
-		c.AppliesTo = json.RawMessage(`[999]`) // different product
-	}))
-	svc := orders.New(e.deps)
-
-	res, err := svc.CreateOrder(context.Background(), 7, "ip", orders.CreateOrderRequest{
-		Items:      []orders.OrderItemRequest{productItem()},
-		CouponCode: "SAVE10",
-	})
-	require.NoError(t, err)
-	assert.Equal(t, int64(0), res.Order.Discount, "coupon does not cover the ordered product")
 }
 
 func TestCreateOrderCouponRejections(t *testing.T) {

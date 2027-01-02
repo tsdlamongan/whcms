@@ -164,7 +164,7 @@
 		method="POST"
 		action={editing ? '?/update' : '?/create'}
 		data-testid="department-form"
-		use:enhance={() => {
+		{@attach enhance(() => {
 			saving = true;
 			return async ({ result, update }) => {
 				saving = false;
@@ -177,7 +177,7 @@
 				}
 				await update({ reset: false, navigate: false });
 			};
-		}}
+		})}
 	>
 		{#if editing}
 			<input type="hidden" name="id" value={editing.id} />
@@ -226,7 +226,7 @@
 	method="POST"
 	action="?/delete"
 	id="department-delete-form"
-	use:enhance={() => {
+	{@attach enhance(() => {
 		deleting = true;
 		return async ({ result, update }) => {
 			deleting = false;
@@ -237,7 +237,7 @@
 			}
 			await update({ reset: false, navigate: false });
 		};
-	}}
+	})}
 >
 	<input type="hidden" name="id" value={deleteTarget?.id ?? ''} />
 </form>

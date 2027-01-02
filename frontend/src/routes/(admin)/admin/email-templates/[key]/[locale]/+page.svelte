@@ -148,7 +148,7 @@
 					method="POST"
 					action="?/save"
 					data-testid="template-form"
-					use:enhance={({ action }) => {
+					{@attach enhance(({ action }) => {
 						const isPreview = action.search.includes('preview');
 						if (isPreview) previewing = true;
 						else saving = true;
@@ -160,7 +160,7 @@
 							}
 							await update({ reset: false, navigate: false });
 						};
-					}}
+					})}
 				>
 					<div class="hp-formrow top">
 						<label for="field-subject">Subject<span style="color:#d9534f"> *</span></label>
@@ -168,8 +168,7 @@
 							<input
 								id="field-subject"
 								name="subject"
-								class="hp-input"
-								class:hp-input-error={!!fieldErrors.subject}
+								class={['hp-input', { 'hp-input-error': !!fieldErrors.subject }]}
 								bind:value={subject}
 								required
 								data-testid="template-field-subject"
@@ -191,8 +190,7 @@
 								rows="14"
 								bind:value={bodyHtml}
 								data-testid="template-body-input"
-								class="hp-textarea"
-								class:hp-input-error={!!fieldErrors.body_html}
+								class={['hp-textarea', { 'hp-input-error': !!fieldErrors.body_html }]}
 								style="font-family:monospace;font-size:12px"></textarea>
 							{#if fieldErrors.body_html}
 								<div style="color:#d9534f;font-size:12px;margin-top:3px">

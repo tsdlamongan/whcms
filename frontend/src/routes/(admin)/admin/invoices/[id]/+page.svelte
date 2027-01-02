@@ -175,8 +175,7 @@
 	<div class="hp-tabs">
 		<button
 			type="button"
-			class="hp-tab"
-			class:active={active === 'summary'}
+			class={['hp-tab', { active: active === 'summary' }]}
 			data-testid="invoice-tab-summary"
 			onclick={() => (active = 'summary')}
 		>
@@ -185,8 +184,7 @@
 		{#if canPay}
 			<button
 				type="button"
-				class="hp-tab"
-				class:active={active === 'payment'}
+				class={['hp-tab', { active: active === 'payment' }]}
 				data-testid="invoice-tab-payment"
 				onclick={goPay}
 			>
@@ -196,8 +194,7 @@
 		{#if canRefund}
 			<button
 				type="button"
-				class="hp-tab"
-				class:active={active === 'refund'}
+				class={['hp-tab', { active: active === 'refund' }]}
 				data-testid="invoice-tab-refund"
 				onclick={goRefund}
 			>
@@ -206,8 +203,7 @@
 		{/if}
 		<button
 			type="button"
-			class="hp-tab"
-			class:active={active === 'notes'}
+			class={['hp-tab', { active: active === 'notes' }]}
 			data-testid="invoice-tab-notes"
 			onclick={goNotes}
 		>
@@ -217,7 +213,7 @@
 
 	<div class="hp-tabpanel">
 		<!-- Summary -->
-		<div class:hidden={active !== 'summary'}>
+		<div class={{ hidden: active !== 'summary' }}>
 			<div class="hp-2col" style="margin-bottom:16px">
 				<HpPanel title="Billed To">
 					{#if data.client}
@@ -376,12 +372,12 @@
 
 		<!-- Add Payment -->
 		{#if canPay}
-			<div class:hidden={active !== 'payment'}>
+			<div class={{ hidden: active !== 'payment' }}>
 				<form
 					method="POST"
 					action="?/addPayment"
 					data-testid="invoice-form-payment"
-					use:enhance={mutate('Manual payment recorded.', { toSummary: true })}
+					{@attach enhance(mutate('Manual payment recorded.', { toSummary: true }))}
 				>
 					<div style="max-width:520px">
 						<div class="hp-formrow">
@@ -425,7 +421,7 @@
 
 		<!-- Refund -->
 		{#if canRefund}
-			<div class:hidden={active !== 'refund'}>
+			<div class={{ hidden: active !== 'refund' }}>
 				<p style="color:#666;margin-bottom:6px">
 					Refunding marks this invoice as refunded. This cannot be undone.
 				</p>
@@ -433,7 +429,7 @@
 					method="POST"
 					action="?/refund"
 					data-testid="invoice-form-refund"
-					use:enhance={mutate('Invoice refunded.', { toSummary: true })}
+					{@attach enhance(mutate('Invoice refunded.', { toSummary: true }))}
 				>
 					<div style="max-width:520px">
 						<div class="hp-formrow">
@@ -464,12 +460,12 @@
 		{/if}
 
 		<!-- Notes / due date -->
-		<div class:hidden={active !== 'notes'}>
+		<div class={{ hidden: active !== 'notes' }}>
 			<form
 				method="POST"
 				action="?/update"
 				data-testid="invoice-form-notes"
-				use:enhance={mutate('Invoice updated.', { toSummary: true })}
+				{@attach enhance(mutate('Invoice updated.', { toSummary: true }))}
 			>
 				<div style="max-width:520px">
 					<div class="hp-formrow">
@@ -513,7 +509,7 @@
 		method="POST"
 		action="?/cancel"
 		bind:this={cancelForm}
-		use:enhance={mutate('Invoice cancelled.')}
+		{@attach enhance(mutate('Invoice cancelled.'))}
 		class="hidden"
 	></form>
 	<HpModal open={cancelOpen} title="Cancel Invoice" onClose={() => (cancelOpen = false)}>

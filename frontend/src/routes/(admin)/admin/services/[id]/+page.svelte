@@ -212,7 +212,7 @@
 				action="?/update"
 				style="padding:14px 16px"
 				data-testid="service-update-form"
-				use:enhance={submitHandler('update')}
+				{@attach enhance(submitHandler('update'))}
 			>
 				<div class="hp-formrow">
 					<label for="field-product">Product</label>
@@ -493,21 +493,21 @@
 	action="?/provision"
 	class="hidden"
 	bind:this={provisionForm}
-	use:enhance={submitHandler('provision', () => (provisionOpen = false))}
+	{@attach enhance(submitHandler('provision', () => (provisionOpen = false)))}
 ></form>
 <form
 	method="POST"
 	action="?/unsuspend"
 	class="hidden"
 	bind:this={unsuspendForm}
-	use:enhance={submitHandler('unsuspend', () => (unsuspendOpen = false))}
+	{@attach enhance(submitHandler('unsuspend', () => (unsuspendOpen = false)))}
 ></form>
 <form
 	method="POST"
 	action="?/terminate"
 	class="hidden"
 	bind:this={terminateForm}
-	use:enhance={submitHandler('terminate', () => (terminateOpen = false))}
+	{@attach enhance(submitHandler('terminate', () => (terminateOpen = false)))}
 ></form>
 
 <HpModal open={provisionOpen} title="Create Service" onClose={() => (provisionOpen = false)}>
@@ -586,7 +586,7 @@
 		class="hp-modalform"
 		method="POST"
 		action="?/suspend"
-		use:enhance={submitHandler('suspend', () => (suspendOpen = false))}
+		{@attach enhance(submitHandler('suspend', () => (suspendOpen = false)))}
 	>
 		<div class="hp-formrow top">
 			<label for="field-reason">Suspend Reason</label>
@@ -622,7 +622,7 @@
 		class="hp-modalform"
 		method="POST"
 		action="?/changePackage"
-		use:enhance={submitHandler('changePackage', () => (changePackageOpen = false))}
+		{@attach enhance(submitHandler('changePackage', () => (changePackageOpen = false)))}
 	>
 		<div class="hp-formrow">
 			<label for="field-product_id">New Product</label>
@@ -669,7 +669,7 @@
 		class="hp-modalform"
 		method="POST"
 		action="?/upgrade"
-		use:enhance={submitHandler('upgrade', () => (upgradeOpen = false))}
+		{@attach enhance(submitHandler('upgrade', () => (upgradeOpen = false)))}
 	>
 		<div class="hp-formrow">
 			<label for="field-upgrade_product_id">New Product</label>
@@ -732,10 +732,12 @@
 		class="hp-modalform"
 		method="POST"
 		action="?/changePassword"
-		use:enhance={submitHandler('changePassword', () => {
-			changePasswordOpen = false;
-			newPassword = '';
-		})}
+		{@attach enhance(
+			submitHandler('changePassword', () => {
+				changePasswordOpen = false;
+				newPassword = '';
+			})
+		)}
 	>
 		<div class="hp-formrow">
 			<label for="field-password">New Password</label>

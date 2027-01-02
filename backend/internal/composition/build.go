@@ -310,15 +310,16 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 	creditFwd.inner = clientsSvc
 
 	catalogSvc := catalog.New(catalog.Deps{
-		Products: catalogRepo,
-		Options:  catalogRepo,
-		Specs:    catalogRepo,
-		Coupons:  catalogRepo.CouponRepo(),
-		Modules:  moduleIDs,
-		Tx:       txManager,
-		Cache:    cache.New(rdb),
-		Audit:    auditLogger,
-		Clock:    clk,
+		Products:  catalogRepo,
+		Options:   catalogRepo,
+		Specs:     catalogRepo,
+		Schedules: catalogRepo,
+		Coupons:   catalogRepo.CouponRepo(),
+		Modules:   moduleIDs,
+		Tx:        txManager,
+		Cache:     cache.New(rdb),
+		Audit:     auditLogger,
+		Clock:     clk,
 	})
 
 	ordersSvc := orders.New(orders.Deps{
@@ -333,6 +334,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Domains:              domainsRepo,
 		Registrars:           domainsRegistrarRepo,
 		TLDPricing:           tldPricingRepo,
+		Promos:               catalogRepo,
 		PremiumPricing:       premiumPricingRepo,
 		PremiumLengthPricing: premiumLengthPricingRepo,
 		DomainAddons:         domainAddonRepo,
@@ -360,7 +362,6 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Domains:       domainsRepo,
 		TLDPricing:    tldPricingRepo,
 		ProductTax:    catalogRepo,
-		Coupons:       catalogRepo.CouponRepo(),
 		Settings:      settingsRepo,
 		Credit:        creditFwd,
 		Payments:      paFwd,
@@ -435,6 +436,7 @@ func Build(ctx context.Context, cfg config.Config, database *db.DB, rdb *redis.C
 		Domains:                domainsRepo,
 		Registrars:             domainsRegistrarRepo,
 		TLDPricing:             tldPricingRepo,
+		Promos:                 catalogRepo,
 		PremiumPricing:         premiumPricingRepo,
 		PremiumLengthPricing:   premiumLengthPricingRepo,
 		DomainAddons:           domainAddonRepo,

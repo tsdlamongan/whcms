@@ -85,8 +85,7 @@
 				{step}
 				{value}
 				{required}
-				class="hp-input"
-				class:hp-input-error={!!fieldErrors[key]}
+				class={['hp-input', { 'hp-input-error': !!fieldErrors[key] }]}
 				data-testid={`settings-field-${key}`}
 			/>
 			{#if fieldErrors[key]}
@@ -133,8 +132,7 @@
 	{#each tabs as tab (tab.id)}
 		<button
 			type="button"
-			class="hp-tab"
-			class:active={active === tab.id}
+			class={['hp-tab', { active: active === tab.id }]}
 			data-testid={`settings-tab-${tab.id}`}
 			onclick={() => selectTab(tab.id)}
 		>
@@ -144,7 +142,7 @@
 </div>
 
 <div class="hp-tabpanel">
-	<div class:hidden={active !== 'general'}>
+	<div class={{ hidden: active !== 'general' }}>
 		{#if errorText && errorTab === 'general'}
 			<div class="hp-alert-red" data-testid="settings-error-general">{errorText}</div>
 		{/if}
@@ -152,7 +150,7 @@
 			method="POST"
 			action="?/saveGeneral"
 			data-testid="settings-form-general"
-			use:enhance={mk('general')}
+			{@attach enhance(mk('general'))}
 		>
 			<div style="max-width:1000px">
 				{@render textField(
@@ -205,7 +203,7 @@
 		</form>
 	</div>
 
-	<div class:hidden={active !== 'billing'}>
+	<div class={{ hidden: active !== 'billing' }}>
 		{#if errorText && errorTab === 'billing'}
 			<div class="hp-alert-red" data-testid="settings-error-billing">{errorText}</div>
 		{/if}
@@ -213,7 +211,7 @@
 			method="POST"
 			action="?/saveBilling"
 			data-testid="settings-form-billing"
-			use:enhance={mk('billing')}
+			{@attach enhance(mk('billing'))}
 		>
 			<div style="max-width:1000px">
 				{@render checkField('Enable Tax', 'billing.tax_enabled', data.settings.billing.tax_enabled)}
@@ -284,7 +282,7 @@
 		</form>
 	</div>
 
-	<div class:hidden={active !== 'automation'}>
+	<div class={{ hidden: active !== 'automation' }}>
 		{#if errorText && errorTab === 'automation'}
 			<div class="hp-alert-red" data-testid="settings-error-automation">{errorText}</div>
 		{/if}
@@ -292,7 +290,7 @@
 			method="POST"
 			action="?/saveAutomation"
 			data-testid="settings-form-automation"
-			use:enhance={mk('automation')}
+			{@attach enhance(mk('automation'))}
 		>
 			<div style="max-width:1000px">
 				{@render textField(
@@ -325,7 +323,7 @@
 		</form>
 	</div>
 
-	<div class:hidden={active !== 'mail'}>
+	<div class={{ hidden: active !== 'mail' }}>
 		{#if errorText && errorTab === 'mail'}
 			<div class="hp-alert-red" data-testid="settings-error-mail">{errorText}</div>
 		{/if}
@@ -340,7 +338,7 @@
 			method="POST"
 			action="?/saveMail"
 			data-testid="settings-form-mail"
-			use:enhance={mk('mail')}
+			{@attach enhance(mk('mail'))}
 		>
 			<div style="max-width:1000px">
 				{@render textField(
@@ -397,7 +395,7 @@
 					method="POST"
 					action="?/sendTestEmail"
 					data-testid="settings-form-test-email"
-					use:enhance={testEmailSubmit}
+					{@attach enhance(testEmailSubmit)}
 				>
 					<div class="hp-formrow">
 						<label for="field-test-email-to">Recipient</label>
@@ -430,7 +428,7 @@
 		</div>
 	</div>
 
-	<div class:hidden={active !== 'tickets'}>
+	<div class={{ hidden: active !== 'tickets' }}>
 		{#if errorText && errorTab === 'tickets'}
 			<div class="hp-alert-red" data-testid="settings-error-tickets">{errorText}</div>
 		{/if}
@@ -438,7 +436,7 @@
 			method="POST"
 			action="?/saveTickets"
 			data-testid="settings-form-tickets"
-			use:enhance={mk('tickets')}
+			{@attach enhance(mk('tickets'))}
 		>
 			<div style="max-width:1000px">
 				{@render textField(
@@ -469,7 +467,7 @@
 		</form>
 	</div>
 
-	<div class:hidden={active !== 'security'}>
+	<div class={{ hidden: active !== 'security' }}>
 		{#if errorText && errorTab === 'security'}
 			<div class="hp-alert-red" data-testid="settings-error-security">{errorText}</div>
 		{/if}
@@ -483,7 +481,7 @@
 			method="POST"
 			action="?/saveSecurity"
 			data-testid="settings-form-security"
-			use:enhance={mk('security')}
+			{@attach enhance(mk('security'))}
 		>
 			<div style="max-width:1000px">
 				<input

@@ -88,14 +88,14 @@
 		<form
 			method="POST"
 			action="?/manual"
-			use:enhance={() => {
+			{@attach enhance(() => {
 				submittingManual = true;
 				return async ({ result, update }) => {
 					submittingManual = false;
 					if (result.type === 'success') toast.success('Changes saved successfully');
 					await update({ reset: false, navigate: false });
 				};
-			}}
+			})}
 		>
 			<div class="hp-formrow" data-testid="gateway-manual-enabled">
 				<label for="gw-manual-enabled">Enabled</label>

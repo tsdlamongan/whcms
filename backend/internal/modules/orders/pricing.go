@@ -64,6 +64,10 @@ func requiresRegistrantContact(plans []itemPlan) bool {
 // collected into one VALIDATION error with items[i].field details. Hidden
 // products are only sold when allowHidden is set (orders placed by an admin).
 func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest, allowHidden bool) ([]itemPlan, error) {
+	promos, err := s.d.Promos.ActivePromos(ctx, s.d.Clock.Now())
+	if err != nil {
+		return nil, err
+	}
 	plans := make([]itemPlan, 0, len(items))
 	var details []apperr.FieldError
 	fail := func(i int, field, msg string) {
@@ -76,7 +80,7 @@ func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest, allo
 	for i, it := range items {
 		switch domain.OrderItemType(it.ItemType) {
 		case domain.ItemProduct:
-			plan, errs := s.planProduct(ctx, it, allowHidden)
+			plan, errs := s.planProduct(ctx, it, allowHidden, promos)
 			if len(errs) > 0 {
 				for _, fe := range errs {
 					fail(i, fe.Field, fe.Message)
@@ -85,7 +89,7 @@ func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest, allo
 			}
 			plans = append(plans, plan)
 		case domain.ItemDomainRegister, domain.ItemDomainTransfer:
-			plan, errs, err := s.planDomain(ctx, it)
+			plan, errs, err := s.planDomain(ctx, it, promos)
 			if err != nil {
 				return nil, err
 			}
@@ -107,8 +111,9 @@ func (s *Service) buildPlans(ctx context.Context, items []OrderItemRequest, allo
 	return plans, nil
 }
 
-// planProduct prices a hosting/other product line.
-func (s *Service) planProduct(ctx context.Context, it OrderItemRequest, allowHidden bool) (itemPlan, []apperr.FieldError) {
+// planProduct prices a hosting/other product line. A running promotion replaces
+// the product's own price; options, specs and the setup fee keep theirs.
+func (s *Service) planProduct(ctx context.Context, it OrderItemRequest, allowHidden bool, promos domain.PromoPrices) (itemPlan, []apperr.FieldError) {
 	var errs []apperr.FieldError
 	fieldErr := func(field, msg string) {
 		errs = append(errs, apperr.FieldError{Field: field, Message: msg})
@@ -155,6 +160,10 @@ func (s *Service) planProduct(ctx context.Context, it OrderItemRequest, allowHid
 	}
 
 	unit := pricing.Price
+	promo := promos.ForProduct(product.ID, cycle)
+	if promo != nil {
+		unit = promo.Price
+	}
 	var selections []OptionSelection
 	for _, sel := range it.Options {
 		values, err := s.d.Products.ListOptionValues(ctx, sel.OptionID)
@@ -230,6 +239,11 @@ func (s *Service) planProduct(ctx context.Context, it OrderItemRequest, allowHid
 	if summary := specSummary(specSels); summary != "" {
 		desc += " - " + summary
 	}
+	opts := itemOptions{Selections: selections, Specs: specSels}
+	if promo != nil && !promo.Renews {
+		normal := unit - promo.Price + pricing.Price
+		opts.RecurringPrice = &normal
+	}
 	return itemPlan{
 		itemType:   domain.ItemProduct,
 		product:    product,
@@ -238,7 +252,7 @@ func (s *Service) planProduct(ctx context.Context, it OrderItemRequest, allowHid
 		setup:      pricing.SetupFee,
 		desc:       desc,
 		domainName: strings.ToLower(strings.TrimSpace(it.Domain)),
-		opts:       itemOptions{Selections: selections, Specs: specSels},
+		opts:       opts,
 		taxRate:    product.TaxRate,
 	}, nil
 }
@@ -338,8 +352,9 @@ func domainExtensionOf(name string) string {
 // registrable-label character count), else the TLD row itself (validating the
 // requested years against its min/max and looking up the year-count in its
 // register/renew matrix). Requested domain addons add their annual price on
-// top of every path.
-func (s *Service) planDomain(ctx context.Context, it OrderItemRequest) (itemPlan, []apperr.FieldError, error) {
+// top of every path. A running promotion replaces a registration price of the
+// TLD row; it never changes the renewal rate.
+func (s *Service) planDomain(ctx context.Context, it OrderItemRequest, promos domain.PromoPrices) (itemPlan, []apperr.FieldError, error) {
 	var errs []apperr.FieldError
 	fieldErr := func(field, msg string) {
 		errs = append(errs, apperr.FieldError{Field: field, Message: msg})
@@ -410,6 +425,14 @@ func (s *Service) planDomain(ctx context.Context, it OrderItemRequest) (itemPlan
 			unit = price
 		}
 		renewPerYear = tld.RenewPrices["1"]
+		if promo := promos.ForDomain(ext, years); promo != nil && !isTransfer {
+			if renewPerYear == 0 {
+				// No renew price configured: activation would derive it from the
+				// promotional amount, so freeze the normal one here.
+				renewPerYear = unit / int64(years)
+			}
+			unit = promo.Price
+		}
 	}
 
 	// A referenced product must be a domain product; it only labels the line
@@ -585,8 +608,7 @@ func couponAppliesToProduct(c *domain.Coupon, productID int64) bool {
 }
 
 // couponDiscount computes the order discount over the eligible recurring
-// base (unit prices; setup fees are never discounted). Percentage discounts
-// round half-up; fixed discounts are clamped to the eligible base.
+// base (unit prices; setup fees are never discounted).
 func couponDiscount(c *domain.Coupon, plans []itemPlan) int64 {
 	var base int64
 	for _, p := range plans {
@@ -594,17 +616,17 @@ func couponDiscount(c *domain.Coupon, plans []itemPlan) int64 {
 			base += p.unit
 		}
 	}
-	if base <= 0 {
-		return 0
-	}
+	return couponAmount(c, base)
+}
+
+// couponAmount is what the coupon takes off base. Percentages round half-up;
+// fixed amounts are clamped to the base.
+func couponAmount(c *domain.Coupon, base int64) int64 {
 	switch c.Type {
 	case domain.CouponPercentage:
 		return (base*c.Value + 50) / 100
 	case domain.CouponFixed:
-		if c.Value > base {
-			return base
-		}
-		return c.Value
+		return min(c.Value, base)
 	}
 	return 0
 }
@@ -631,20 +653,31 @@ func planEligible(c *domain.Coupon, p itemPlan) bool {
 	return couponAppliesToProduct(c, p.product.ID)
 }
 
-// recurringWithCoupon returns the per-cycle recurring amount after applying a
-// recurring coupon to one item (percentage rounds half-up; fixed clamps at 0).
-func recurringWithCoupon(c *domain.Coupon, unit int64) int64 {
-	switch c.Type {
-	case domain.CouponPercentage:
-		d := (unit*c.Value + 50) / 100
-		return unit - d
-	case domain.CouponFixed:
-		if c.Value >= unit {
-			return 0
+// couponRenewals sets the price every covered service renews at with a recurring
+// coupon. A fixed amount is shared by the services of the order, like its first
+// discount. A coupon that leaves nothing to renew at is refused: a service at
+// Rp0 is never invoiced again.
+func couponRenewals(c *domain.Coupon, plans []itemPlan) error {
+	renewals := make([]int64, len(plans))
+	var sum int64
+	for i := range plans {
+		p := &plans[i]
+		if p.itemType == domain.ItemProduct && p.cycle != domain.CycleOneTime && planEligible(c, *p) {
+			renewals[i] = *p.renewal()
+			sum += renewals[i]
 		}
-		return unit - c.Value
 	}
-	return unit
+	for i, off := range domain.Spread(couponAmount(c, sum), renewals) {
+		if renewals[i] == 0 {
+			continue
+		}
+		net := renewals[i] - off
+		if net <= 0 {
+			return invalidCoupon("this coupon cannot be used here: it would make renewals free")
+		}
+		plans[i].opts.RecurringPrice = &net
+	}
+	return nil
 }
 
 // ValidDomainName checks basic FQDN syntax: >=2 labels of [a-z0-9-] (no

@@ -116,7 +116,7 @@
 								method="POST"
 								action="?/retry"
 								style="display:inline"
-								use:enhance={() => {
+								{@attach enhance(() => {
 									retryingId = row.id;
 									return async ({ result, update }) => {
 										retryingId = null;
@@ -126,7 +126,7 @@
 										}
 										await update({ reset: false, navigate: false });
 									};
-								}}
+								})}
 							>
 								<input type="hidden" name="id" value={row.id} />
 								<button

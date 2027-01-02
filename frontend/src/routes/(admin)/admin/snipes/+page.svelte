@@ -156,7 +156,7 @@
 		class="hp-panel"
 		style="padding:16px 20px;margin-bottom:16px"
 		data-testid="snipe-settings-form"
-		use:enhance={saveHandler}
+		{@attach enhance(saveHandler)}
 	>
 		<div class="settings-grid">
 			{#each SNIPE_SETTINGS as def (def.key)}

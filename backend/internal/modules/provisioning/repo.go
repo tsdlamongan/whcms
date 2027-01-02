@@ -247,6 +247,30 @@ func (r *Repo) CountByServerAndPackage(ctx context.Context, serverID int64, name
 	return n, nil
 }
 
+// FirstTermPrice returns the order's price per cycle, coupon discount taken off,
+// while the service is still on the term, product and cycle it was ordered with;
+// nil otherwise.
+func (r *Repo) FirstTermPrice(ctx context.Context, serviceID int64) (*int64, error) {
+	var price int64
+	err := r.db.Querier(ctx).QueryRow(ctx, `
+		SELECT oi.unit_price - COALESCE((oi.options->>'discount')::bigint, 0)
+		FROM services s
+		JOIN order_items oi ON oi.id = s.order_item_id
+			AND oi.product_id = s.product_id AND oi.cycle = s.billing_cycle
+		WHERE s.id = $1 AND NOT EXISTS (
+			SELECT 1 FROM invoice_items ii
+			JOIN invoices i ON i.id = ii.invoice_id AND i.status = 'paid'
+			WHERE ii.related_id = s.id AND ii.related_type IN ('service_renewal','service_upgrade'))`,
+		serviceID).Scan(&price)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return nil, nil
+	}
+	if err != nil {
+		return nil, fmt.Errorf("provisioning: first term price of service %d: %w", serviceID, err)
+	}
+	return &price, nil
+}
+
 // ListOverdueSuspendable returns active services having an overdue renewal
 // invoice with due_date <= before (cron:auto_suspend input).
 func (r *Repo) ListOverdueSuspendable(ctx context.Context, before time.Time) ([]domain.Service, error) {
