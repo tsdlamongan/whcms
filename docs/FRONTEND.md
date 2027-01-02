@@ -179,6 +179,10 @@ group/description/hidden/welcome template select; Module: module select + packag
 radio; Pricing: table per cycle (one_time..biennially) price+setup editable + stock toggle/qty; Options:
 configurable option groups/values editor w/ per-cycle price deltas). Coupons: CRUD (code, type percentage|fixed,
 value, applies-to products multiselect, max uses, recurring, expiry, active).
+Scheduled prices `/admin/price-schedules` (+ `/new`, `/[id]`, shared `PriceScheduleForm.svelte`): list with status,
+form with start/end in WIB, the renewals checkbox and one price field per product cycle and extension term (blank =
+unchanged). In the store `CaPromo` shows the crossed-out normal price and the end time. E2E:
+`price-schedules.spec.ts`.
 
 ### FE-ADMIN-SUPPORT — `/admin/tickets/**`, `/admin/departments`, `/admin/email-templates/**`, `/admin/logs/**`, `/admin/staff/**`, `/admin/settings/**`
 Tickets: DataTable (filters status/dept/priority/assigned), detail: thread incl. internal notes highlighted,

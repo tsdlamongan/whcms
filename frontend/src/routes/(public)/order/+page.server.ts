@@ -10,6 +10,9 @@ export interface CatalogPricing {
 	price: number;
 	setup_fee: number;
 	currency: string;
+	/** Set while a promotion changes `price`. */
+	regular_price?: number;
+	promo_ends_at?: string;
 }
 
 export interface CatalogProduct {

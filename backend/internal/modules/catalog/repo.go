@@ -35,6 +35,7 @@ var (
 	_ ProductStore      = (*Repo)(nil)
 	_ OptionStore       = (*Repo)(nil)
 	_ SpecStore         = (*Repo)(nil)
+	_ ScheduleStore     = (*Repo)(nil)
 )
 
 // mapPgErr converts common Postgres constraint violations into apperr codes.

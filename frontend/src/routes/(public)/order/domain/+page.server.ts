@@ -10,6 +10,9 @@ export interface DomainCheckResult {
 	 *  from an active TLDPricing row (not a flat annual rate; a multi-year
 	 *  estimate must look this up instead of assuming price * years). */
 	register_prices?: Record<string, number>;
+	/** Running promotions by number of years; `register_prices` and `price`
+	 *  already hold the promotional prices. */
+	promos?: Record<string, { regular_price: number; ends_at: string }>;
 	/** The extension needs identity/legal documents after registration. */
 	document_required?: boolean;
 	/** The extension has an ACTIVE Domain Pricing row: only then is it for sale

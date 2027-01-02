@@ -3,6 +3,7 @@
 	import { appName } from '$lib/appName';
 	import { Alert, EmptyState, MoneyText } from '$lib/components';
 	import CaPanel from '$lib/components/ca/CaPanel.svelte';
+	import CaPromo from '$lib/components/ca/CaPromo.svelte';
 	import { t } from '$lib/i18n';
 	import { cart, isValidDomain } from '$lib/stores/cart.svelte';
 	import { toast } from '$lib/stores/toast.svelte';
@@ -54,7 +55,18 @@
 		const perYear = result.register_prices?.[String(yrs)];
 		return perYear !== undefined ? perYear : result.price * yrs;
 	}
+	/** The promotion on the chosen term. Only registrations have one, so a
+	 *  taken domain (transfer) never shows or charges it. */
+	function promoFor(result: DomainCheckResult) {
+		return result.promos?.[String(yearsFor(result))];
+	}
+	function regularTotal(result: DomainCheckResult): number {
+		const years = yearsFor(result);
+		const base = promoFor(result)?.regular_price ?? registerBasePrice(result, years);
+		return base + addonsTotal(result.name) * years;
+	}
 	function estimatedTotal(result: DomainCheckResult): number {
+		if (!result.available) return regularTotal(result);
 		const years = yearsFor(result);
 		return registerBasePrice(result, years) + addonsTotal(result.name) * years;
 	}
@@ -82,6 +94,8 @@
 			domain: result.name,
 			cycle: 'annually',
 			unit_price: estimatedTotal(result),
+			regular_unit_price: regularTotal(result),
+			promo_ends_at: promoFor(result)?.ends_at,
 			setup_fee: 0,
 			domain_years: yearsFor(result),
 			domain_addons: addonsFor(result.name),
@@ -138,7 +152,8 @@
 			transferEppInput?.focus();
 			return;
 		}
-		addTransfer(name, result?.price ?? 0, epp, result ? yearsFor(result) : 1, addonsFor(name));
+		const yearPrice = result?.promos?.['1']?.regular_price ?? result?.price ?? 0;
+		addTransfer(name, yearPrice, epp, result ? yearsFor(result) : 1, addonsFor(name));
 		transferDomain = '';
 		transferEpp = '';
 	}
@@ -253,6 +268,11 @@
 						<MoneyText amount={estimatedTotal(result)} class="font-bold" /><span class="ca-muted">
 							{t('orderfe.domain.perYear')}
 						</span>
+						<CaPromo
+							amount={estimatedTotal(result)}
+							regular={regularTotal(result)}
+							endsAt={promoFor(result)?.ends_at}
+						/>
 					{/if}
 				</div>
 

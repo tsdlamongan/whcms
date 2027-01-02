@@ -65,7 +65,8 @@ func (f *invoiceCreatorFwd) CreateInvoice(ctx context.Context, in ports.CreateIn
 Everything else that looks cross-module is actually **repository-level** and has NO ordering problem — a
 `<module>.NewRepo(db)` only needs `*db.DB`, so build ALL repos first, in one block, in any order:
 `auth.NewUserRepo`, `clients.NewRepo` (satisfies `ports.ClientRepo` + `ports.CreditRepo`),
-`catalog.NewRepo` (+ `.CouponRepo()` view for `ports.CouponRepo`), `orders.NewRepo`, `billing.NewRepo`
+`catalog.NewRepo` (+ `.CouponRepo()` view for `ports.CouponRepo`; also `ports.PromoPriceSource` for orders and
+domains), `orders.NewRepo`, `billing.NewRepo`
 (satisfies `ports.InvoiceRepo` AND the narrow `InvoiceStore` subset that orders/provisioning need),
 `payments.NewRepo` (`ports.TransactionRepo`), `provisioning.NewRepo` (+ `.Servers()` view for `ports.ServerRepo`),
 `domains.NewRepo` + `domains.NewRegistrarRepo`, `tickets.NewRepo`, `notifications.NewTemplateRepo`,
@@ -183,6 +184,7 @@ worker.RegisterHandlers(mux, worker.Deps{
     Orders:        app.Orders,        // ports.ServiceActivator
     Provisioning:  app.Provisioning,  // satisfies ProvisioningJobs
     Domains:       app.Domains,       // satisfies DomainJobs
+    Catalog:       app.Catalog,       // satisfies PriceScheduler
     Billing:       app.Billing,       // satisfies BillingJobs
     Payments:      app.Payments,      // satisfies PaymentJobs
     Notifications: app.Notifications, // satisfies MailDeliverer

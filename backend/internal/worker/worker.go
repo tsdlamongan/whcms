@@ -92,6 +92,12 @@ type DomainJobs interface {
 	RegistrationFailed(ctx context.Context, domainID int64, cause error)
 }
 
+// PriceScheduler applies the permanent price changes that are due (implemented
+// by catalog.*Service).
+type PriceScheduler interface {
+	ApplyDueSchedules(ctx context.Context) (int, error)
+}
+
 // MailDeliverer delivers one queued email_log row (implemented by
 // notifications.*Service).
 type MailDeliverer interface {
@@ -115,6 +121,7 @@ type Deps struct {
 	Orders        ports.ServiceActivator   // orders module
 	Provisioning  ProvisioningJobs         // provisioning module
 	Domains       DomainJobs               // domains module
+	Catalog       PriceScheduler           // catalog module
 	Billing       BillingJobs              // billing module
 	Payments      PaymentJobs              // payments module
 	Notifications MailDeliverer            // notifications module
@@ -161,5 +168,6 @@ func RegisterHandlers(mux *asynq.ServeMux, d Deps) {
 	mux.HandleFunc(jobs.TypeCronDomainSync, h.wrap(h.cron(jobs.TypeCronDomainSync, d.Domains.SyncAllDomains)))
 	mux.HandleFunc(jobs.TypeCronDomainVerificationSync,
 		h.wrap(h.cron(jobs.TypeCronDomainVerificationSync, d.Domains.SyncAwaitingVerification)))
+	mux.HandleFunc(jobs.TypeCronPriceSchedules, h.wrap(h.cron(jobs.TypeCronPriceSchedules, d.Catalog.ApplyDueSchedules)))
 	mux.HandleFunc(jobs.TypeCronHousekeeping, h.wrap(h.cron(jobs.TypeCronHousekeeping, d.AdminOps.Housekeep)))
 }

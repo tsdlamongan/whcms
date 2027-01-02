@@ -3,6 +3,7 @@ package domains_test
 import (
 	"context"
 	"testing"
+	"time"
 
 	"github.com/tsdlamongan/whcms/backend/internal/domain"
 	"github.com/tsdlamongan/whcms/backend/internal/modules/domains"
@@ -885,4 +886,43 @@ func TestUpdateDomainAddons(t *testing.T) {
 		_, err := d.svc().UpdateDomainAddons(context.Background(), 99, 10, nil)
 		assertCode(t, err, apperr.CodeNotFound)
 	})
+}
+
+func TestCheckAvailabilityShowsPromotions(t *testing.T) {
+	ends := fixedNow.Add(time.Hour)
+	d := newFixture()
+	d.registrar.CheckAvailabilityFn = func(_ context.Context, names []string) ([]ports.DomainAvailability, error) {
+		out := make([]ports.DomainAvailability, len(names))
+		for i, n := range names {
+			out[i] = ports.DomainAvailability{Name: n, Available: true}
+		}
+		return out, nil
+	}
+	d.tldPricing.GetByTLDFn = func(_ context.Context, tld string) (*domain.TLDPricing, error) {
+		return &domain.TLDPricing{TLD: tld, Active: true, RegisterPrices: map[string]int64{"1": 150_000, "2": 290_000}}, nil
+	}
+	d.premiumPricing.GetByNameFn = func(_ context.Context, name string) (*domain.PremiumDomainPricing, error) {
+		if name == "emas.com" {
+			return &domain.PremiumDomainPricing{RegisterPrice: 900_000}, nil
+		}
+		return nil, apperr.NotFound("premium")
+	}
+	d.promos.ActivePromosFn = func(_ context.Context, at time.Time) (domain.PromoPrices, error) {
+		assert.Equal(t, fixedNow, at)
+		return domain.PromoPrices{{TLD: "com", Years: 1, Price: 99_000, EndsAt: ends}}, nil
+	}
+
+	res, err := d.svc().CheckAvailability(context.Background(), []string{"toko.com", "toko.id", "emas.com"})
+	require.NoError(t, err)
+	assert.EqualValues(t, 99_000, res[0].Price)
+	assert.Equal(t, map[string]int64{"1": 99_000, "2": 290_000}, res[0].RegisterPrices)
+	assert.Equal(t, map[string]ports.DomainPromo{"1": {RegularPrice: 150_000, EndsAt: ends}}, res[0].Promos)
+	assert.EqualValues(t, 150_000, res[1].Price)
+	assert.Nil(t, res[1].Promos)
+	assert.EqualValues(t, 900_000, res[2].Price, "a premium price has no promotion")
+	assert.Nil(t, res[2].Promos)
+
+	d.promos.ActivePromosFn = func(context.Context, time.Time) (domain.PromoPrices, error) { return nil, assert.AnError }
+	_, err = d.svc().CheckAvailability(context.Background(), []string{"toko.com"})
+	assert.ErrorIs(t, err, assert.AnError)
 }

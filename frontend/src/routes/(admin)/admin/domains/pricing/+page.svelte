@@ -2,6 +2,7 @@
 	import { appName } from '$lib/appName';
 	import { enhance } from '$app/forms';
 	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import DateText from '$lib/components/DateText.svelte';
 	import FormField from '$lib/components/FormField.svelte';
 	import LoadingButton from '$lib/components/LoadingButton.svelte';
 	import Modal from '$lib/components/Modal.svelte';
@@ -441,6 +442,18 @@
 							</button>
 						</td>
 					</tr>
+					{#each data.promos.filter((p) => p.tld_pricing_id === row.id) as promo (promo.years)}
+						<tr data-testid={`tld-promo-${row.id}-${promo.years}`}>
+							<td colspan="10" style="font-size:12px">
+								Clients now pay {idr(promo.price)} for {promo.years}
+								{promo.years === 1 ? 'year' : 'years'} of .{row.tld}, until
+								<DateText value={promo.ends_at} mode="datetime" /> WIB:
+								<a class="cell-link" href={`/admin/price-schedules/${promo.schedule_id}`}>
+									{promo.name}
+								</a>
+							</td>
+						</tr>
+					{/each}
 				{:else}
 					<tr>
 						<td colspan="10" style="text-align:center;padding:28px;color:#999">

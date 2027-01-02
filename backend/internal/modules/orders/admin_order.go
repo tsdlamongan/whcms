@@ -114,8 +114,11 @@ func (s *Service) adminPlans(ctx context.Context, in AdminOrderRequest) (*domain
 func (p *itemPlan) overridePrice(amount int64, renew bool) {
 	years := int64(max(p.years, 1))
 	switch {
+	case p.itemType == domain.ItemProduct && renew:
+		p.opts.RecurringPrice = nil // renew at unit_price, the overridden amount
 	case p.itemType == domain.ItemProduct:
-		if !renew {
+		// A promotion has already set the normal price to renew at.
+		if p.opts.RecurringPrice == nil {
 			normal := p.unit
 			p.opts.RecurringPrice = &normal
 		}

@@ -106,6 +106,9 @@ export interface CartItem {
 	cycle: BillingCycle;
 	/** Base price for the chosen cycle (display estimate, whole IDR). */
 	unit_price: number;
+	/** What `unit_price` goes back to when the promotion ends. */
+	regular_unit_price?: number;
+	promo_ends_at?: string;
 	setup_fee: number;
 	/** option_id -> value_id. Converted to the API's array shape on checkout. */
 	options?: Record<string, number>;
@@ -289,18 +292,34 @@ class CartStore {
 
 	/** Idempotent; call from an $effect so it runs after hydration. */
 	init(): void {
-		if (!browser || this.ready) return;
-		try {
-			const raw = localStorage.getItem(STORAGE_KEY);
-			if (raw) {
-				const parsed = JSON.parse(raw) as PersistedCart;
-				if (Array.isArray(parsed.items)) this.items = parsed.items;
-				this.coupon = parsed.coupon ?? null;
+		if (!browser) return;
+		if (!this.ready) {
+			try {
+				const raw = localStorage.getItem(STORAGE_KEY);
+				if (raw) {
+					const parsed = JSON.parse(raw) as PersistedCart;
+					if (Array.isArray(parsed.items)) this.items = parsed.items;
+					this.coupon = parsed.coupon ?? null;
+				}
+			} catch {
+				// Corrupted persisted state - start with an empty cart.
 			}
-		} catch {
-			// Corrupted persisted state - start with an empty cart.
+			this.ready = true;
 		}
-		this.ready = true;
+		this.#endPromos();
+	}
+
+	/** Put items whose promotion is over back at the normal price: that is what
+	 *  the order will cost. */
+	#endPromos(): void {
+		const over = (i: CartItem) => !!i.promo_ends_at && Date.parse(i.promo_ends_at) <= Date.now();
+		if (!this.items.some(over)) return;
+		this.items = this.items.map((i) =>
+			over(i)
+				? { ...i, unit_price: i.regular_unit_price ?? i.unit_price, promo_ends_at: undefined }
+				: i
+		);
+		this.#persist();
 	}
 
 	get count(): number {

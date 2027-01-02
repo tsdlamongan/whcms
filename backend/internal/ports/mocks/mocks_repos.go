@@ -1066,6 +1066,18 @@ func (m *MockRegistrarRepo) List(ctx context.Context) ([]domain.Registrar, error
 	return nil, nil
 }
 
+// MockPromoPriceSource mocks ports.PromoPriceSource.
+type MockPromoPriceSource struct {
+	ActivePromosFn func(ctx context.Context, at time.Time) (domain.PromoPrices, error)
+}
+
+func (m *MockPromoPriceSource) ActivePromos(ctx context.Context, at time.Time) (domain.PromoPrices, error) {
+	if m.ActivePromosFn != nil {
+		return m.ActivePromosFn(ctx, at)
+	}
+	return nil, nil
+}
+
 // MockTLDPricingRepo mocks ports.TLDPricingRepo.
 type MockTLDPricingRepo struct {
 	ListFn       func(ctx context.Context) ([]domain.TLDPricing, error)

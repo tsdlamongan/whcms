@@ -16,6 +16,7 @@ import {
 	type ServerModuleRow
 } from '../catalog';
 import { syncProductPricing } from '../pricing-sync.server';
+import { runningPromos, type ScheduledPromo } from '../../price-schedules/schedule';
 
 /** One spec + its per-cycle pricing (GET /admin/products/:id/specs). */
 export interface SpecPriceRow {
@@ -101,7 +102,8 @@ export const load: PageServerLoad = async (event) => {
 		modulesRes,
 		templatesRes,
 		optionTree,
-		specsRes
+		specsRes,
+		promosRes
 	] = await Promise.all([
 		apiFetch<ProductRow>(event, `/api/v1/admin/products/${id}`),
 		apiFetch<PricingRow[]>(event, `/api/v1/admin/products/${id}/pricing`),
@@ -110,7 +112,8 @@ export const load: PageServerLoad = async (event) => {
 		apiFetch<ServerModuleRow[]>(event, '/api/v1/admin/server-modules'),
 		apiFetch<EmailTemplateRow[]>(event, '/api/v1/admin/email-templates'),
 		loadOptionTree(event),
-		apiFetch<SpecWithPricingRow[]>(event, `/api/v1/admin/products/${id}/specs`)
+		apiFetch<SpecWithPricingRow[]>(event, `/api/v1/admin/products/${id}/specs`),
+		apiFetch<ScheduledPromo[]>(event, '/api/v1/admin/scheduled-promos')
 	]);
 
 	return {
@@ -119,6 +122,7 @@ export const load: PageServerLoad = async (event) => {
 		loadError: productRes.error ? productRes.error.message : null,
 		notFound: productRes.status === 404,
 		pricing: pricingRes.data ?? [],
+		promos: runningPromos((promosRes.data ?? []).filter((p) => p.product_id === id)),
 		groups: groupsRes.data ?? [],
 		serverGroups: serverGroupsRes.data ?? [],
 		modules: modulesRes.data ?? [],

@@ -90,6 +90,8 @@ export interface CatalogPricing {
 	cycle: BillingCycle;
 	price: number;
 	setup_fee: number;
+	/** Set while a promotion changes `price`. */
+	regular_price?: number;
 }
 
 export interface CatalogProduct {

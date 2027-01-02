@@ -86,6 +86,7 @@ func run() error {
 		Orders:        app.Orders,
 		Provisioning:  app.Provisioning,
 		Domains:       app.Domains,
+		Catalog:       app.Catalog,
 		Billing:       app.Billing,
 		Payments:      app.Payments,
 		Notifications: app.Notifications,

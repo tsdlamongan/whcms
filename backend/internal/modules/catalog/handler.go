@@ -68,6 +68,14 @@ type CatalogService interface {
 	CreateOptionValue(ctx context.Context, actorUserID, optionID int64, in OptionValueInput) (*domain.ConfigurableOptionValue, error)
 	UpdateOptionValue(ctx context.Context, actorUserID, id int64, in OptionValueInput) (*domain.ConfigurableOptionValue, error)
 	DeleteOptionValue(ctx context.Context, actorUserID, id int64) error
+	// Price schedules
+	ListSchedules(ctx context.Context, p ports.ListParams) ([]PriceScheduleResponse, int64, error)
+	PriceTargets(ctx context.Context) (*PriceTargets, error)
+	ScheduledPromos(ctx context.Context) ([]domain.ScheduledPromo, error)
+	GetSchedule(ctx context.Context, id int64) (*PriceScheduleResponse, error)
+	CreateSchedule(ctx context.Context, actorUserID int64, in PriceScheduleInput) (*PriceScheduleResponse, error)
+	UpdateSchedule(ctx context.Context, actorUserID, id int64, in PriceScheduleInput) (*PriceScheduleResponse, error)
+	DeleteSchedule(ctx context.Context, actorUserID, id int64) error
 	// Coupons
 	ListCoupons(ctx context.Context, p ports.ListParams) ([]domain.Coupon, int64, error)
 	GetCoupon(ctx context.Context, id int64) (*domain.Coupon, error)
@@ -147,6 +155,17 @@ func (h *Handler) RegisterRoutes(r fiber.Router) {
 	coupons.Get("/:id", h.AdminGetCoupon)
 	coupons.Patch("/:id", h.AdminUpdateCoupon)
 	coupons.Delete("/:id", h.AdminDeleteCoupon)
+
+	admin.Get("/scheduled-promos", perm, h.AdminScheduledPromos)
+
+	// Admins only, like /admin/tld-pricing: a schedule can change domain prices.
+	schedules := admin.Group("/price-schedules", h.mw.RequireRole("admin"))
+	schedules.Get("/", h.AdminListSchedules)
+	schedules.Post("/", h.AdminCreateSchedule)
+	schedules.Get("/targets", h.AdminPriceTargets)
+	schedules.Get("/:id", h.AdminGetSchedule)
+	schedules.Put("/:id", h.AdminUpdateSchedule)
+	schedules.Delete("/:id", h.AdminDeleteSchedule)
 }
 
 func parseID(c fiber.Ctx) (int64, error) {

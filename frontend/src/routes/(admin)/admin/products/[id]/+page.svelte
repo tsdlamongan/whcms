@@ -135,6 +135,7 @@
 		<ProductForm
 			product={data.product}
 			pricing={data.pricing}
+			promos={data.promos}
 			groups={data.groups}
 			serverGroups={data.serverGroups}
 			modules={data.modules}

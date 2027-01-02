@@ -93,6 +93,7 @@ type Deps struct {
 	Domains              ports.DomainRepo
 	Registrars           ports.RegistrarRepo
 	TLDPricing           ports.TLDPricingRepo
+	Promos               ports.PromoPriceSource
 	PremiumPricing       ports.PremiumDomainPricingRepo
 	PremiumLengthPricing ports.PremiumLengthPricingRepo
 	DomainAddons         ports.DomainAddonRepo

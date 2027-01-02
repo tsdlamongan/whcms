@@ -15,6 +15,12 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				annually: 'Tahunan',
 				biennially: 'Per 2 Tahun'
 			},
+			promo: {
+				regular: 'Harga normal',
+				until: 'Promo sampai',
+				wib: 'WIB',
+				renewsAt: 'Perpanjangan'
+			},
 			catalog: {
 				title: 'Pesan Layanan',
 				subtitle: 'Pilih paket hosting dan layanan yang sesuai dengan kebutuhan Anda.',
@@ -193,6 +199,12 @@ const messages: Partial<Record<Locale, Record<string, unknown>>> = {
 				semiannually: 'Semi-Annually',
 				annually: 'Annually',
 				biennially: 'Biennially'
+			},
+			promo: {
+				regular: 'Normal price',
+				until: 'Promotion ends',
+				wib: 'WIB (UTC+7)',
+				renewsAt: 'Renews at'
 			},
 			catalog: {
 				title: 'Order Services',

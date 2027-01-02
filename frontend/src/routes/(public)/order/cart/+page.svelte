@@ -2,6 +2,7 @@
 	import { appName } from '$lib/appName';
 	import { enhance } from '$app/forms';
 	import { Alert, EmptyState, FormField, MoneyText, Tabs } from '$lib/components';
+	import CaPromo from '$lib/components/ca/CaPromo.svelte';
 	import Turnstile from '$lib/components/ca/Turnstile.svelte';
 	import { requiresDocuments } from '$lib/domainDocuments';
 	import { t } from '$lib/i18n';
@@ -246,6 +247,13 @@
 
 								<td style="text-align:right;">
 									<MoneyText amount={lineTotal(item)} class="font-semibold" />
+									<CaPromo
+										amount={lineTotal(item)}
+										regular={lineTotal(item) +
+											(item.regular_unit_price ?? item.unit_price) -
+											item.unit_price}
+										endsAt={item.promo_ends_at}
+									/>
 									{#if item.setup_fee > 0}
 										<div class="ca-muted" style="font-size:0.78rem;">
 											{t('orderfe.cart.setupFee')}: <MoneyText amount={item.setup_fee} />

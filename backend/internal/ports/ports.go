@@ -361,6 +361,12 @@ type TLDPricingRepo interface {
 	Delete(ctx context.Context, id int64) error
 }
 
+// PromoPriceSource returns the promotional prices running at a moment, latest
+// start first. Implemented by catalog.Repo.
+type PromoPriceSource interface {
+	ActivePromos(ctx context.Context, at time.Time) (domain.PromoPrices, error)
+}
+
 // PremiumDomainPricingRepo persists manually-curated exact-domain price overrides.
 type PremiumDomainPricingRepo interface {
 	List(ctx context.Context) ([]domain.PremiumDomainPricing, error)
@@ -549,6 +555,7 @@ type (
 	ServerInfo             = plugin.ServerInfo
 	ServerModule           = plugin.ServerModule
 	DomainAvailability     = plugin.DomainAvailability
+	DomainPromo            = plugin.DomainPromo
 	RegistrantContact      = plugin.RegistrantContact
 	RegisterDomainRequest  = plugin.RegisterDomainRequest
 	TransferDomainRequest  = plugin.TransferDomainRequest

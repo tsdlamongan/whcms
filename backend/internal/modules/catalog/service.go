@@ -38,6 +38,13 @@
 //	POST   /admin/config-options/options/:id/values                                    [perm: products]
 //	PATCH  /admin/config-options/values/:id                                            [perm: products]
 //	DELETE /admin/config-options/values/:id                                            [perm: products]
+//	GET    /admin/price-schedules                   paginated                          [role: admin]
+//	POST   /admin/price-schedules                                                      [role: admin]
+//	GET    /admin/price-schedules/targets           prices that can be scheduled       [role: admin]
+//	GET    /admin/price-schedules/:id                                                  [role: admin]
+//	PUT    /admin/price-schedules/:id               blocked once applied               [role: admin]
+//	DELETE /admin/price-schedules/:id               ends a running promotion           [role: admin]
+//	GET    /admin/scheduled-promos                  prices of running/coming promos    [perm: products]
 //	GET    /admin/coupons                           ?search&status=active|inactive     [perm: products]
 //	POST   /admin/coupons                                                              [perm: products]
 //	GET    /admin/coupons/:id                                                          [perm: products]
@@ -45,7 +52,8 @@
 //	DELETE /admin/coupons/:id                       blocked while referenced (FK)      [perm: products]
 //
 // Cross-module surface: *Repo implements ports.ProductRepo + ports.CouponRepo;
-// *Service exposes ValidateCoupon(ctx, code, productIDs, subtotal) for M-ORDERS.
+// *Service exposes ValidateCoupon(ctx, code, productIDs, subtotal) for M-ORDERS
+// and ApplyDueSchedules for the worker.
 package catalog
 
 import (
@@ -123,15 +131,16 @@ type SpecStore interface {
 
 // Deps are the service dependencies (wired by the composition root).
 type Deps struct {
-	Products ProductStore
-	Options  OptionStore
-	Specs    SpecStore
-	Coupons  ports.CouponRepo
-	Modules  []string // IDs of the control-panel plugins
-	Tx       ports.TxManager
-	Cache    ports.Cache
-	Audit    ports.AuditLogger
-	Clock    ports.Clock
+	Products  ProductStore
+	Options   OptionStore
+	Specs     SpecStore
+	Schedules ScheduleStore
+	Coupons   ports.CouponRepo
+	Modules   []string // IDs of the control-panel plugins
+	Tx        ports.TxManager
+	Cache     ports.Cache
+	Audit     ports.AuditLogger
+	Clock     ports.Clock
 }
 
 // Service implements the catalog use-cases.
@@ -209,9 +218,24 @@ func checkPriceDeltas(deltas map[string]int64) error {
 
 // Public catalog
 
-// PublicCatalog returns the visible catalog grouped by product group,
-// cached for 10 minutes and invalidated on every admin write.
+// PublicCatalog returns the visible catalog grouped by product group. The
+// normal prices are cached; promotions are put on top of every read, so they
+// start and end on time.
 func (s *Service) PublicCatalog(ctx context.Context) ([]PublicGroup, error) {
+	groups, err := s.cachedCatalog(ctx)
+	if err != nil {
+		return nil, err
+	}
+	products := make([][]PublicProduct, len(groups))
+	for i := range groups {
+		products[i] = groups[i].Products
+	}
+	return groups, s.applyPromos(ctx, products...)
+}
+
+// cachedCatalog returns the visible catalog at normal prices, cached for 10
+// minutes and invalidated on every admin write.
+func (s *Service) cachedCatalog(ctx context.Context) ([]PublicGroup, error) {
 	var cached []PublicGroup
 	if hit, err := s.d.Cache.GetJSON(ctx, cacheKeyCatalog, &cached); err == nil && hit {
 		return cached, nil
@@ -308,8 +332,12 @@ func (s *Service) PublicProductBySlug(ctx context.Context, slug string) (*Public
 			return nil, err
 		}
 	}
+	pub := []PublicProduct{toPublicProduct(*p, pricing)}
+	if err := s.applyPromos(ctx, pub); err != nil {
+		return nil, err
+	}
 	return &PublicProductDetail{
-		PublicProduct: toPublicProduct(*p, pricing),
+		PublicProduct: pub[0],
 		OptionGroups:  options,
 		Specs:         specs,
 	}, nil

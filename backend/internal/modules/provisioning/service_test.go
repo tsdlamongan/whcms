@@ -29,6 +29,14 @@ type serviceStoreMock struct {
 	ListOverdueSuspendableFn  func(ctx context.Context, before time.Time) ([]domain.Service, error)
 	ListTerminatableFn        func(ctx context.Context, suspendedBefore, dueBefore time.Time) ([]domain.Service, error)
 	CountByServerAndPackageFn func(ctx context.Context, serverID int64, packageName string, excludeServiceID int64) (int64, error)
+	FirstTermPriceFn          func(ctx context.Context, serviceID int64) (*int64, error)
+}
+
+func (m *serviceStoreMock) FirstTermPrice(ctx context.Context, serviceID int64) (*int64, error) {
+	if m.FirstTermPriceFn != nil {
+		return m.FirstTermPriceFn(ctx, serviceID)
+	}
+	return nil, nil
 }
 
 func (m *serviceStoreMock) ListOverdueSuspendable(ctx context.Context, before time.Time) ([]domain.Service, error) {
@@ -1085,6 +1093,44 @@ func TestUpgradeServiceDowngradeAppliesImmediatelyWithCredit(t *testing.T) {
 
 	require.Len(t, f.queue.Tasks, 1)
 	assert.Equal(t, jobs.TypeProvisionChangePackage, f.queue.Tasks[0].TaskType)
+}
+
+// A client who paid a promotional price must not get the normal price back as
+// credit by changing plans in the first term.
+func TestUpgradeServiceCreditsOnlyWhatWasPaid(t *testing.T) {
+	tests := []struct {
+		name       string
+		first      *int64
+		wantDiff   int64
+		wantCredit int64
+	}{
+		{"promotional first term", ptr(int64(60_000)), -4_838, 4_838}, // 24194 charge - 29032 unused
+		{"renewed since", nil, -24_193, 24_193},
+		{"never more than the recurring amount", ptr(int64(500_000)), -24_193, 24_193},
+	}
+	for _, tc := range tests {
+		t.Run(tc.name, func(t *testing.T) {
+			f := newFixture()
+			f.service = baseService(domain.ServiceActive) // renews at 100k monthly
+			f.withUpgradeProducts(50_000)
+			f.store.FirstTermPriceFn = func(context.Context, int64) (*int64, error) { return tc.first, nil }
+
+			res, err := f.svc.UpgradeService(context.Background(), 10, 7, 42,
+				UpgradeServiceInput{ProductID: 6, Cycle: domain.CycleMonthly})
+			require.NoError(t, err)
+			assert.Equal(t, tc.wantDiff, res.ProratedDiff)
+			assert.Equal(t, tc.wantCredit, res.CreditIssued)
+		})
+	}
+
+	f := newFixture()
+	f.service = baseService(domain.ServiceActive)
+	f.withUpgradeProducts(50_000)
+	f.store.FirstTermPriceFn = func(context.Context, int64) (*int64, error) { return nil, errors.New("db down") }
+	_, err := f.svc.UpgradeService(context.Background(), 10, 7, 42,
+		UpgradeServiceInput{ProductID: 6, Cycle: domain.CycleMonthly})
+	assert.Equal(t, apperr.CodeInternal, apperr.From(err).Code)
+	assert.Empty(t, f.credit.calls)
 }
 
 func TestUpgradeServiceGuards(t *testing.T) {

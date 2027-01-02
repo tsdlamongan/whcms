@@ -72,6 +72,7 @@ type testEnv struct {
 	domains              *mocks.MockDomainRepo
 	regRepo              *mocks.MockRegistrarRepo
 	tldPricing           *mocks.MockTLDPricingRepo
+	promos               *mocks.MockPromoPriceSource
 	premiumPricing       *mocks.MockPremiumDomainPricingRepo
 	premiumLengthPricing *mocks.MockPremiumLengthPricingRepo
 	domainAddons         *mocks.MockDomainAddonRepo
@@ -107,6 +108,7 @@ func newFixture() *testEnv {
 		domains:              &mocks.MockDomainRepo{},
 		regRepo:              &mocks.MockRegistrarRepo{},
 		tldPricing:           &mocks.MockTLDPricingRepo{},
+		promos:               &mocks.MockPromoPriceSource{},
 		premiumPricing:       &mocks.MockPremiumDomainPricingRepo{},
 		premiumLengthPricing: &mocks.MockPremiumLengthPricingRepo{},
 		domainAddons:         &mocks.MockDomainAddonRepo{},
@@ -235,6 +237,7 @@ func newFixture() *testEnv {
 		Domains:              e.domains,
 		Registrars:           e.regRepo,
 		TLDPricing:           e.tldPricing,
+		Promos:               e.promos,
 		PremiumPricing:       e.premiumPricing,
 		PremiumLengthPricing: e.premiumLengthPricing,
 		DomainAddons:         e.domainAddons,

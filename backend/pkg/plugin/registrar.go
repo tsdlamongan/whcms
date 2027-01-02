@@ -28,6 +28,15 @@ type DomainAvailability struct {
 	// Price * years for those and only need this map otherwise - nil when
 	// unavailable.
 	RegisterPrices map[string]int64 `json:"register_prices,omitempty"`
+	// Promos are the running promotions by number of years. RegisterPrices and
+	// Price already hold the promotional prices.
+	Promos map[string]DomainPromo `json:"promos,omitempty"`
+}
+
+// DomainPromo is a promotion on a registration price.
+type DomainPromo struct {
+	RegularPrice int64     `json:"regular_price"`
+	EndsAt       time.Time `json:"ends_at"`
 }
 
 // RegistrantContact is a domain registrant/admin contact.
